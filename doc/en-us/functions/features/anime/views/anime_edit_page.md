@@ -35,7 +35,6 @@ pre-filled and no search, even when the relation data arrived through sync.
 | [`_followTitlesForSeason`](#_followtitlesforseason) | method (`_AnimeEditPageState`) | A | Keep the season field in step with the season the titles name. |
 | `_AnimeEditPageState.dispose` | method (`_AnimeEditPageState`) | B | Dispose all 17 owned `TextEditingController`s. |
 | [`_pickCoverImage`](#_pickcoverimage) | method (`_AnimeEditPageState`) | A | Let the user pick a cover image file and stage its path. |
-| [`_searchWatchUrl`](#_searchwatchurl) | method (`_AnimeEditPageState`) | A | Open the watch-URL search dialog with every known title, and apply the chosen URL plus its progress. |
 | [`_showSearchDialog`](#_showsearchdialog) | method (`_AnimeEditPageState`) | A | Open the online metadata search dialog and merge its result into the form. |
 | [`_pickFirstAirDate`](#_pickfirstairdate) | method (`_AnimeEditPageState`) | A | Show a date picker and stage the chosen `firstAirDate`. |
 | [`_saveNew`](#_savenew) | method (`_AnimeEditPageState`) | A | Write a newly created record, linking it into a series when opened by "Add next season". |
@@ -52,13 +51,6 @@ pre-filled and no search, even when the relation data arrived through sync.
 | `_buildRatingField` | method (widget helper) | B | Render one 0–10 rating `TextFormField` with validation. |
 | `_dayName` | method (`_AnimeEditPageState`) | B | Localize a day-of-week number for the air-day dropdown. |
 | `_typeLabel` | method (`_AnimeEditPageState`) | B | Localize an `AnimeType` value for the type-override dropdown. |
-| `_WatchUrlSearchDialog.new` | constructor (`_WatchUrlSearchDialog`) | B | Create the watch-URL search dialog with a query, alternate queries, the first-air date and the season label. |
-| `_WatchUrlSearchDialog.createState` | method (`_WatchUrlSearchDialog`) | B | Create the mutable state object for this widget. |
-| `_WatchUrlSearchDialogState.initState` | method (`_WatchUrlSearchDialogState`) | B | Seed the query controller and run the first search. |
-| `_WatchUrlSearchDialogState.dispose` | method (`_WatchUrlSearchDialogState`) | B | Dispose the query controller. |
-| [`_search`](#_search-watchurl) | method (`_WatchUrlSearchDialogState`) | A | Run the anime1.me index lookup for the dialog's query text. |
-| `_WatchUrlSearchDialogState.build` | method (`_WatchUrlSearchDialogState`, widget build) | B | Build the watch-URL search dialog scaffold. |
-| `_buildBody` | method (widget helper) | B | Render the loading/error/results body of the watch-URL dialog. |
 
 ## Documentation
 
@@ -145,41 +137,6 @@ pre-filled and no search, even when the relation data arrived through sync.
   anime record — cancelling out of the edit page without saving discards the pick (though
   `ImageService.pickAndSaveImage` may already have copied the file into the app's image directory;
   see [`../../../shared/services/image_service.md`](../../../shared/services/image_service.md)).
-
-### `Future<void> _searchWatchUrl()` <a id="_searchwatchurl"></a>
-- **Kind:** method of `_AnimeEditPageState`
-- **Source:** `lib/features/anime/views/anime_edit_page.dart` (approx. line 153)
-- **Purpose:** Open `_WatchUrlSearchDialog` seeded with every title the form knows, and apply the
-  result the user selects — its URL and the site's episode progress.
-- **Inputs:** None (reads the title controllers, `_externalMeta`, `_firstAirDate` and the season
-  controller).
-- **Returns:** `Future<void>`.
-- **Side effects:** Shows a dialog that performs network requests; `setState`s
-  `_watchUrlController.text` and `_externalMeta`; shows a `SnackBar` on success.
-- **Algorithm:**
-  1. Use the title if non-empty, else the Japanese title, as the primary query; return early if
-     both are empty.
-  2. Build `altQueries` — the Japanese title (when the title is the query), and `_externalMeta`'s
-     `titleEn`, `titleRomaji` and every synonym, blank-filtered. The site indexes Taiwanese titles
-     that can share no characters with a mainland one, so every known name goes along.
-  3. Await `showDialog<Anime1Match>` with a `_WatchUrlSearchDialog` that also receives
-     `_firstAirDate` and the season label (they drive the season boost); if a match was picked and
-     the widget is still mounted, set `_watchUrlController.text`, fold
-     `match.toProgress(now)` into `_externalMeta` via `mergedWith`, and show a confirmation
-     `SnackBar`. The progress is therefore stored on save without a further request.
-- **Usage:**
-  ```dart
-  suffixIcon: AppFlavor.isFull
-      ? IconButton(
-          icon: const Icon(Icons.search),
-          tooltip: l10n.searchWatchUrl,
-          onPressed: _searchWatchUrl,
-        )
-      : null,
-  ```
-  (`_AnimeEditPageState.build`, watch-URL field suffix — gated on `AppFlavor.isFull`)
-- **Notes:** Only wired up in the full app flavor (`AppFlavor.isFull`); the lite flavor never shows
-  the search icon that triggers this.
 
 ### `Future<void> _showSearchDialog()` <a id="_showsearchdialog"></a>
 - **Kind:** method of `_AnimeEditPageState`
@@ -348,37 +305,6 @@ pre-filled and no search, even when the relation data arrived through sync.
   `localArchive` objects for anime that never used the feature. The sub-fields stay editable even
   when the `archived` switch is off — there is no cross-field gating, so "not downloaded yet, but
   earmarked for NAS-01" is expressible.
-### `Future<void> _search()` <a id="_search-watchurl"></a>
-- **Kind:** method of `_WatchUrlSearchDialogState`
-- **Source:** `lib/features/anime/views/anime_edit_page.dart` (approx. line 867)
-- **Purpose:** Run the anime1.me lookup (`Anime1Service.search`) for the dialog's query text, plus
-  the alternate queries, first-air date and season label passed in.
-- **Inputs:** None (reads `_controller.text`; uses `widget.altQueries`, `widget.firstAirDate`,
-  `widget.seasonText`).
-- **Returns:** `Future<void>`.
-- **Side effects:** Network requests via `Anime1Service.search`; `setState`s
-  `_loading`, `_results` (a `List<Anime1Match>`), `_error`.
-- **Algorithm:**
-  1. Trim the query text; return early if empty.
-  2. `setState` into a loading state, clearing prior results/error.
-  3. Await `Anime1Service.search(q, altQueries:, firstAirDate:, seasonText:)`; on success, store the
-     results and set a "no results" error message if the list came back empty. Rows render the
-     title, an info line from `anime1InfoLine` (season · episodes · fansub) and the URL; when any
-     result is `viaAliases`, a caption says the hits came through bangumi.tv aliases. Retyping the
-     query re-ranks the cached index without another download.
-  4. On any thrown exception, store `e.toString()` as `_error` instead of results.
-- **Usage:**
-  ```dart
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.query);
-    _search();
-  }
-  ```
-  (`_WatchUrlSearchDialogState.initState`, same file; also re-invoked from the search field's
-  `onSubmitted` and the search `FilledButton`)
-- **Notes:** Errors are surfaced as raw `e.toString()` text rather than a localized message.
 
 ### `Widget build(BuildContext context)` <a id="_animeeditpagestate_build"></a>
 - **Kind:** method of `_AnimeEditPageState` (widget build)

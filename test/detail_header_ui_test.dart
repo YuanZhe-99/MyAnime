@@ -17,8 +17,8 @@ class _FakePathProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => documentsPath;
 }
 
-/// Purpose: Test the detail-page header: facts, one Watch row, progress with
-/// the site progress line under it, and Info/Refresh in the database card.
+/// Purpose: Test the detail-page header: facts, one Watch row, progress bar,
+/// and Info/Refresh in the database card.
 /// Inputs: None.
 /// Returns: None.
 /// Side effects: Creates and deletes a temporary app storage directory.
@@ -50,7 +50,7 @@ void main() {
             'airDayOfWeek': 7,
             'airTime': '21:00',
             'infoUrl': 'https://bangumi.tv/subject/1',
-            'watchUrl': 'https://anime1.me/?cat=1',
+            'watchUrl': 'https://example.com/watch/1',
             'categories': ['romance', 'school'],
             'externalMeta': {
               'format': 'TV',
@@ -66,25 +66,6 @@ void main() {
             'startEpisode': 1,
             'endEpisode': 12,
             'infoUrl': 'https://bangumi.tv/subject/2',
-            'createdAt': '2026-07-01T00:00:00.000Z',
-            'modifiedAt': '2026-07-01T00:00:00.000Z',
-          },
-          {
-            'id': 'a3',
-            'title': 'Stored Progress Record',
-            'season': 'Season 1',
-            'startEpisode': 1,
-            'endEpisode': 12,
-            'watchUrl': 'https://anime1.me/?cat=2',
-            'externalMeta': {
-              'watchProgress': {
-                'sourceUrl': 'https://anime1.me/?cat=2',
-                'latestEpisode': 9,
-                'episodesText': '連載中(09)',
-                'ongoing': true,
-                'checkedAt': '2026-09-26T00:00:00.000Z',
-              },
-            },
             'createdAt': '2026-07-01T00:00:00.000Z',
             'modifiedAt': '2026-07-01T00:00:00.000Z',
           },
@@ -127,7 +108,6 @@ void main() {
   }
 
   final card = find.byKey(const ValueKey('detailExternalMetaCard'));
-  final status = find.byKey(const ValueKey('detailAnime1Progress'));
   Finder inCard(Finder f) => find.descendant(of: card, matching: f);
 
   for (final (name, size) in [
@@ -150,11 +130,7 @@ void main() {
         tester.getBottomLeft(find.byTooltip('Edit categories')).dy,
         lessThanOrEqualTo(tester.getTopLeft(watch).dy),
       );
-      // Watch and the episode-links icon share one row.
-      expect(
-        tester.getCenter(find.byTooltip('Episode links')).dy,
-        moreOrLessEquals(tester.getCenter(watch).dy, epsilon: 1),
-      );
+      expect(find.byTooltip('Episode links'), findsNothing);
 
       // Info and Refresh live in the database card, once each.
       expect(find.byTooltip('Info'), findsOneWidget);
@@ -162,30 +138,7 @@ void main() {
       expect(inCard(find.byTooltip('Info')), findsOneWidget);
       expect(inCard(find.byTooltip('Refresh database info')), findsOneWidget);
 
-      // The site progress line sits under the bar and the count, flush left.
-      final count = find.text('0 / 13 episodes');
-      expect(
-        tester.getTopLeft(status).dy,
-        greaterThanOrEqualTo(tester.getBottomLeft(count).dy),
-      );
-      expect(
-        tester.getTopLeft(status).dy,
-        greaterThan(
-          tester.getBottomLeft(find.byType(LinearProgressIndicator)).dy,
-        ),
-      );
-      expect(
-        tester
-            .getTopLeft(
-              find.descendant(of: status, matching: find.byIcon(Icons.update)),
-            )
-            .dx,
-        moreOrLessEquals(tester.getTopLeft(count).dx, epsilon: 0.5),
-      );
-      expect(
-        find.descendant(of: status, matching: find.text('Check Anime1')),
-        findsOneWidget,
-      );
+      expect(find.text('0 / 13 episodes'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, skip: AppFlavor.isStore);
   }
@@ -204,11 +157,8 @@ void main() {
         find.byType(VerticalDivider),
         split ? findsOneWidget : findsNothing,
       );
-      final watch = find.widgetWithText(FilledButton, '視聴');
-      expect(
-        tester.getCenter(find.byTooltip('各話の対応')).dy,
-        moreOrLessEquals(tester.getCenter(watch).dy, epsilon: 1),
-      );
+      expect(find.widgetWithText(FilledButton, '視聴'), findsOneWidget);
+      expect(find.byTooltip('各話の対応'), findsNothing);
       expect(inCard(find.byTooltip('情報')), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, skip: AppFlavor.isStore);
@@ -218,7 +168,6 @@ void main() {
     await pump(tester, const Size(412, 915), id: 'a2');
 
     expect(find.byType(FilledButton), findsNothing);
-    expect(status, findsNothing);
     // No data rows, but the card still carries both actions.
     expect(inCard(find.byTooltip('Info')), findsOneWidget);
     expect(inCard(find.byTooltip('Refresh database info')), findsOneWidget);
@@ -242,25 +191,6 @@ void main() {
   );
 
   testWidgets(
-    'stored progress shows under the bar and no empty card',
-    (tester) async {
-      await pump(tester, const Size(412, 915), id: 'a3');
-
-      expect(
-        find.descendant(
-          of: status,
-          matching: find.text('Anime1: Updated to episode 9'),
-        ),
-        findsOneWidget,
-      );
-      // Only the watch progress is stored: nothing for the card to show.
-      expect(card, findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-    skip: AppFlavor.isStore,
-  );
-
-  testWidgets(
     'store builds show stored data but no online actions',
     (tester) async {
       await pump(tester, const Size(412, 915));
@@ -268,15 +198,6 @@ void main() {
       expect(find.byTooltip('Episode links'), findsNothing);
       expect(find.byTooltip('Refresh database info'), findsNothing);
       expect(inCard(find.byTooltip('Info')), findsOneWidget);
-      // Nothing stored: no "Check Anime1" prompt a store build cannot act on.
-      expect(status, findsNothing);
-
-      await pump(tester, const Size(412, 915), id: 'a3');
-      expect(find.text('Anime1: Updated to episode 9'), findsOneWidget);
-      expect(
-        find.ancestor(of: status, matching: find.byType(TextButton)),
-        findsNothing,
-      );
       expect(tester.takeException(), isNull);
     },
     skip: !AppFlavor.isStore,

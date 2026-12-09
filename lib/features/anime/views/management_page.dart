@@ -1,4 +1,3 @@
-import 'anime1_labels.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -925,12 +924,6 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
         (anime.endEpisode ?? anime.startEpisode) - anime.startEpisode + 1;
     final progress = totalEps > 0 ? watchedCount / totalEps : 0.0;
     final dayStr = _dayLabel(anime.airDayOfWeek);
-    final siteProgress = animeEpisodeProgressLabel(
-      l10n,
-      anime,
-      library: _allAnime,
-    );
-    final siteStr = siteProgress == null ? '' : ' · $siteProgress';
 
     final tile = GestureDetector(
       onSecondaryTapUp: (_) => _showActions(anime),
@@ -968,7 +961,7 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
         ),
         subtitle: Row(
           children: [
-            Text('$dayStr · $watchedCount/$totalEps$siteStr'),
+            Text('$dayStr · $watchedCount/$totalEps'),
             const SizedBox(width: 8),
             Expanded(
               child: LinearProgressIndicator(

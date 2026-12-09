@@ -1,16 +1,15 @@
 # lib/shared/utils/season_label.dart
 
-Pure string helpers for season labels and titles, shared by the anime1.me lookup
-([`../../features/anime/services/anime1_service.md`](../../features/anime/services/anime1_service.md))
+Pure string helpers for season labels and titles, shared by episode mapping
+([`../../features/anime/services/anime_episode_service.md`](../../features/anime/services/anime_episode_service.md))
 and the series index
 ([`../../features/anime/services/series_service.md`](../../features/anime/services/series_service.md)).
 They read a season ordinal out of a title or a `season` label, remove season markers so that two
 seasons of one work fold to the same base title, and produce the label of the next season. Since
 1.6.1 they also tell a default label from a typed one and derive a `Season N` label from titles,
 for the season-label correction in `series_service.dart`, `anime_storage.dart` and the edit page.
-New in 1.6.0: `seasonOrdinal` and its numeral parser moved here from `Anime1Service`, whose ranking still
-uses them. The module imports nothing, so every helper is unit-testable
-(`test/anime1_service_test.dart`, `test/series_service_test.dart`). See
+The module imports nothing, so every helper is unit-testable
+(`test/series_service_test.dart`). See
 [`../../../features/series-linking.md`](../../../features/series-linking.md) for how the series index
 uses them.
 
@@ -60,14 +59,14 @@ which [`seasonLabelFromTitles`](#seasonlabelfromtitles) removes before reading a
 - **Side effects:** None.
 - **Algorithm:** The `第N季` / `第N期` form first, through [`parseCjkNumber`](#parsecjknumber); then
   `Season N`, `Nth Season`, `SN` and `Part N`, in that order.
-- **Usage:** `Anime1Service.search` and `rank` read the record's ordinal with it (see
-  [`../../features/anime/services/anime1_service.md`](../../features/anime/services/anime1_service.md#rank));
+- **Usage:** `AnimeEpisodeService.resolve` reads the record's ordinal with it (see
+  [`../../features/anime/services/anime_episode_service.md`](../../features/anime/services/anime_episode_service.md));
   `seriesOrdinalOf` falls back to it for the `season` label; `NextSeasonPrefill.after` compares it
   with the title ordinal.
-- **Notes:** Moved here from `Anime1Service` in 1.6.0 unchanged. `Anime.season` is a free-text label
+- **Notes:** `Anime.season` is a free-text label
   ("Season 1"), which is why this reads labels as well as titles. It deliberately does not read bare
   `N期`, English words or the final-season markers — [`titleSeasonOrdinal`](#titleseasonordinal)
-  adds those for the series index without changing what the anime1.me ranking sees.
+  adds those for the series index.
 
 ### `int? parseCjkNumber(String s)` <a id="parsecjknumber"></a>
 - **Kind:** top-level function

@@ -25,18 +25,18 @@ class _FakePathProvider extends PathProviderPlatform {
 }
 
 const ep1 = AnimeEpisodePage(
-  url: 'https://anime1.me/1',
+  url: 'https://example.com/ep/1',
   title: 'Example [01]',
   label: '1',
   group: 'Example',
 );
 const ep2 = AnimeEpisodePage(
-  url: 'https://anime1.me/2',
+  url: 'https://example.com/ep/2',
   title: 'Example [02]',
   label: '2',
   group: 'Example',
 );
-const media = AnimeMediaSource('https://edge.v.anime1.me/test.mp4', {});
+const media = AnimeMediaSource('https://media.example.com/test.mp4', {});
 const length = Duration(seconds: 100);
 
 /// Purpose: Test that the player page records, resumes and completes

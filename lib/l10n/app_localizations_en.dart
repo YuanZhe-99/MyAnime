@@ -401,59 +401,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchApply => 'Apply';
 
   @override
-  String get searchWatchUrl => 'Search watch URL on anime1.me';
-
-  @override
-  String get searchWatchUrlSet => 'Watch URL filled in';
-
-  @override
-  String get searchWatchUrlTitle => 'Search Watch URL';
-
-  @override
-  String get searchWatchUrlEmpty => 'No matching watch URL found';
-
-  @override
-  String get searchWatchUrlAliasHint =>
-      'Matched through aliases from bangumi.tv';
-
-  @override
-  String anime1Ongoing(int episode) {
-    return 'Updated to episode $episode';
-  }
-
-  @override
-  String anime1EpisodeRange(String range) {
-    return 'Episodes $range';
-  }
-
-  @override
-  String get anime1Movie => 'Movie';
-
-  @override
-  String get anime1Special => 'Special';
-
-  @override
-  String anime1Short(int episode) {
-    return 'up to $episode';
-  }
-
-  @override
-  String get anime1CheckProgress => 'Check Anime1';
-
-  @override
-  String anime1ProgressLabel(String status) {
-    return 'Anime1: $status';
-  }
-
-  @override
-  String get anime1ProgressUnknown => 'Anime1: no episode info found';
-
-  @override
-  String anime1ProgressFailed(String error) {
-    return 'Anime1 lookup failed: $error';
-  }
-
-  @override
   String get searchSort => 'Sort';
 
   @override
@@ -2307,7 +2254,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String episodeMappedLabel(Object local, Object site) {
-    return 'Local $local / Anime1 $site';
+    return 'Local $local / Site $site';
   }
 
   @override
@@ -2330,7 +2277,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get episodeSpecials => 'Specials and other pages';
 
   @override
-  String get episodeFirst => 'First Anime1 episode of this season';
+  String get episodeFirst => 'First site episode of this season';
 
   @override
   String get episodePlaybackFailed =>
@@ -2367,7 +2314,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get episodeReset => 'Reset to automatic';
 
   @override
-  String get episodeLast => 'Last Anime1 episode (optional)';
+  String get episodeLast => 'Last site episode (optional)';
 
   @override
   String get episodeNoOverride => 'Use automatic match';

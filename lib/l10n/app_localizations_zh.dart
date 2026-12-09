@@ -385,58 +385,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get searchApply => '应用';
 
   @override
-  String get searchWatchUrl => '从 anime1.me 搜索观看链接';
-
-  @override
-  String get searchWatchUrlSet => '已填入观看链接';
-
-  @override
-  String get searchWatchUrlTitle => '搜索观看链接';
-
-  @override
-  String get searchWatchUrlEmpty => '未找到匹配的观看链接';
-
-  @override
-  String get searchWatchUrlAliasHint => '通过 bangumi.tv 别名匹配';
-
-  @override
-  String anime1Ongoing(int episode) {
-    return '更新至第 $episode 集';
-  }
-
-  @override
-  String anime1EpisodeRange(String range) {
-    return '第 $range 集';
-  }
-
-  @override
-  String get anime1Movie => '剧场版';
-
-  @override
-  String get anime1Special => '特别篇';
-
-  @override
-  String anime1Short(int episode) {
-    return '更新至 $episode';
-  }
-
-  @override
-  String get anime1CheckProgress => '查看 Anime1 更新';
-
-  @override
-  String anime1ProgressLabel(String status) {
-    return 'Anime1：$status';
-  }
-
-  @override
-  String get anime1ProgressUnknown => 'Anime1：未找到集数信息';
-
-  @override
-  String anime1ProgressFailed(String error) {
-    return 'Anime1 查询失败：$error';
-  }
-
-  @override
   String get searchSort => '排序';
 
   @override
@@ -2204,7 +2152,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String episodeMappedLabel(Object local, Object site) {
-    return '本地第 $local 集／Anime1 第 $site 集';
+    return '本地第 $local 集／站点第 $site 集';
   }
 
   @override
@@ -2226,7 +2174,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get episodeSpecials => '特别篇与其他页面';
 
   @override
-  String get episodeFirst => '本季在 Anime1 的起始集数';
+  String get episodeFirst => '本季在站点的起始集数';
 
   @override
   String get episodePlaybackFailed => '暂时无法播放，请尝试网页播放器或在浏览器中打开本集。';
@@ -2259,7 +2207,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get episodeReset => '恢复自动对应';
 
   @override
-  String get episodeLast => '本季在 Anime1 的末集（可选）';
+  String get episodeLast => '本季在站点的末集（可选）';
 
   @override
   String get episodeNoOverride => '使用自动对应';
@@ -2930,58 +2878,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get searchApply => '套用';
-
-  @override
-  String get searchWatchUrl => '從 anime1.me 搜尋觀看連結';
-
-  @override
-  String get searchWatchUrlSet => '已填入觀看連結';
-
-  @override
-  String get searchWatchUrlTitle => '搜尋觀看連結';
-
-  @override
-  String get searchWatchUrlEmpty => '未找到匹配的觀看連結';
-
-  @override
-  String get searchWatchUrlAliasHint => '透過 bangumi.tv 別名比對';
-
-  @override
-  String anime1Ongoing(int episode) {
-    return '更新至第 $episode 集';
-  }
-
-  @override
-  String anime1EpisodeRange(String range) {
-    return '第 $range 集';
-  }
-
-  @override
-  String get anime1Movie => '劇場版';
-
-  @override
-  String get anime1Special => '特別篇';
-
-  @override
-  String anime1Short(int episode) {
-    return '更新至 $episode';
-  }
-
-  @override
-  String get anime1CheckProgress => '查看 Anime1 更新';
-
-  @override
-  String anime1ProgressLabel(String status) {
-    return 'Anime1：$status';
-  }
-
-  @override
-  String get anime1ProgressUnknown => 'Anime1：未找到集數資訊';
-
-  @override
-  String anime1ProgressFailed(String error) {
-    return 'Anime1 查詢失敗：$error';
-  }
 
   @override
   String get searchSort => '排序';
@@ -4751,7 +4647,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String episodeMappedLabel(Object local, Object site) {
-    return '本地第 $local 集／Anime1 第 $site 集';
+    return '本地第 $local 集／站點第 $site 集';
   }
 
   @override
@@ -4773,7 +4669,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get episodeSpecials => '特別篇與其他頁面';
 
   @override
-  String get episodeFirst => '本季在 Anime1 的起始集數';
+  String get episodeFirst => '本季在站點的起始集數';
 
   @override
   String get episodePlaybackFailed => '暫時無法播放，請嘗試網頁播放器或在瀏覽器中開啟本集。';
@@ -4806,7 +4702,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get episodeReset => '恢復自動對應';
 
   @override
-  String get episodeLast => '本季在 Anime1 的末集（選填）';
+  String get episodeLast => '本季在站點的末集（選填）';
 
   @override
   String get episodeNoOverride => '使用自動對應';

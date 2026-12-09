@@ -135,7 +135,7 @@
 [`features/metadata-auto-update.md`](features/metadata-auto-update.md)。
 
 
-## Anime1 播放器依赖（1.6.4）
+## 播放器依赖（1.6.4）
 
 macOS 实现使用已发布的 1.2.0-beta.3 源码副本，并应用上游 PR [#2870](https://github.com/pichillilorenzo/flutter_inappwebview/pull/2870) 的固定提交 `8db1d528a2dc467112ec5e1a5233172f3dd828b4`。Xcode 26.6 拒绝已发布的 1.2.0-beta.3 实现：其显示上下文协议遵循从 macOS 10.14 起可用，但必需的方法标记为 10.15。补丁将协议遵循移到标记为 10.15 可用的提供器，保持其存活至会话结束，并在销毁时释放。上游 Git 树缺少发布包中的 6 个 Swift 文件，因此在 `packages/flutter_inappwebview_macos` 中保留完整的已发布运行时源码。仅此 macOS 包使用路径覆盖；有包含修复的正式版本后应替换。应用最低 macOS 版本仍为 13.0。
 

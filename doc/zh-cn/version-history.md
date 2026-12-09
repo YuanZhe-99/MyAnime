@@ -1,5 +1,9 @@
 # 版本历史
 
+## 1.9.9 — 移除 Anime1.me 集成（2026-12-08）
+
+由于 Anime1.me 停服，移除了所有与 Anime1.me 相关的集成代码：观看链接查找（`Anime1Service`、编辑页观看链接搜索对话框与别名补采）、Anime1 站点更新进度标签与后台进度轮询（`AnimeWatchProgress`、详情页站点进度行、管理页后缀）、Anime1 WordPress 分集目录抓取以及 `v.anime1.me` 媒体解析，同时清理了隐私政策中的 `anime1.me` 条目与废弃本地化键。通用的分集目录与分季映射层（`anime_episode.dart`、`AnimeEpisodeService.resolve`、`AnimeEpisodeLinksPage`）、原生 `media_kit` + WebView 播放器（`AnimePlayerPage`、`AnimeNativePlayer`、`AnimePlayerControls`、`AnimeMediaSource`）以及同步的 `playback_progress.json` 数据模块均保留供后续来源复用。现有观看链接改为直接用外部浏览器打开，已保存的旧 `externalMeta.watchProgress` 字段通过 `extraJson` 保持原样，本地 HTTP API 的 `watchLatestEpisode` / `watchProgressCheckedAt` 键保留为 `null`。
+
 ## 1.9.8 — 设置详情栏中的线上来源页（2026-11-02）
 
 宽窗口下，**设置 › 使用 AI 功能 › 线上 AI 来源**在设置的详情栏中打开，但共享来源页却按整个窗口决定自己是否

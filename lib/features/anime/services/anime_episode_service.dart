@@ -1,14 +1,7 @@
-import 'dart:convert';
-
-import 'package:html/parser.dart' as html;
-import 'package:http/http.dart' as http;
-
 import '../../../shared/utils/season_label.dart';
 import '../models/anime.dart';
 import '../models/anime_episode.dart';
-import 'anime1_service.dart';
 import 'anime_search_service.dart';
-import 'anime_storage.dart';
 
 /// Resolved links are deliberately derived, so changing local ranges cannot leave stale keys.
 class AnimeEpisodeResolution {
@@ -31,88 +24,20 @@ class AnimeEpisodeResolution {
 }
 
 class AnimeEpisodeService {
-  static final _pending = <String, Future<bool>>{};
-  static final _retryAfter = <String, DateTime>{};
-
-  /// Purpose: Refresh a due public directory once for concurrent UI callers.
-  /// Inputs: Current record and optional explicit refresh.
-  /// Returns: Whether a complete directory is available.
-  /// Side effects: Network and guarded external-metadata storage patch.
-  /// Notes: Callers must gate on full builds; a failed request backs off for one hour.
-  static Future<bool> ensure(Anime anime, {bool force = false}) {
-    final source = anime.watchUrl?.trim();
-    if (source == null || !isPageUrl(source)) return Future.value(false);
-    final key = '${anime.id}\n$source';
-    final active = _pending[key];
-    if (active != null) return active;
-    final cached = catalogFor(anime);
-    final now = DateTime.now().toUtc();
-    final ttl = Duration(
-      hours: anime.validWatchProgress?.ongoing == false ? 168 : 6,
-    );
-    if (!force &&
-        cached?.complete == true &&
-        now.difference(cached!.checkedAt) < ttl) {
-      return Future.value(true);
-    }
-    if (!force && (_retryAfter[key]?.isAfter(now) ?? false)) {
-      return Future.value(false);
-    }
-    final future = _refresh(anime, source)
-        .then((complete) {
-          if (!complete) {
-            _retryAfter[key] = DateTime.now().toUtc().add(
-              const Duration(hours: 1),
-            );
-          } else {
-            _retryAfter.remove(key);
-          }
-          return complete;
-        })
-        .whenComplete(() {
-          _pending.remove(key);
-        });
-    _pending[key] = future;
-    return future;
-  }
-
-  /// Purpose: Fetch a snapshot and guard its write against a changed viewing URL.
-  /// Inputs: Record identity and captured source.
-  /// Returns: Directory completeness.
-  /// Side effects: Index/page requests and cache write.
-  /// Notes: Does not change watching progress or manual corrections.
-  static Future<bool> _refresh(Anime anime, String source) async {
-    try {
-      var index = <Anime1IndexEntry>[];
-      try {
-        index = await Anime1Service.loadIndex();
-      } catch (_) {
-        /* Directory still works offline from the index. */
-      }
-      final catalog = await fetch(source, index: index);
-      if (catalog.pages.isNotEmpty) {
-        await AnimeStorage.patchExternalMeta(
-          {anime.id: AnimeExternalMeta(episodeCatalog: catalog)},
-          expectedWatchUrls: {anime.id: source},
-        );
-      }
-      return catalog.complete;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  /// Purpose: Restrict fetched pages to the configured Anime1 website.
-  /// Inputs: Absolute URL.
-  /// Returns: Whether HTTPS and the site's exact host match.
+  /// Purpose: Report whether a complete cached directory is already available.
+  /// Inputs: Current record and optional explicit refresh flag.
+  /// Returns: `true` when `force` is false and a complete directory is cached for the current watch URL; otherwise `false`.
   /// Side effects: None.
-  /// Notes: Media CDN hosts are handled separately by the playback resolver.
-  static bool isPageUrl(String url) {
-    final uri = Uri.tryParse(url);
-    return uri?.scheme == 'https' &&
-        uri?.host == 'anime1.me' &&
-        uri?.userInfo == '';
-  }
+  /// Notes: The Anime1.me directory crawler was removed in 1.9.9, so this performs no network requests while keeping offline/cached directory rendering intact.
+  static Future<bool> ensure(Anime anime, {bool force = false}) =>
+      Future.value(!force && (catalogFor(anime)?.complete ?? false));
+
+  /// Purpose: Report whether a URL belongs to a supported in-app episode-directory site.
+  /// Inputs: Absolute URL.
+  /// Returns: `false` while no online episode-directory site is configured.
+  /// Side effects: None.
+  /// Notes: Anime1.me support was removed in 1.9.9; Watch actions fall back to opening `watchUrl` externally.
+  static bool isPageUrl(String url) => false;
 
   /// Purpose: Read a cached directory only for the current viewing source.
   /// Inputs: Anime record.
@@ -124,165 +49,18 @@ class AnimeEpisodeService {
     return catalog?.sourceUrl == anime.watchUrl?.trim() ? catalog : null;
   }
 
-  /// Purpose: Fetch one complete public page with a bounded request time.
-  /// Inputs: Page URL and injectable HTTP client.
-  /// Returns: HTML text.
-  /// Side effects: Network GET.
-  /// Notes: Fails closed on redirects leaving Anime1.
-  static Future<String> getPage(String url, http.Client client) async {
-    var uri = Uri.parse(url);
-    for (var redirects = 0; redirects < 6; redirects++) {
-      if (!isPageUrl(uri.toString())) {
-        throw const FormatException('Invalid page host');
-      }
-      final request = http.Request('GET', uri)..followRedirects = false;
-      request.headers['User-Agent'] = AnimeSearchService.userAgent;
-      final response = await client
-          .send(request)
-          .timeout(const Duration(seconds: 15));
-      final bytes = await response.stream.toBytes().timeout(
-        const Duration(seconds: 15),
-      );
-      if ([301, 302, 303, 307, 308].contains(response.statusCode)) {
-        final location = response.headers['location'];
-        if (location == null) throw const FormatException('Missing redirect');
-        uri = uri.resolve(location);
-        continue;
-      }
-      if (response.statusCode != 200) throw StateError('Page unavailable');
-      return utf8.decode(bytes);
-    }
-    throw StateError('Too many redirects');
-  }
-
-  /// Purpose: Parse article links without reading sidebar recommendations as episodes.
-  /// Inputs: HTML and absolute page URL.
-  /// Returns: Pages, category identity and older-page navigation.
+  /// Purpose: Read a positive starting episode number from an index range string such as `13-24` or `1-12+OVA`.
+  /// Inputs: `text` — raw index episode range text.
+  /// Returns: The positive starting episode number, or `null` when `text` is not a numeric range.
   /// Side effects: None.
-  /// Notes: Unknown markup never establishes directory completeness.
-  static ({
-    List<AnimeEpisodePage> pages,
-    String? next,
-    String? category,
-    int? catId,
-    String title,
-    bool archive,
-  })
-  parsePage(String text, String url) {
-    final document = html.parse(text);
-    final base = Uri.parse(url);
-    final body = document.body?.classes ?? <String>{};
-    final cat = body
-        .where((c) => RegExp(r'^category-\d+$').hasMatch(c))
-        .firstOrNull;
-    final pages = <AnimeEpisodePage>[];
-    for (final article in document.querySelectorAll('article')) {
-      final heading = article.querySelector('.entry-title');
-      if (heading == null) continue;
-      final title = heading.text.trim();
-      final match = RegExp(
-        r'[\[【]([^\]】]+)[\]】]\s*$',
-      ).firstMatch(halfWidthAscii(title));
-      if (match == null) continue;
-      final href =
-          heading.querySelector('a[href]')?.attributes['href'] ??
-          document.querySelector('link[rel="canonical"]')?.attributes['href'];
-      if (href == null) continue;
-      final target = base.resolve(href).toString();
-      if (!isPageUrl(target)) continue;
-      pages.add(
-        AnimeEpisodePage(
-          url: target,
-          title: title,
-          label: match.group(1)!.trim(),
-          group: halfWidthAscii(title).substring(0, match.start).trim(),
-        ),
-      );
-    }
-    final next = document
-        .querySelector(
-          '.nav-previous a[href], a.next.page-numbers, a[rel="next"]',
-        )
-        ?.attributes['href'];
-    final category = document
-        .querySelector('article a[rel~="category"][href]')
-        ?.attributes['href'];
-    return (
-      pages: pages,
-      next: next == null ? null : base.resolve(next).toString(),
-      category: category == null ? null : base.resolve(category).toString(),
-      catId: cat == null ? null : int.tryParse(cat.substring(9)),
-      title:
-          document
-              .querySelector('.page-title')
-              ?.text
-              .replaceFirst(RegExp(r'^.*?[:：]\s*'), '')
-              .trim() ??
-          '',
-      archive: body.contains('archive') || body.contains('category'),
-    );
-  }
-
-  /// Purpose: Traverse an Anime1 collection, retaining partial results on page failure.
-  /// Inputs: Saved URL, optional index and HTTP client.
-  /// Returns: Public directory snapshot.
-  /// Side effects: Bounded serial HTTP requests; closes only an owned client.
-  /// Notes: A 100-page safety limit and repeated pagination both mark the result incomplete.
-  static Future<AnimeEpisodeCatalog> fetch(
-    String sourceUrl, {
-    List<Anime1IndexEntry> index = const [],
-    http.Client? client,
-  }) async {
-    final transport = client ?? http.Client();
-    final source = sourceUrl.trim();
-    var category = source;
-    var title = '';
-    int? catId = Anime1Service.catIdFromUrl(source);
-    final pages = <String, AnimeEpisodePage>{};
-    final visited = <String>{};
-    final deadline = DateTime.now().add(const Duration(seconds: 60));
-    var complete = false;
-    String? next = source;
-    try {
-      for (var count = 0; next != null && count < 100; count++) {
-        if (DateTime.now().isAfter(deadline)) break;
-        if (!visited.add(next)) break;
-        final parsed = parsePage(await getPage(next, transport), next);
-        if (!parsed.archive) {
-          if (count == 0 && parsed.category != null) {
-            category = parsed.category!;
-            next = category;
-            continue;
-          }
-          break;
-        }
-        catId ??= parsed.catId;
-        if (title.isEmpty) title = parsed.title;
-        for (final page in parsed.pages) {
-          pages[page.url] = page;
-        }
-        // Empty/unrecognized archives may be challenge pages or changed markup.
-        if (parsed.pages.isEmpty) break;
-        next = parsed.next;
-        if (next == null) complete = true;
-      }
-    } catch (_) {
-      // Return usable public links, but never label an interrupted crawl complete.
-    } finally {
-      if (client == null) transport.close();
-    }
-    final entry = index.where((e) => e.catId == catId).firstOrNull;
-    return AnimeEpisodeCatalog(
-      sourceUrl: source,
-      categoryUrl: category,
-      title: title,
-      catId: catId,
-      indexTitle: entry?.title,
-      indexEpisodes: entry?.episodesText,
-      checkedAt: DateTime.now().toUtc(),
-      complete: complete,
-      pages: pages.values.toList(),
-    );
+  /// Notes: Accepts `N-M` (with optional fractional/extra suffix) and bare `N`; ongoing or non-numeric labels return `null`.
+  static int? _rangeFirst(String text) {
+    final match = RegExp(
+      r'^(\d+)(?:\s*-\s*\d+(?:\.\d+)?.*)?$',
+    ).firstMatch(text.trim());
+    if (match == null) return null;
+    final first = int.tryParse(match.group(1)!);
+    return first != null && first > 0 ? first : null;
   }
 
   /// Purpose: Compare season-bearing titles across script and punctuation variations.
@@ -300,12 +78,10 @@ class AnimeEpisodeService {
   /// Returns: Per-local-episode links plus confirmation state.
   /// Side effects: None.
   /// Notes: Dates, counts and relationship order never manufacture a missing starting number.
-  /// Since 1.6.6 the chosen collection's own Anime1 names (index title and
-  /// page title) also identify its groups, so a Taiwan translation
-  /// (还要与你相恋到生命尽头 vs 與妳相戀到生命盡頭) or an English prefix
-  /// (GRAND BLUE 碧藍之海 第三季) no longer blocks the match. Every season
-  /// guard still applies, and a different-season sibling on the same URL
-  /// shares those names, so it keeps an unmarked group ambiguous.
+  /// The chosen collection's own site names (index title and page title) also
+  /// identify its groups when translations or prefixes differ locally; every
+  /// season guard still applies, and a different-season sibling on the same URL
+  /// shares those names so it keeps an unmarked group ambiguous.
   static AnimeEpisodeResolution resolve(
     Anime anime, {
     AnimeEpisodeMapping? choices,
@@ -324,7 +100,7 @@ class AnimeEpisodeService {
       anime.externalMeta?.titleRomaji,
       ...?anime.externalMeta?.synonyms,
     ].whereType<String>().toList();
-    // The collection's own names on Anime1: the user chose this URL, so
+    // The collection's own names on the watch site: the user chose this URL, so
     // they identify the work even when its translation differs locally.
     final siteNames = [
       catalog.indexTitle,
@@ -381,8 +157,7 @@ class AnimeEpisodeService {
       if (raw != null &&
           _sameTitle(catalog.indexTitle ?? '', group) &&
           groups.length == 1) {
-        final range = Anime1Service.parseEpisodes(raw);
-        if (range.kind == Anime1EpisodeKind.range) first = range.first;
+        first = _rangeFirst(raw);
       }
       if (first == null && scoped.where((p) => p.number == 1).length == 1) {
         first = 1;

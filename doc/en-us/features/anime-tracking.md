@@ -119,8 +119,7 @@ The detail page adapts to the viewport. On a phone, a folded foldable, or any wi
 meaningfully taller than it is wide, it is the single scrolling column it has always been. Given
 enough room and a squarer shape it splits into two panes: a fixed, full-height left column holding
 the cover, the Japanese title, the info line, the category chips, the Watch row and the
-watch-progress bar — with, for an anime1.me watch URL, the site's update progress on a line under
-it (see [`watch-url-lookup.md`](watch-url-lookup.md)) — and an independently
+watch-progress bar — and an independently
 scrolling right column holding the rating card, the database-info card, the local-archive card,
 the notes, the series card with its prev/next-season buttons, and the episode list.
 
@@ -157,4 +156,4 @@ folding or unfolding mid-edit keeps a half-written title intact.
 
 ## Episode watch actions (1.6.4)
 
-Full-build Anime1 detail rows open their mapped episode; the header chooses the first unwatched, non-skipped local episode, or the selection screen after completion. The link editor never mutates viewing status. Since 1.6.5 the header first continues the most recently stopped unwatched episode, and the player marks a numbered episode watched once playback passes 95% (see [watch-url-lookup.md](watch-url-lookup.md#playback-progress-165)); nothing else in playback changes viewing status. Confirm uncertain season boundaries in the episode-link screen.
+For supported episode-directory sources in full builds, detail rows open their mapped episode and the header chooses the most recently stopped unwatched episode (since 1.6.5), then the first unwatched non-skipped local episode, or the selection screen after completion. The link editor never mutates viewing status; the player marks a numbered episode watched once playback passes 95% (see [watch-url-lookup.md](watch-url-lookup.md#playback-progress-165)). With Anime1.me removed in 1.9.9 and no active directory provider configured, Watch buttons open `watchUrl` in the external browser.

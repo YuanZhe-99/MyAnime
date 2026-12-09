@@ -1,7 +1,7 @@
 # lib/features/anime/services/anime_search_service.dart
 
 `AnimeSearchService` 查询或抓取五个外部番剧资料库（`bangumi.tv`、经 Jikan v4 的 MyAnimeList、AniList、
-`acgsecrets.hk` 和 `filmarks.com`），返回规范化的 `AnimeSearchResult`；它还拥有标题评分器（`similarityRaw`、`orderedSimilarity`、`foldTitle`）与 [`anime1_service.md`](anime1_service.md) 所依赖的别名补采——`anime1.me` 观看链接查找在 1.5.7 中迁到了那里。它是**仅在完整版
+`acgsecrets.hk` 和 `filmarks.com`），返回规范化的 `AnimeSearchResult`；它还拥有标题评分器（`similarityRaw`、`orderedSimilarity`、`foldTitle`）。（`anime1.me` 观看链接查找已于 1.9.9 移除。）它是**仅在完整版
 构建中可用**的普通共享工具——它本身不强制执行该限制；由调用方门禁（flavor 门禁规则、各来源字段矩阵与
 两阶段语言策略见
 [`../../../../features/multi-source-search.md`](../../../../features/multi-source-search.md)）。它依赖
@@ -77,8 +77,6 @@
 | [`_alignFirstAirDateToSlot`](#alignfirstairdatetoslot) | 静态方法（`AnimeSearchService`） | A | 把首播日期平移到深夜时段所属的日历日。 |
 | [`_toDouble`](#todouble) | 静态方法（`AnimeSearchService`） | B | 把 JSON 数字强制转换为 `double`。 |
 | [`parseDayOfWeek`](#parsedayofweek) | 静态方法（`AnimeSearchService`） | A | 把英文星期名前缀解析为 `1..7`（周一..周日）。 |
-| [`harvestAliases`](#harvestaliases) | 静态方法（`AnimeSearchService`） | A | 为 anime1.me 查找从 bangumi.tv 获取一个查询的别名。 |
-| [`aliasCandidatesFrom`](#aliascandidatesfrom) | 静态方法（`AnimeSearchService`），`@visibleForTesting` | A | 从可信的搜索命中中挑出中文与拉丁字母的别名字符串。 |
 | [`bestSimilarity`](#bestsimilarity) | 静态方法（`AnimeSearchService`） | A | 计算一个标题对若干查询变体中任一的最佳模糊相似度得分。 |
 | [`_similarity`](#similarity) | 静态方法（`AnimeSearchService`） | A | 组合 LCS、字符集 Dice 和包含关系的模糊相似度，经简繁归一化。 |
 | [`similarityRaw`](#similarityraw) | 静态方法（`AnimeSearchService`） | A | 不做任何归一化的三项相似度核心（LCS-Dice、字符集 Dice、包含关系）。 |
@@ -94,10 +92,11 @@
 acgsecrets.hk 辅助函数——并移除一个 `_recentSeasons`，由 `acgsecretsSeasons` 取代。历史上多出的那一行——`searchAnime1` 带的是普通
 （非 `Purpose:`）文档注释——随该方法一起消失：它迁到 `anime1_service.dart` 成为 `search`，并获得了完整注释块。
 
-有十二个声明（`mapBangumiSubject`、`parseBangumiWeekday`、`mapJikanAnime`、`parseJikanDuration`、
-`mapAniListMedia`、`parseDayOfWeek`、`aliasCandidatesFrom`、
+有十一个声明（`mapBangumiSubject`、`parseBangumiWeekday`、`mapJikanAnime`、`parseJikanDuration`、
+`mapAniListMedia`、`parseDayOfWeek`、
 `mapAniListRelations`、`mapJikanRelations`、`mapBangumiRelations`，以及自 1.6.1 起的
-`parseAcgsecretsPage` 和 `acgsecretsSeasons`）标注了 `@visibleForTesting`。它们公开的唯一原因是让
+`parseAcgsecretsPage` 和 `acgsecretsSeasons`）标注了 `@visibleForTesting`。（原供 Anime1.me 查找使用的
+`harvestAliases` 与 `aliasCandidatesFrom` 已于 1.9.9 删除。）它们公开的唯一原因是让
 `test/anime_search_test.dart`、`test/relations_test.dart` 与 `test/search_aggregation_test.dart` 能用固定 JSON 或 HTML 数据检验各来源的格式解析——HTTP 调用是静态的、无法注入
 client，因此这些映射函数是唯一可行的测试接缝。不要在本文件之外的生产代码中调用它们。
 
@@ -192,7 +191,7 @@ client，因此这些映射函数是唯一可行的测试接缝。不要在本�
   );
   ```
   （`lib/features/anime/views/anime_search_dialog.dart`，`_search`）
-- **备注：** 取代了 1.4.0 之前的单轮实现——旧实现把原始查询发给每个来源，只对 bangumi.tv 做了简繁特判。额外轮次恰好只有一轮、不递归，因此最坏情况下延迟约翻倍，而各来源仍通过 `.catchError` 各自独立失败。1.6.1 之前，要等两轮的每个来源都结束才返回任何内容，因此一个慢来源会拖住所有结果；`onResults` 让对话框在结果落地时就显示它们。`anime1.me` 刻意不属于 `searchAll`；其查找住在 [`anime1_service.md`](anime1_service.md)。
+- **备注：** 取代了 1.4.0 之前的单轮实现——旧实现把原始查询发给每个来源，只对 bangumi.tv 做了简繁特判。额外轮次恰好只有一轮、不递归，因此最坏情况下延迟约翻倍，而各来源仍通过 `.catchError` 各自独立失败。1.6.1 之前，要等两轮的每个来源都结束才返回任何内容，因此一个慢来源会拖住所有结果；`onResults` 让对话框在结果落地时就显示它们。
 
 ### `static List<AnimeSearchResult> _combine(Map<String, List<AnimeSearchResult>> bySource, List<String> variants, String? preferredLanguage)` <a id="combine"></a>
 - **种类：** `AnimeSearchService` 的静态方法
@@ -654,30 +653,6 @@ client，因此这些映射函数是唯一可行的测试接缝。不要在本�
 - **副作用：** 无。
 - **算法：** 把 `day` 转小写后依次检查三字母前缀（`mon`→1 … `sun`→7）。
 - **备注：** 用 `startsWith` 匹配，因此 `"Monday"` 与 `"Mondays"` 都能识别。
-
-### `static Future<List<String>> harvestAliases(String query)` <a id="harvestaliases"></a>
-- **种类：** `AnimeSearchService` 的静态方法
-- **来源：** `lib/features/anime/services/anime_search_service.dart`（约第 549 行）
-- **用途：** 为 anime1.me 查找从 bangumi.tv 获取一个查询的别名。
-- **输入：** `query`——任何语言；以简体形式发送。
-- **返回：** `Future<List<String>>`——可信命中的中文与拉丁字母标题，已去重；无命中时为空。
-- **副作用：** 向 `api.bgm.tv` 发起一次 HTTP POST。
-- **算法：** `_searchBangumi(toSimplified(query))`，然后以 `queryVariants(query)` 调用 [`aliasCandidatesFrom`](#aliascandidatesfrom)。
-- **用法：**
-  ```dart
-  aliases = await AnimeSearchService.harvestAliases(query);
-  ```
-  （`anime1_service.dart`，`search`，在没有索引行达到可信分数时）
-- **备注：** 大陆译名与台译可能一个字都不共享（间谍过家家 / 間諜家家酒），而 bangumi.tv 的别名字段通常两者都列。
-
-### `static List<String> aliasCandidatesFrom(List<AnimeSearchResult> hits, List<String> variants)` <a id="aliascandidatesfrom"></a>
-- **种类：** `AnimeSearchService` 的静态方法，`@visibleForTesting`
-- **来源：** 约第 565 行
-- **用途：** 从与查询匹配良好的搜索命中中挑出别名字符串。
-- **返回：** `List<String>`，至多六个，按命中顺序。
-- **副作用：** 无。
-- **算法：** 对每个 [`relevance`](#relevance) 不低于 `_backfillMinRelevance`（0.45）的命中，保留其 `allTitles` 中每个中文（汉字、无假名）或拉丁字母的条目，去重。
-- **备注：** 日文标题无法匹配 anime1 的中文索引；罗马音标题可以，因为站点保留拉丁字母的系列名（`SPY×FAMILY`、`GRAND BLUE`）。
 
 ### `static double bestSimilarity(String title, List<String> queries)` <a id="bestsimilarity"></a>
 - **种类：** `AnimeSearchService` 的静态方法

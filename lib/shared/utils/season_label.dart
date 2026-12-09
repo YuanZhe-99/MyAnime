@@ -1,4 +1,4 @@
-/// Season-label helpers shared by the anime1.me lookup and the series index.
+/// Season-label helpers shared by episode mapping and the series index.
 ///
 /// Everything here is pure string work: reading a season ordinal out of a
 /// title or a season label, removing season markers so that two seasons of
@@ -82,8 +82,7 @@ String halfWidthAscii(String text) {
 /// Inputs: `text` — e.g. `第二季`, `第2期`, `Season 2`, `2nd Season`, `S2`, `Part 2`.
 /// Returns: `int?` — `null` when no ordinal is present.
 /// Side effects: None.
-/// Notes: Chinese numerals up to 十 are understood. Moved here from
-/// `Anime1Service` in 1.6.0 unchanged; `Anime1Service` still ranks with it.
+/// Notes: Chinese numerals up to 十 are understood.
 int? seasonOrdinal(String text) {
   if (text.trim().isEmpty) return null;
   final cjk = _cjkSeason.firstMatch(text);

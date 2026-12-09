@@ -333,7 +333,7 @@ class AnimeSearchProgress {
 }
 
 class AnimeSearchService {
-  static const userAgent = 'MyAnime/1.9.8 (anime tracker)';
+  static const userAgent = 'MyAnime/1.9.9 (anime tracker)';
 
   /// Maximum results requested from, and kept per, each individual source.
   static const _maxPerSource = 10;
@@ -613,47 +613,6 @@ class AnimeSearchService {
       distinct.map((u) => fetchByUrl(u).catchError((_) => null)),
     );
     return fetched.whereType<AnimeSearchResult>().toList();
-  }
-
-  /// Purpose: Fetch alternate titles for a query from bangumi.tv.
-  /// Inputs: `query` — any language; sent in Simplified form.
-  /// Returns: `Future<List<String>>` — Chinese and Latin-script titles of the
-  /// confident hits, deduplicated; empty when nothing matched.
-  /// Side effects: One HTTP POST to `api.bgm.tv`.
-  /// Notes: Exists for the anime1.me lookup: a mainland title and a Taiwanese
-  /// one can share no characters at all (间谍过家家 / 間諜家家酒), and
-  /// bangumi.tv's 别名 field usually lists both. Only hits scoring at least
-  /// `_backfillMinRelevance` contribute, so a stray result cannot inject
-  /// unrelated aliases.
-  static Future<List<String>> harvestAliases(String query) async {
-    final hits = await _searchBangumi(ChineseConvert.toSimplified(query));
-    return aliasCandidatesFrom(hits, queryVariants(query));
-  }
-
-  /// Purpose: Pick alias strings out of search hits that match the query well.
-  /// Inputs: `hits`, `variants` — from [queryVariants].
-  /// Returns: `List<String>`, at most six, in hit order.
-  /// Side effects: None.
-  /// Notes: Keeps Chinese (Han, no kana) and Latin-script titles only — a
-  /// Japanese title cannot match anime1's Chinese index and a romaji one can,
-  /// because the site keeps Latin franchise names (`SPY×FAMILY`, `GRAND BLUE`).
-  @visibleForTesting
-  static List<String> aliasCandidatesFrom(
-    List<AnimeSearchResult> hits,
-    List<String> variants,
-  ) {
-    const maxAliases = 6;
-    final out = <String>[];
-    final seen = <String>{};
-    for (final hit in hits) {
-      if (relevance(hit, variants) < _backfillMinRelevance) continue;
-      for (final t in hit.allTitles) {
-        if (!_isLikelyChinese(t) && !_isLatinScript(t)) continue;
-        if (seen.add(t)) out.add(t);
-        if (out.length >= maxAliases) return out;
-      }
-    }
-    return out;
   }
 
   // ──── Round orchestration ────
@@ -2081,8 +2040,8 @@ $_aniListMediaFields$_aniListRelationFields  }
   /// Inputs: `title`, `queries`.
   /// Returns: `double` in `0.0..1.0`.
   /// Side effects: None.
-  /// Notes: Shared with `Anime1Service`, which ranks scraped search hits with
-  /// it; the index path scores pre-folded strings through [similarityRaw].
+  /// Notes: Scores against each query with [_similarity]; callers with
+  /// pre-folded strings can score directly through [similarityRaw].
   static double bestSimilarity(String title, List<String> queries) {
     double best = 0;
     for (final q in queries) {
@@ -2120,8 +2079,8 @@ $_aniListMediaFields$_aniListRelationFields  }
   /// Returns: `double` in `0.0..1.0` — the best of LCS-Dice, character-set
   /// Dice, and containment (`0.7 + 0.3 · shorter/longer`).
   /// Side effects: None.
-  /// Notes: Public so `Anime1Service` can score pre-folded strings without
-  /// folding again per pair; every other caller wants [_similarity].
+  /// Notes: Public so callers can score pre-folded strings without folding
+  /// again per pair; most callers want [_similarity].
   static double similarityRaw(String a, String b) {
     if (a.isEmpty || b.isEmpty) return 0;
     double best = 0;
@@ -2152,8 +2111,7 @@ $_aniListMediaFields$_aniListRelationFields  }
   /// Side effects: None.
   /// Notes: The character-set Dice term in [similarityRaw] is blind to
   /// order, which on short Latin strings lets `bocchitherock` and `tomjerry`
-  /// share half their letters. `Anime1Service` requires this order-aware
-  /// score to clear a floor as well, so such pairs are never offered.
+  /// share half their letters. This helper keeps only order-aware terms.
   static double orderedSimilarity(String a, String b) {
     if (a.isEmpty || b.isEmpty) return 0;
     var best = 2.0 * _lcsLength(a, b) / (a.length + b.length);

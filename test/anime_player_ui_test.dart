@@ -10,12 +10,12 @@ import 'package:my_anime/l10n/app_localizations.dart';
 import 'support/fake_anime_player.dart';
 
 const episode = AnimeEpisodePage(
-  url: 'https://anime1.me/episode',
+  url: 'https://example.com/episode',
   title: 'Episode',
   label: '1',
   group: 'Example',
 );
-const media = AnimeMediaSource('https://edge.v.anime1.me/test.mp4', {});
+const media = AnimeMediaSource('https://media.example.com/test.mp4', {});
 
 /// Purpose: Verify native startup, deterministic timeout and disposal without codecs or real network.
 /// Inputs: None.

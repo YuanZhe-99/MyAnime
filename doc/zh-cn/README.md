@@ -35,7 +35,7 @@
 - [`features/kana-reference.md`](features/kana-reference.md) — 纯 UI 的假名速查模块，自 1.6.0 起默认关闭。
 - [`features/profile.md`](features/profile.md) — 同步的个人资料（1.7.0）：名称和头像、出现位置、编辑、头像处理与同步。
 - [`features/multi-source-search.md`](features/multi-source-search.md) — 多源动画搜索、去重、模糊匹配和风味门控。
-- [`features/watch-url-lookup.md`](features/watch-url-lookup.md) — anime1.me 观看链接查找：系列索引、归一化匹配、别名补采与持久化的观看进度。
+- [`features/watch-url-lookup.md`](features/watch-url-lookup.md) — 分集播放与映射：保留的通用分集目录/映射层、原生播放器、控件与同步播放进度（Anime1.me 查找与抓取已于 1.9.9 移除）。
 - [`features/share-and-import.md`](features/share-and-import.md) — 分享/导出流程和 `.myanimeitem` 文件导入/导出。
 - [`features/duplicate-detection.md`](features/duplicate-detection.md) — 重复分组和合并逻辑。
 - [`features/reminders.md`](features/reminders.md) — 移动/桌面提醒通知调度。

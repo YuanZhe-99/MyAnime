@@ -3,8 +3,7 @@
 `AnimeSearchService` queries or scrapes five external anime databases (`bangumi.tv`, MyAnimeList via
 Jikan v4, AniList, `acgsecrets.hk`, and `filmarks.com`) and returns normalized
 `AnimeSearchResult`s; it also owns the title scorer (`similarityRaw`, `orderedSimilarity`,
-`foldTitle`) and the alias harvest that [`anime1_service.md`](anime1_service.md) builds on — the
-`anime1.me` watch-URL lookup moved there in 1.5.7. It is a plain shared utility available in **full builds only** — it does not
+`foldTitle`). (The `anime1.me` watch-URL lookup was removed in 1.9.9.) It is a plain shared utility available in **full builds only** — it does not
 itself enforce that restriction; callers gate it (see
 [`../../../../features/multi-source-search.md`](../../../../features/multi-source-search.md) for the
 flavor-gating rule, the per-source field matrix, and the two-round language strategy). It depends on
@@ -82,8 +81,6 @@ and the metadata block becomes `externalMeta`).
 | [`_alignFirstAirDateToSlot`](#alignfirstairdatetoslot) | static method (`AnimeSearchService`) | A | Move a first-air date back onto the late-night slot's calendar day. |
 | [`_toDouble`](#todouble) | static method (`AnimeSearchService`) | B | Coerce a JSON number into a `double`. |
 | [`parseDayOfWeek`](#parsedayofweek) | static method (`AnimeSearchService`) | A | Parse an English weekday name prefix into `1..7` (Monday..Sunday). |
-| [`harvestAliases`](#harvestaliases) | static method (`AnimeSearchService`) | A | Fetch alternate titles for a query from bangumi.tv, for the anime1.me lookup. |
-| [`aliasCandidatesFrom`](#aliascandidatesfrom) | static method (`AnimeSearchService`), `@visibleForTesting` | A | Pick Chinese and Latin alias strings out of confident search hits. |
 | [`bestSimilarity`](#bestsimilarity) | static method (`AnimeSearchService`) | A | Compute the best fuzzy-similarity score of a title against any of several query variants. |
 | [`_similarity`](#similarity) | static method (`AnimeSearchService`) | A | Fuzzy similarity on the strings as given and on their folded, Simplified forms. |
 | [`similarityRaw`](#similarityraw) | static method (`AnimeSearchService`) | A | The three-measure similarity core (LCS-Dice, character-set Dice, containment) with no normalization. |
@@ -100,10 +97,11 @@ six acgsecrets.hk helpers — and removed one, `_recentSeasons`, which `acgsecre
 The historical one-row surplus — `searchAnime1` carried a plain (non-`Purpose:`) doc comment — is
 gone with that method, which moved to `anime1_service.dart` as `search` and gained a full block.
 
-Twelve declarations (`mapBangumiSubject`, `parseBangumiWeekday`, `mapJikanAnime`,
-`parseJikanDuration`, `mapAniListMedia`, `parseDayOfWeek`, `aliasCandidatesFrom`,
+Eleven declarations (`mapBangumiSubject`, `parseBangumiWeekday`, `mapJikanAnime`,
+`parseJikanDuration`, `mapAniListMedia`, `parseDayOfWeek`,
 `mapAniListRelations`, `mapJikanRelations`, `mapBangumiRelations`, and, since 1.6.1,
-`parseAcgsecretsPage` and `acgsecretsSeasons`) are marked `@visibleForTesting`. They are
+`parseAcgsecretsPage` and `acgsecretsSeasons`) are marked `@visibleForTesting`. (`harvestAliases` and
+`aliasCandidatesFrom`, previously used by the removed Anime1.me lookup, were deleted in 1.9.9.) They are
 public solely so `test/anime_search_test.dart`, `test/relations_test.dart` and
 `test/search_aggregation_test.dart` can exercise the source-format parsing against
 fixture JSON or HTML — the HTTP calls are static and take no injectable client, so the mappers are the only
@@ -203,7 +201,7 @@ Five static fields carry a plain doc comment but no `Purpose:` block, so they ha
   );
   ```
   (`lib/features/anime/views/anime_search_dialog.dart`, `_search`)
-- **Notes:** Replaces the pre-1.4.0 single round, which sent every source the raw query and only special-cased bangumi.tv for Simplified/Traditional. There is exactly one extra round — no recursion — so the worst case roughly doubles latency, and each source still fails independently via `.catchError`. Before 1.6.1 nothing was returned until every source of both rounds had finished, so one slow source held back every result; `onResults` lets the dialog show results as they land. `anime1.me` is deliberately not part of `searchAll`; its lookup lives in [`anime1_service.md`](anime1_service.md).
+- **Notes:** Replaces the pre-1.4.0 single round, which sent every source the raw query and only special-cased bangumi.tv for Simplified/Traditional. There is exactly one extra round — no recursion — so the worst case roughly doubles latency, and each source still fails independently via `.catchError`. Before 1.6.1 nothing was returned until every source of both rounds had finished, so one slow source held back every result; `onResults` lets the dialog show results as they land.
 
 ### `static List<AnimeSearchResult> _combine(Map<String, List<AnimeSearchResult>> bySource, List<String> variants, String? preferredLanguage)` <a id="combine"></a>
 - **Kind:** static method of `AnimeSearchService`
@@ -665,30 +663,6 @@ Five static fields carry a plain doc comment but no `Purpose:` block, so they ha
 - **Side effects:** None.
 - **Algorithm:** Lowercases `day` and checks 3-letter prefixes in order (`mon`→1 … `sun`→7).
 - **Notes:** Matches by `startsWith`, so it tolerates both `"Monday"` and `"Mondays"`.
-
-### `static Future<List<String>> harvestAliases(String query)` <a id="harvestaliases"></a>
-- **Kind:** static method of `AnimeSearchService`
-- **Source:** `lib/features/anime/services/anime_search_service.dart` (approx. line 549)
-- **Purpose:** Fetch alternate titles for a query from bangumi.tv, for the anime1.me lookup.
-- **Inputs:** `query` — any language; sent in Simplified form.
-- **Returns:** `Future<List<String>>` — Chinese and Latin-script titles of the confident hits, deduplicated; empty when nothing matched.
-- **Side effects:** One HTTP POST to `api.bgm.tv`.
-- **Algorithm:** `_searchBangumi(toSimplified(query))`, then [`aliasCandidatesFrom`](#aliascandidatesfrom) with `queryVariants(query)`.
-- **Usage:**
-  ```dart
-  aliases = await AnimeSearchService.harvestAliases(query);
-  ```
-  (`anime1_service.dart`, `search`, when no index row reaches the confident score)
-- **Notes:** A mainland title and a Taiwanese one can share no characters at all (间谍过家家 / 間諜家家酒), and bangumi.tv's 别名 field usually lists both.
-
-### `static List<String> aliasCandidatesFrom(List<AnimeSearchResult> hits, List<String> variants)` <a id="aliascandidatesfrom"></a>
-- **Kind:** static method of `AnimeSearchService`, `@visibleForTesting`
-- **Source:** approx. line 565
-- **Purpose:** Pick alias strings out of search hits that match the query well.
-- **Returns:** `List<String>`, at most six, in hit order.
-- **Side effects:** None.
-- **Algorithm:** For each hit with [`relevance`](#relevance) at least `_backfillMinRelevance` (0.45), keep every `allTitles` entry that is Chinese (Han, no kana) or Latin script, deduplicated.
-- **Notes:** A Japanese title cannot match anime1's Chinese index; a romaji one can, because the site keeps Latin franchise names (`SPY×FAMILY`, `GRAND BLUE`).
 
 ### `static double bestSimilarity(String title, List<String> queries)` <a id="bestsimilarity"></a>
 - **Kind:** static method of `AnimeSearchService`

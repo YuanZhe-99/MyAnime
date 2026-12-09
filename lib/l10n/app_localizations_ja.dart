@@ -391,58 +391,6 @@ class AppLocalizationsJa extends AppLocalizations {
   String get searchApply => '適用';
 
   @override
-  String get searchWatchUrl => 'anime1.meで視聴URLを検索';
-
-  @override
-  String get searchWatchUrlSet => '視聴URLを入力しました';
-
-  @override
-  String get searchWatchUrlTitle => '視聴URL検索';
-
-  @override
-  String get searchWatchUrlEmpty => '一致する視聴URLが見つかりません';
-
-  @override
-  String get searchWatchUrlAliasHint => 'bangumi.tv の別名で照合';
-
-  @override
-  String anime1Ongoing(int episode) {
-    return '第$episode話まで更新';
-  }
-
-  @override
-  String anime1EpisodeRange(String range) {
-    return '第$range話';
-  }
-
-  @override
-  String get anime1Movie => '劇場版';
-
-  @override
-  String get anime1Special => '特別編';
-
-  @override
-  String anime1Short(int episode) {
-    return '$episode話まで';
-  }
-
-  @override
-  String get anime1CheckProgress => 'Anime1 を確認';
-
-  @override
-  String anime1ProgressLabel(String status) {
-    return 'Anime1: $status';
-  }
-
-  @override
-  String get anime1ProgressUnknown => 'Anime1: 話数情報が見つかりません';
-
-  @override
-  String anime1ProgressFailed(String error) {
-    return 'Anime1 の確認に失敗しました: $error';
-  }
-
-  @override
   String get searchSort => '並び替え';
 
   @override
@@ -2226,7 +2174,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String episodeMappedLabel(Object local, Object site) {
-    return 'ローカル第 $local 話／Anime1 第 $site 話';
+    return 'ローカル第 $local 話／サイト第 $site 話';
   }
 
   @override
@@ -2248,7 +2196,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get episodeSpecials => '特別編とその他のページ';
 
   @override
-  String get episodeFirst => '今シーズンの Anime1 開始話数';
+  String get episodeFirst => '今シーズンのサイト開始話数';
 
   @override
   String get episodePlaybackFailed => '再生できません。Web プレイヤーまたはブラウザーで開いてください。';
@@ -2281,7 +2229,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get episodeReset => '自動対応に戻す';
 
   @override
-  String get episodeLast => 'Anime1 最終話数（任意）';
+  String get episodeLast => 'サイト最終話数（任意）';
 
   @override
   String get episodeNoOverride => '自動対応を使用';

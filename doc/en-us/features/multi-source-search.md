@@ -11,8 +11,8 @@ the `full`/`store` flavor split.
 - AniList — GraphQL API.
 - `acgsecrets.hk` — seasonal page JSON-LD; see [acgsecrets.hk season pages](#acgsecretshk-season-pages).
 - `filmarks.com` — HTML scraping.
-- `anime1.me` — watch-URL lookup only, not metadata; since 1.5.7 it lives in its own service and
-  matches against the site's series index — see [`watch-url-lookup.md`](watch-url-lookup.md).
+
+(Watch-URL lookup on `anime1.me` was removed in 1.9.9 after the site shut down.)
 
 Each source is queried for up to `_maxPerSource` (10) results.
 
@@ -159,11 +159,10 @@ about a minute for nothing.
 
 `relevance(result, queryVariants)` scores every title a result knows about — `title`, `titleJa`,
 `titleRomaji`, `titleEn`, and every `synonym` — against every query variant, and keeps the best.
-It reuses the same fuzzy scorer (`_similarity`: LCS-Dice, character-set Dice, and containment, each
-computed on both the raw form and the **folded, Simplified** form from `foldTitle`) that the
-`anime1.me` lookup ranks with, so a Simplified query still scores highly against a Traditional-only
-title. Through 1.5.6 the second pass normalized to Traditional — the one-to-many direction, which
-missed pairs such as 干/乾; the switch can only raise scores, so no threshold moved.
+It computes LCS-Dice, character-set Dice, and containment on both the raw form and the **folded,
+Simplified** form from `foldTitle`, so a Simplified query still scores highly against a
+Traditional-only title. Through 1.5.6 the second pass normalized to Traditional — the one-to-many
+direction, which missed pairs such as 干/乾; the switch can only raise scores, so no threshold moved.
 
 `queryVariants(query)` is public so the search dialog can score with exactly the variant set the
 service searched with, instead of re-deriving it.

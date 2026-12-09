@@ -20,7 +20,7 @@ class _FakePathProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => documentsPath;
 }
 
-const _source = 'https://anime1.me/?cat=1134';
+const _source = 'https://example.com/series/1134';
 
 /// Purpose: Build one catalog page.
 /// Inputs: `label`.
@@ -28,7 +28,7 @@ const _source = 'https://anime1.me/?cat=1134';
 /// Side effects: None.
 /// Notes: Test helper.
 AnimeEpisodePage _page(String label) => AnimeEpisodePage(
-  url: 'https://anime1.me/$label',
+  url: 'https://example.com/ep/$label',
   title: 'Example [$label]',
   label: label,
   group: 'Example',

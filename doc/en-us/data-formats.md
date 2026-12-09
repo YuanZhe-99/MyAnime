@@ -136,27 +136,9 @@ search (see [`features/multi-source-search.md`](features/multi-source-search.md)
 - `genres`, `studios` — tags and animation studios.
 - `endDate` — date the final episode aired, when known.
 - `refreshedAt` — UTC timestamp of the last refresh.
-- `watchProgress` — since 1.5.7, what the watch site (anime1.me) listed for `watchUrl` when last
-  checked, as an `AnimeWatchProgress` object:
-
-  ```json
-  "watchProgress": {
-    "sourceUrl": "https://anime1.me/?cat=1935",
-    "catId": 1935,
-    "latestEpisode": 9,
-    "episodesText": "連載中(09)",
-    "ongoing": true,
-    "checkedAt": "2026-09-01T12:00:00.000Z"
-  }
-  ```
-
-  `sourceUrl` is the `watchUrl` the record was read for; `Anime.validWatchProgress` returns the
-  record only while they still match, so editing the URL hides a stale count. `latestEpisode` is
-  `null` for films and specials, and `episodesText` keeps the site's cell verbatim (`1-12+OVA`).
-  Unknown keys inside the object are preserved like everywhere else. It sits inside `externalMeta`
-  because it is the same kind of data — a cache of public site information written through
-  `AnimeStorage.patchExternalMeta`, never touching `modifiedAt`. See
-  [`features/watch-url-lookup.md`](features/watch-url-lookup.md).
+- `watchProgress` — **removed in 1.9.9** when Anime1.me shut down (previously 1.5.7–1.9.8). Any
+  `watchProgress` object already present inside `externalMeta` in stored JSON is preserved verbatim
+  through `extraJson` so older and newer records round-trip without data loss.
 - `relations` — since 1.6.0, the related works the databases list, as `AnimeExternalRelation`
   entries:
 
@@ -453,14 +435,14 @@ point per episode played in the in-app native player:
     "3f2b…/7": {
       "animeId": "3f2b…",
       "episode": 7,
-      "pageUrl": "https://anime1.me/19159",
+      "pageUrl": "https://example.com/episodes/19159",
       "positionMs": 754000,
       "durationMs": 1420000,
       "updatedAt": "2026-09-26T12:34:56.000Z"
     },
-    "3f2b…/extra/https://anime1.me/20001": {
+    "3f2b…/extra/https://example.com/episodes/20001": {
       "animeId": "3f2b…",
-      "pageUrl": "https://anime1.me/20001",
+      "pageUrl": "https://example.com/episodes/20001",
       "positionMs": 120000,
       "durationMs": 600000,
       "updatedAt": "2026-09-25T08:00:00.000Z"

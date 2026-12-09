@@ -24,11 +24,9 @@ import '../../recommendations/views/related_card.dart';
 import '../models/anime.dart';
 import '../models/anime_category.dart';
 import '../services/anime_search_service.dart';
-import '../services/anime1_service.dart';
 import '../services/anime_storage.dart';
 import '../services/metadata_update_service.dart';
 import '../services/series_service.dart';
-import 'anime1_labels.dart';
 import 'archive_labels.dart';
 import 'category_widgets.dart';
 import 'series_widgets.dart';
@@ -65,7 +63,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   List<Anime> _library = const [];
   EffectiveCategories _categories = EffectiveCategories.empty;
   bool _refreshingMeta = false;
-  bool _checkingProgress = false;
 
   /// Purpose: Initialize listeners, controllers, and first-load work for this state object.
   /// Inputs: None.
@@ -166,11 +163,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
           ? EffectiveCategories.empty
           : resolveCategories(found, insights: insights);
     });
-    if (AppFlavor.isFull &&
-        found != null &&
-        AnimeEpisodeService.isPageUrl(found.watchUrl?.trim() ?? '')) {
-      _loadEpisodeDirectory(found);
-    }
     // Online lookups are a full-build feature. A card the user trashed on
     // "What to watch next" keeps only its labels, so it is not fetched.
     if (AppFlavor.isFull &&
@@ -182,24 +174,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       if (!mounted || fetched == null || _missingSequel != missing) return;
       setState(() => _sequelInfo = fetched);
     }
-  }
-
-  /// Purpose: Refresh the source-bound episode cache when detail is opened.
-  /// Inputs: Record captured by the current load.
-  /// Returns: Completion.
-  /// Side effects: Network/cache refresh and local detail state update.
-  /// Notes: Keeps full-build gating at the caller and ignores source/route changes.
-  Future<void> _loadEpisodeDirectory(Anime anime) async {
-    await AnimeEpisodeService.ensure(anime);
-    final data = await AnimeStorage.load();
-    final current = data.animes.where((a) => a.id == anime.id).firstOrNull;
-    if (!mounted ||
-        widget.animeId != anime.id ||
-        current == null ||
-        current.watchUrl != anime.watchUrl) {
-      return;
-    }
-    setState(() => _anime = current);
   }
 
   /// Purpose: Let the user set this record's categories.
@@ -627,7 +601,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
         '$watchedCount / $totalEps ${l10n.animeEpisodes}',
         style: theme.textTheme.bodySmall,
       ),
-      ?_buildSiteProgress(anime, theme, l10n),
     ];
   }
 
@@ -660,11 +633,9 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
   /// Inputs: `anime`, `l10n`.
   /// Returns: `Widget?` — null when the record has no watch URL.
   /// Side effects: None; the buttons open the watch route.
-  /// Notes: 1.6.6. *Watch* fills the row and the episode-links icon (full
-  /// builds, anime1.me page URLs) sits at its end, so the row never wraps.
+  /// Notes: *Watch* fills the row and the episode-links icon (full builds,
+  /// supported episode-directory URLs) sits at its end, so the row never wraps.
   /// Capped at 400 wide so single-column tablets do not get a giant pill.
-  /// Through 1.6.5 this was `_buildHeaderActions`, a `Wrap` that also held
-  /// the anime1 progress, *Info* and *Refresh database info*.
   Widget? _buildWatchRow(Anime anime, AppLocalizations l10n) {
     if (anime.watchUrl == null) return null;
     return ConstrainedBox(
@@ -699,73 +670,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
           ],
         ],
       ),
-    );
-  }
-
-  /// Purpose: Build the site progress line under the watched-episode count.
-  /// Inputs: `anime`, `theme`, `l10n`.
-  /// Returns: `Widget?` — null for a non-anime1 URL, or in a store build
-  /// when nothing is stored.
-  /// Side effects: None; tapping starts [_checkWatchProgress].
-  /// Notes: 1.6.6; replaces `_watchProgressChipLabel` and the progress button
-  /// that used to sit in the action row. The label is the mapped
-  /// local/Anime1 episode or the stored site progress, else the "check"
-  /// prompt in full builds. The stored progress is public site data and
-  /// shows in every flavor; only the re-check (a network call) is a
-  /// full-build action, so store builds get plain text, not a disabled
-  /// button. Zero padding keeps the icon flush with the count above it.
-  Widget? _buildSiteProgress(
-    Anime anime,
-    ThemeData theme,
-    AppLocalizations l10n,
-  ) {
-    if (!Anime1Service.isAnime1Url(anime.watchUrl)) return null;
-    final stored = animeEpisodeProgressLabel(l10n, anime, library: _library);
-    if (stored == null && !AppFlavor.isFull) return null;
-    final color = theme.colorScheme.primary;
-    final content = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (_checkingProgress)
-          SizedBox(
-            width: 14,
-            height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2, color: color),
-          )
-        else
-          Icon(Icons.update, size: 16, color: color),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            stored ?? l10n.anime1CheckProgress,
-            style: theme.textTheme.bodySmall?.copyWith(color: color),
-          ),
-        ),
-      ],
-    );
-    const key = ValueKey('detailAnime1Progress');
-    if (!AppFlavor.isFull) {
-      return ConstrainedBox(
-        key: key,
-        constraints: const BoxConstraints(minHeight: 40),
-        child: Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: content,
-        ),
-      );
-    }
-    return TextButton(
-      key: key,
-      onPressed: _checkingProgress ? null : () => _checkWatchProgress(anime),
-      style: TextButton.styleFrom(
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(0, 40),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        visualDensity: VisualDensity.standard,
-        alignment: AlignmentDirectional.centerStart,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
-      ),
-      child: content,
     );
   }
 
@@ -1186,56 +1090,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.animeRefreshMetaFailed('$e'))),
       );
-    }
-  }
-
-  /// Purpose: Re-read what anime1.me currently lists for this record's URL.
-  /// Inputs: `anime`.
-  /// Returns: None.
-  /// Side effects: Up to three HTTP requests for the progress plus, for an
-  /// anime1.me page URL, a forced episode-directory refresh; writes through
-  /// `AnimeStorage.patchExternalMeta`; a snack bar when nothing was found or
-  /// the check failed.
-  /// Notes: Internal helper used within this file only. Like
-  /// `_refreshExternalMeta`, this never bumps `modifiedAt` — the progress is a
-  /// cache of public site data, not a user edit. Callers gate on
-  /// `AppFlavor.isFull`. Since 1.6.6 it patches only `watchProgress` (merged
-  /// into the stored meta, skipped if the URL changed meanwhile) instead of
-  /// saving this page's snapshot, which could put back an older directory;
-  /// and it forces the directory refresh, because a mapped label
-  /// ("Local 12 / Anime1 24") comes from the directory, not from the
-  /// progress, so the tap used to change nothing visible.
-  Future<void> _checkWatchProgress(Anime anime) async {
-    final l10n = AppLocalizations.of(context)!;
-    final url = anime.watchUrl;
-    if (url == null) return;
-    final source = url.trim();
-    setState(() => _checkingProgress = true);
-    try {
-      final progress = await Anime1Service.fetchProgress(url);
-      if (progress != null) {
-        await AnimeStorage.patchExternalMeta(
-          {anime.id: AnimeExternalMeta(watchProgress: progress)},
-          expectedWatchUrls: {anime.id: source},
-        );
-      }
-      final directory =
-          AnimeEpisodeService.isPageUrl(source) &&
-          await AnimeEpisodeService.ensure(anime, force: true);
-      if (!mounted) return;
-      setState(() => _checkingProgress = false);
-      if (progress == null && !directory) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(l10n.anime1ProgressUnknown)));
-      }
-      await _load();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _checkingProgress = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.anime1ProgressFailed('$e'))));
     }
   }
 

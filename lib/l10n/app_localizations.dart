@@ -833,90 +833,6 @@ abstract class AppLocalizations {
   /// **'Apply'**
   String get searchApply;
 
-  /// No description provided for @searchWatchUrl.
-  ///
-  /// In en, this message translates to:
-  /// **'Search watch URL on anime1.me'**
-  String get searchWatchUrl;
-
-  /// No description provided for @searchWatchUrlSet.
-  ///
-  /// In en, this message translates to:
-  /// **'Watch URL filled in'**
-  String get searchWatchUrlSet;
-
-  /// No description provided for @searchWatchUrlTitle.
-  ///
-  /// In en, this message translates to:
-  /// **'Search Watch URL'**
-  String get searchWatchUrlTitle;
-
-  /// No description provided for @searchWatchUrlEmpty.
-  ///
-  /// In en, this message translates to:
-  /// **'No matching watch URL found'**
-  String get searchWatchUrlEmpty;
-
-  /// No description provided for @searchWatchUrlAliasHint.
-  ///
-  /// In en, this message translates to:
-  /// **'Matched through aliases from bangumi.tv'**
-  String get searchWatchUrlAliasHint;
-
-  /// No description provided for @anime1Ongoing.
-  ///
-  /// In en, this message translates to:
-  /// **'Updated to episode {episode}'**
-  String anime1Ongoing(int episode);
-
-  /// No description provided for @anime1EpisodeRange.
-  ///
-  /// In en, this message translates to:
-  /// **'Episodes {range}'**
-  String anime1EpisodeRange(String range);
-
-  /// No description provided for @anime1Movie.
-  ///
-  /// In en, this message translates to:
-  /// **'Movie'**
-  String get anime1Movie;
-
-  /// No description provided for @anime1Special.
-  ///
-  /// In en, this message translates to:
-  /// **'Special'**
-  String get anime1Special;
-
-  /// No description provided for @anime1Short.
-  ///
-  /// In en, this message translates to:
-  /// **'up to {episode}'**
-  String anime1Short(int episode);
-
-  /// No description provided for @anime1CheckProgress.
-  ///
-  /// In en, this message translates to:
-  /// **'Check Anime1'**
-  String get anime1CheckProgress;
-
-  /// No description provided for @anime1ProgressLabel.
-  ///
-  /// In en, this message translates to:
-  /// **'Anime1: {status}'**
-  String anime1ProgressLabel(String status);
-
-  /// No description provided for @anime1ProgressUnknown.
-  ///
-  /// In en, this message translates to:
-  /// **'Anime1: no episode info found'**
-  String get anime1ProgressUnknown;
-
-  /// No description provided for @anime1ProgressFailed.
-  ///
-  /// In en, this message translates to:
-  /// **'Anime1 lookup failed: {error}'**
-  String anime1ProgressFailed(String error);
-
   /// No description provided for @searchSort.
   ///
   /// In en, this message translates to:
@@ -4094,7 +4010,7 @@ abstract class AppLocalizations {
   /// No description provided for @episodeMappedLabel.
   ///
   /// In en, this message translates to:
-  /// **'Local {local} / Anime1 {site}'**
+  /// **'Local {local} / Site {site}'**
   String episodeMappedLabel(Object local, Object site);
 
   /// No description provided for @episodeUncertain.
@@ -4136,7 +4052,7 @@ abstract class AppLocalizations {
   /// No description provided for @episodeFirst.
   ///
   /// In en, this message translates to:
-  /// **'First Anime1 episode of this season'**
+  /// **'First site episode of this season'**
   String get episodeFirst;
 
   /// No description provided for @episodePlaybackFailed.
@@ -4202,7 +4118,7 @@ abstract class AppLocalizations {
   /// No description provided for @episodeLast.
   ///
   /// In en, this message translates to:
-  /// **'Last Anime1 episode (optional)'**
+  /// **'Last site episode (optional)'**
   String get episodeLast;
 
   /// No description provided for @episodeNoOverride.

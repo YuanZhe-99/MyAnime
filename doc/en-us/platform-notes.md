@@ -191,7 +191,7 @@ So the `noCellular` policy is a good heuristic, not a guarantee. A plugin failur
 [`features/metadata-auto-update.md`](features/metadata-auto-update.md).
 
 
-## Anime1 player dependencies (1.6.4)
+## Player dependencies (1.6.4)
 
 The macOS implementation is vendored from the published 1.2.0-beta.3 archive with the patch from upstream PR [#2870](https://github.com/pichillilorenzo/flutter_inappwebview/pull/2870), immutable commit `8db1d528a2dc467112ec5e1a5233172f3dd828b4`. Xcode 26.6 rejects the published 1.2.0-beta.3 implementation: its presentation-context protocol conformance is available from macOS 10.14, but the required method is marked 10.15. The patch moves the conformance into a 10.15-available provider, retains it for the session lifetime and releases it on disposal. The upstream Git tree omits six Swift files present in the archive, so the complete published runtime is retained in `packages/flutter_inappwebview_macos`. Only this macOS package uses the path override; replace it with an official release containing the fix when available. The app's minimum macOS version remains 13.0.
 

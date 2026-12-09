@@ -15,7 +15,6 @@
 | [`_followTitlesForSeason`](#_followtitlesforseason) | 方法（`_AnimeEditPageState`） | A | 让季字段与标题指明的季数保持一致。 |
 | `_AnimeEditPageState.dispose` | 方法（`_AnimeEditPageState`） | B | 释放全部 17 个自有的 `TextEditingController`。 |
 | [`_pickCoverImage`](#_pickcoverimage) | 方法（`_AnimeEditPageState`） | A | 让用户选择封面图像文件并暂存其路径。 |
-| [`_searchWatchUrl`](#_searchwatchurl) | 方法（`_AnimeEditPageState`） | A | 用所有已知标题打开观看 URL 搜索对话框，并应用所选 URL 及其进度。 |
 | [`_showSearchDialog`](#_showsearchdialog) | 方法（`_AnimeEditPageState`） | A | 打开在线元数据搜索对话框并把其结果合并进表单。 |
 | [`_pickFirstAirDate`](#_pickfirstairdate) | 方法（`_AnimeEditPageState`） | A | 显示日期选择器并暂存所选 `firstAirDate`。 |
 | [`_saveNew`](#_savenew) | 方法（`_AnimeEditPageState`） | A | 写入新建的记录；页面由"添加下一季"打开时把它关联进系列。 |
@@ -32,13 +31,6 @@
 | `_buildRatingField` | 方法（组件辅助） | B | 渲染一个带校验的 0–10 评分 `TextFormField`。 |
 | `_dayName` | 方法（`_AnimeEditPageState`） | B | 本地化星期几数字供播出日下拉框使用。 |
 | `_typeLabel` | 方法（`_AnimeEditPageState`） | B | 本地化 `AnimeType` 值供类型覆盖下拉框使用。 |
-| `_WatchUrlSearchDialog.new` | 构造函数（`_WatchUrlSearchDialog`） | B | 带查询、替代查询、首播日期与季度标签创建观看 URL 搜索对话框。 |
-| `_WatchUrlSearchDialog.createState` | 方法（`_WatchUrlSearchDialog`） | B | 为此组件创建可变状态对象。 |
-| `_WatchUrlSearchDialogState.initState` | 方法（`_WatchUrlSearchDialogState`） | B | 播种查询控制器并运行首次搜索。 |
-| `_WatchUrlSearchDialogState.dispose` | 方法（`_WatchUrlSearchDialogState`） | B | 释放查询控制器。 |
-| [`_search`](#_search-watchurl) | 方法（`_WatchUrlSearchDialogState`） | A | 对对话框的查询文本运行 anime1.me 索引查找。 |
-| `_WatchUrlSearchDialogState.build` | 方法（`_WatchUrlSearchDialogState`，组件构建） | B | 构建观看 URL 搜索对话框脚手架。 |
-| `_buildBody` | 方法（组件辅助） | B | 渲染观看 URL 对话框的加载/错误/结果正文。 |
 
 ## 文档
 
@@ -100,30 +92,6 @@
   ```
   （`_AnimeEditPageState.build`，封面图像点击目标）
 - **备注：** 选中的图像只在内存中暂存，直到 [`_save`](#_save) 持久化动画记录——不保存地退出编辑页会丢弃该选择（不过 `ImageService.pickAndSaveImage` 可能已把文件复制进应用的图像目录；见 [`../../../shared/services/image_service.md`](../../../shared/services/image_service.md)）。
-
-### `Future<void> _searchWatchUrl()` <a id="_searchwatchurl"></a>
-- **种类：** `_AnimeEditPageState` 的方法
-- **来源：** `lib/features/anime/views/anime_edit_page.dart`（约第 153 行）
-- **用途：** 打开以表单所知的每个标题为种子的 `_WatchUrlSearchDialog`，并应用用户选择的结果——其 URL 与站点的集数进度。
-- **输入：** 无（读取标题控制器、`_externalMeta`、`_firstAirDate` 与季度控制器）。
-- **返回：** `Future<void>`。
-- **副作用：** 显示执行网络请求的对话框；`setState` `_watchUrlController.text` 与 `_externalMeta`；成功时显示 `SnackBar`。
-- **算法：**
-  1. 标题非空则用作主查询，否则用日文标题；两者都空则提前返回。
-  2. 构建 `altQueries`——日文标题（当标题是主查询时），以及 `_externalMeta` 的 `titleEn`、`titleRomaji` 与每个别名，过滤空白。站点索引的台译可能与大陆译名一个字都不共享，因此每个已知名称都一并送去。
-  3. Await `showDialog<Anime1Match>`，带一个同时接收 `_firstAirDate` 与季度标签（驱动档期加分）的 `_WatchUrlSearchDialog`；选中命中且组件仍 mounted 时，设置 `_watchUrlController.text`，经 `mergedWith` 把 `match.toProgress(now)` 并入 `_externalMeta`，并显示确认 `SnackBar`。进度因此在保存时一并存储，无需再发请求。
-- **用法：**
-  ```dart
-  suffixIcon: AppFlavor.isFull
-      ? IconButton(
-          icon: const Icon(Icons.search),
-          tooltip: l10n.searchWatchUrl,
-          onPressed: _searchWatchUrl,
-        )
-      : null,
-  ```
-  （`_AnimeEditPageState.build`，观看 URL 字段后缀——门控在 `AppFlavor.isFull` 上）
-- **备注：** 只在 full 应用风味（`AppFlavor.isFull`）中接线；lite 风味绝不显示触发它的搜索图标。
 
 ### `Future<void> _showSearchDialog()` <a id="_showsearchdialog"></a>
 - **种类：** `_AnimeEditPageState` 的方法
@@ -247,29 +215,6 @@
 - **备注：** 与 [`_buildRating`](#_buildrating) 完全平行，包括不返回 `Widget` 的 `_build` 前缀。这个
   `null` 收缩正是让 `anime_data.json` 中不出现空 `localArchive` 对象（针对从未使用该功能的动画）的原因。
   即使 `archived` 开关关闭，子字段仍可编辑——没有跨字段联动，因此"尚未下载，但已预定放 NAS-01"是可表达的。
-### `Future<void> _search()` <a id="_search-watchurl"></a>
-- **种类：** `_WatchUrlSearchDialogState` 的方法
-- **来源：** `lib/features/anime/views/anime_edit_page.dart`（约第 867 行）
-- **用途：** 对对话框的查询文本运行 anime1.me 查找（`Anime1Service.search`），外加传入的替代查询、首播日期与季度标签。
-- **输入：** 无（读取 `_controller.text`；使用 `widget.altQueries`、`widget.firstAirDate`、`widget.seasonText`）。
-- **返回：** `Future<void>`。
-- **副作用：** 经 `Anime1Service.search` 执行网络请求；`setState` `_loading`、`_results`（一个 `List<Anime1Match>`）、`_error`。
-- **算法：**
-  1. 修剪查询文本；为空则提前返回。
-  2. `setState` 进入加载状态，清除先前的结果/错误。
-  3. Await `Anime1Service.search(q, altQueries:, firstAirDate:, seasonText:)`；成功时存储结果，列表返回空时设置"无结果"错误消息。每行渲染标题、来自 `anime1InfoLine` 的说明行（季节 · 集数 · 字幕组）与 URL；当任一结果为 `viaAliases` 时，一行说明指出命中来自 bangumi.tv 的别名。重新键入查询只对缓存的索引重新排序，不会再下载。
-  4. 任何抛出的异常时，把 `e.toString()` 存为 `_error` 而不是结果。
-- **用法：**
-  ```dart
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.query);
-    _search();
-  }
-  ```
-  （`_WatchUrlSearchDialogState.initState`，同一文件；也从搜索字段的 `onSubmitted` 和搜索 `FilledButton` 重新调用）
-- **备注：** 错误以原始 `e.toString()` 文本浮出，而不是本地化消息。
 
 ### `Widget build(BuildContext context)` <a id="_animeeditpagestate_build"></a>
 - **种类：** `_AnimeEditPageState` 的方法（组件构建）

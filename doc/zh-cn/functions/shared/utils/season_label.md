@@ -1,6 +1,6 @@
 # lib/shared/utils/season_label.dart
 
-季标签与标题的纯字符串辅助函数，由 anime1.me 查找（[`../../features/anime/services/anime1_service.md`](../../features/anime/services/anime1_service.md)）与系列分组（[`../../features/anime/services/series_service.md`](../../features/anime/services/series_service.md)）共用。它们从标题或 `season` 标签中读出季数序数、去除季标记使同一作品的两季归一化为同一基础标题，并生成下一季的标签。自 1.6.1 起，它们还能区分默认标签与用户输入的标签，并从标题推导出 `Season N` 标签，供 `series_service.dart`、`anime_storage.dart` 和编辑页的季标签修正使用。1.6.0 新增：`seasonOrdinal` 及其数字解析器从 `Anime1Service` 移到这里，后者的排序仍在使用它们。本模块不导入任何东西，因此每个辅助函数都可单元测试（`test/anime1_service_test.dart`、`test/series_service_test.dart`）。系列分组如何使用它们见 [`../../../features/series-linking.md`](../../../features/series-linking.md)。
+季标签与标题的纯字符串辅助函数，由分集映射（[`../../features/anime/services/anime_episode_service.md`](../../features/anime/services/anime_episode_service.md)）与系列分组（[`../../features/anime/services/series_service.md`](../../features/anime/services/series_service.md)）共用。它们从标题或 `season` 标签中读出季数序数、去除季标记使同一作品的两季归一化为同一基础标题，并生成下一季的标签。自 1.6.1 起，它们还能区分默认标签与用户输入的标签，并从标题推导出 `Season N` 标签，供 `series_service.dart`、`anime_storage.dart` 和编辑页的季标签修正使用。本模块不导入任何东西，因此每个辅助函数都可单元测试（`test/series_service_test.dart`）。系列分组如何使用它们见 [`../../../features/series-linking.md`](../../../features/series-linking.md)。
 
 ## 声明
 
@@ -39,8 +39,8 @@
 - **返回：** `int?` — 没有序数时为 `null`。
 - **副作用：** 无。
 - **算法：** 先试 `第N季` / `第N期` 形式，经 [`parseCjkNumber`](#parsecjknumber) 解析；然后依次试 `Season N`、`Nth Season`、`SN` 与 `Part N`。
-- **用法：** `Anime1Service.search` 和 `rank` 用它读取记录的序数（见 [`../../features/anime/services/anime1_service.md`](../../features/anime/services/anime1_service.md#rank)）；`seriesOrdinalOf` 用它回退读取 `season` 标签；`NextSeasonPrefill.after` 用它与标题序数比较。
-- **备注：** 1.6.0 从 `Anime1Service` 原样移到这里。`Anime.season` 是自由文本标签（"Season 1"），这正是它既读标签也读标题的原因。它刻意不读裸 `N期`、英文单词或最终季标记——[`titleSeasonOrdinal`](#titleseasonordinal) 为系列分组补上这些，而不改变 anime1.me 排序看到的结果。
+- **用法：** `AnimeEpisodeService.resolve` 用它读取记录的序数（见 [`../../features/anime/services/anime_episode_service.md`](../../features/anime/services/anime_episode_service.md)）；`seriesOrdinalOf` 用它回退读取 `season` 标签；`NextSeasonPrefill.after` 用它与标题序数比较。
+- **备注：** `Anime.season` 是自由文本标签（"Season 1"），这正是它既读标签也读标题的原因。它刻意不读裸 `N期`、英文单词或最终季标记——[`titleSeasonOrdinal`](#titleseasonordinal) 为系列分组补上这些。
 
 ### `int? parseCjkNumber(String s)` <a id="parsecjknumber"></a>
 - **种类：** 顶层函数

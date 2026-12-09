@@ -10,8 +10,8 @@
 - AniList —— GraphQL API。
 - `acgsecrets.hk` —— 季度页面的 JSON-LD；见 [acgsecrets.hk 季度页面](#acgsecretshk-季度页面)。
 - `filmarks.com` —— HTML 抓取。
-- `anime1.me` —— 只用于查找观看链接，不参与元数据；自 1.5.7 起它住在自己的服务里，对站点的系列索引做匹配——
-  见 [`watch-url-lookup.md`](watch-url-lookup.md)。
+
+（`anime1.me` 观看链接查找因站点停服已于 1.9.9 移除。）
 
 每个来源最多查询 `_maxPerSource`（10）条结果。
 
@@ -135,9 +135,9 @@ acgsecrets.hk 没有搜索端点。`_searchAcgsecrets` 下载整个季度页面
 ## 相关度评分
 
 `relevance(result, queryVariants)` 会把一条结果已知的每个标题 —— `title`、`titleJa`、`titleRomaji`、
-`titleEn` 以及每个 `synonym` —— 与每个查询变体逐一比对，取最高分。它复用了 `anime1.me` 查找所用的那套模糊
-评分器（`_similarity`：LCS-Dice、字符集 Dice、包含关系，且每项都在原始形式与 `foldTitle` 给出的**归一化简体
-形式**上各算一遍），因此简体查询对纯繁体标题依然能得高分。1.5.6 之前第二遍按繁体归一化——那是一对多的方向，
+`titleEn` 以及每个 `synonym` —— 与每个查询变体逐一比对，取最高分。它对原始形式与 `foldTitle` 给出的
+**归一化简体形式**各计算一遍 LCS-Dice、字符集 Dice 与包含关系，因此简体查询对纯繁体标题依然能得高分。
+1.5.6 之前第二遍按繁体归一化——那是一对多的方向，
 会漏掉 干/乾 这类组合；这次切换只会抬高分数，因此没有任何阈值挪动。
 
 `queryVariants(query)` 是公开的，这样搜索对话框可以用与服务实际检索时完全相同的变体集合来评分，而不必

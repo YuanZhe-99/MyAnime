@@ -74,9 +74,8 @@ rows are grouped by role and no row mixes variable-length text with buttons:
 |---|---|---|
 | Japanese title, info line | Unchanged | `_buildHeaderChildren`, `_infoLine` |
 | Categories | Moved up from below the actions, so the facts about the work sit together | `CategoryChips` |
-| Watch row | Only with a watch URL: *Watch* fills a `Row` capped at 400 wide, the outlined episode-links icon (full builds, anime1.me page URLs) at its end; it never wraps | `_buildWatchRow` |
+| Watch row | Only with a watch URL: *Watch* fills a `Row` capped at 400 wide, with the outlined episode-links icon at its end when `AnimeEpisodeService.isPageUrl` matches; it never wraps | `_buildWatchRow` |
 | Progress | Bar and `watched / total`, unchanged | `_buildHeaderChildren` |
-| Site progress line | Only for an anime1.me URL: the mapped or stored progress in accent text, flush with the count; tapping re-checks (full builds). A store build with nothing stored shows no line instead of a disabled button | `_buildSiteProgress` |
 
 *Info* and *Refresh database info* moved into the database-info card's header, beside the date
 they refresh (see [`_buildExternalMetaCard`](#_buildexternalmetacard)). Flavor gating is
@@ -122,7 +121,7 @@ list read correctly whether it follows the progress bar or opens the right pane.
 | [`_delete`](#_delete) | method (`_AnimeDetailPageState`) | A | Confirm and delete this anime record. |
 | `_AnimeDetailPageState.build` | method (`_AnimeDetailPageState`, widget build) | B | Build the detail page scaffold, choosing the single-column or two-pane layout. |
 | `_buildCover` | method (widget helper) | B | Build the cover image block at an explicit size. |
-| `_buildHeaderChildren` | method (widget helper) | B | Build the header block: Japanese title, info line, category chips while automatic categories are on, the Watch row, the watched-episode bar and the site progress line (1.6.6 layout). |
+| `_buildHeaderChildren` | method (widget helper) | B | Build the header block: Japanese title, info line, category chips while automatic categories are on, the Watch row, and the watched-episode bar. |
 | `_infoLine` | method (`_AnimeDetailPageState`) | B | Join season label, length type, weekday and time into the header's info line (1.6.3). |
 | `_hasMetaActions` | method (`_AnimeDetailPageState`) | B | Report whether the database-info card has *Info* or *Refresh database info* to show (1.6.6). |
 | `_buildWatchRow` | method (widget helper) | B | Build the Watch row: *Watch* and the episode-links icon, or null without a watch URL (1.6.6; `_buildHeaderActions` through 1.6.5). |
@@ -132,8 +131,6 @@ list read correctly whether it follows the progress bar or opens the right pane.
 | `_buildAbandonOrResume` | method (widget helper) | B | Render the "Abandon"/"Resume" action button for the episode list header. |
 | [`_refreshableUrls`](#_refreshableurls) | method (`_AnimeDetailPageState`) | A | List the source pages this anime can be refreshed from. |
 | [`_refreshExternalMeta`](#_refreshexternalmeta) | method (`_AnimeDetailPageState`) | A | Re-fetch external metadata from every remembered source page. |
-| `_buildSiteProgress` | method (widget helper) | B | Build the site progress line under the count, or null (1.6.6; replaces `_watchProgressChipLabel`). |
-| [`_checkWatchProgress`](#_checkwatchprogress) | method (`_AnimeDetailPageState`) | A | Re-read what anime1.me lists for this record's URL and store it. |
 | [`_buildExternalMetaCard`](#_buildexternalmetacard) | method (widget helper) | A | Render the public metadata pulled from external databases, with *Info* and *Refresh database info* in its header. |
 | `_buildRatingCard` | method (widget helper) | B | Render the user's own rating summary card. |
 | `_buildLocalArchiveCard` | method (widget helper) | B | Render the read-only local-archive summary card. |
@@ -493,35 +490,11 @@ list read correctly whether it follows the progress bar or opens the right pane.
 - **Notes:** `_buildAbandonOrResume` shows at most one of the abandon/resume buttons at a time —
   abandon takes priority when both unwatched and skipped episodes exist.
 
-### `Future<void> _checkWatchProgress(Anime anime)` <a id="_checkwatchprogress"></a>
-- **Kind:** method of `_AnimeDetailPageState`
-- **Source:** `lib/features/anime/views/anime_detail_page.dart` (approx. line 1150)
-- **Purpose:** Re-read what anime1.me currently lists for this record's watch URL and store it.
-- **Inputs:** `anime`.
-- **Returns:** `Future<void>`.
-- **Side effects:** Up to three HTTP requests via `Anime1Service.fetchProgress`; for an anime1.me page URL, a forced directory refresh via `AnimeEpisodeService.ensure(force: true)`; writes through `AnimeStorage.patchExternalMeta`; `setState`s `_checkingProgress`; a snack bar when nothing was found or the check failed.
-- **Algorithm:**
-  1. Return when there is no watch URL; set the line's spinner.
-  2. Await `Anime1Service.fetchProgress(url)`; when it returns a record, patch **only** `watchProgress` with `expectedWatchUrls: {id: url.trim()}`, which merges it into the stored meta and skips a record whose URL changed meanwhile.
-  3. When `AnimeEpisodeService.isPageUrl`, await [`ensure`](../services/anime_episode_service.md)`(anime, force: true)`.
-  4. Clear the spinner; show `anime1ProgressUnknown` only when there was no progress and no complete directory; then `_load()`. Any exception → `anime1ProgressFailed`, spinner cleared.
-- **Usage:**
-  ```dart
-  onPressed: _checkingProgress ? null : () => _checkWatchProgress(anime),
-  ```
-  (`_buildSiteProgress`, the site progress line under the count — full builds only; store builds render the line as plain text)
-- **Notes:** Like `_refreshExternalMeta`, this never bumps `modifiedAt`: the progress is a cache of public site data, not a user edit. The line's label reads `animeEpisodeProgressLabel`, which prefers the mapped local/Anime1 episode from the directory and otherwise `Anime.validWatchProgress`, so a URL edited after the last check shows the "check" prompt rather than a stale count. Through 1.6.5 the tap re-read only the index progress — but a mapped label comes from the directory, which `_load`'s unforced `ensure` does not refetch inside its 6 h TTL, so the tap changed nothing visible; and it saved this page's snapshot meta merged with the progress without `expectedWatchUrls`, which replaces the stored meta and could put back an older directory. Both fixed in 1.6.6 (`test/detail_progress_recheck_test.dart`).
-
-
-## Changes in 1.6.4
-
-`_loadEpisodeDirectory` refreshes the directory on full-build detail entry and ignores stale route/source results. `_load` calls it; `_buildHeaderActions` (since 1.6.6 `_buildWatchRow`) opens shared watch/mapping routes; `_buildEpisodeChildren` adds per-episode play; `_watchProgressChipLabel` (since 1.6.6 folded into `_buildSiteProgress`) shows season-aware progress.
-
-| Declaration | Kind | Tier | Purpose |
-|---|---|---|---|
-| `_loadEpisodeDirectory` | method | B | Refresh guarded episode directory. |
-
 ## Changes in 1.6.7
 
 - **Edits compute from the stored record.** `_editCategories`, `_toggleEpisode`, `_shiftFromEpisode`, `_resetSchedule`, `_toggleAllWatched`, `_abandonAnime` and `_resumeAnime` used to copy the page's own `_anime` snapshot and `addOrUpdate` it, which wrote back stale episode statuses or metadata. They now compute the change inside `AnimeStorage.updateRecord` from the freshly stored record (the bulk ones return `null` when the record has no end episode) and then reload.
 - **The page follows sync.** `initState` registers `_reloadRecord` with `AutoSyncService.addOnLocalDataChanged` and `dispose` removes it, so a merge that lands while the page is open is shown (storage read only; no season-label fix, no network) instead of being overwritten by the next edit.
+
+## Changes in 1.9.9
+
+Removed `_loadEpisodeDirectory`, `_buildSiteProgress`, and `_checkWatchProgress` after Anime1.me shut down; `_buildWatchRow` and the episode list retain their `AnimeEpisodeService.isPageUrl` gates so Watch actions open `watchUrl` externally while no online directory provider is configured.

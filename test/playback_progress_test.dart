@@ -34,7 +34,7 @@ PlaybackProgressEntry entry(int episode, int position, DateTime at) =>
       key: playbackProgressKey('a', episode),
       animeId: 'a',
       episode: episode,
-      pageUrl: 'https://anime1.me/$episode',
+      pageUrl: 'https://example.com/ep/$episode',
       positionMs: position * 1000,
       durationMs: 100000,
       updatedAt: at,
@@ -101,12 +101,12 @@ void main() {
     test('keys separate numbered episodes from extras', () {
       expect(playbackProgressKey('a', 3), 'a/3');
       expect(
-        playbackProgressExtraKey('a', 'https://anime1.me/9'),
-        'a/extra/https://anime1.me/9',
+        playbackProgressExtraKey('a', 'https://example.com/ep/9'),
+        'a/extra/https://example.com/ep/9',
       );
       expect(
-        PlaybackProgressService.keyFor('a', null, 'https://anime1.me/9'),
-        'a/extra/https://anime1.me/9',
+        PlaybackProgressService.keyFor('a', null, 'https://example.com/ep/9'),
+        'a/extra/https://example.com/ep/9',
       );
       expect(PlaybackProgressService.keyFor('a', 3, 'x'), 'a/3');
     });
@@ -297,7 +297,7 @@ void main() {
       await PlaybackProgressService.report(
         animeId: 'a',
         episode: 5,
-        pageUrl: 'https://anime1.me/5',
+        pageUrl: 'https://example.com/ep/5',
         position: const Duration(seconds: 96),
         duration: const Duration(seconds: 100),
         now: _t2,
@@ -311,7 +311,7 @@ void main() {
         PlaybackProgressService.report(
           animeId: 'a',
           episode: episode,
-          pageUrl: 'https://anime1.me/$episode',
+          pageUrl: 'https://example.com/ep/$episode',
           position: Duration(seconds: seconds),
           duration: const Duration(seconds: 100),
           now: _t2,
@@ -348,7 +348,7 @@ void main() {
       await PlaybackProgressService.report(
         animeId: 'a',
         episode: null,
-        pageUrl: 'https://anime1.me/sp',
+        pageUrl: 'https://example.com/ep/sp',
         position: const Duration(seconds: 99),
         duration: const Duration(seconds: 100),
       );

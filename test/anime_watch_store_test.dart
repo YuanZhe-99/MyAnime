@@ -6,7 +6,7 @@ import 'package:my_anime/features/anime/views/anime_episode_page.dart';
 import 'package:my_anime/features/anime/views/anime_player_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 
-/// Purpose: Ensure even direct construction cannot reach online Anime1 playback in store builds.
+/// Purpose: Ensure even direct construction cannot reach online playback in store builds.
 /// Inputs: FLAVOR=store Dart define.
 /// Returns: None.
 /// Side effects: In-memory widget rendering only.
@@ -25,7 +25,7 @@ void main() {
         app(
           AnimePlayerPage(
             page: const AnimeEpisodePage(
-              url: 'https://anime1.me/1',
+              url: 'https://example.com/ep/1',
               title: 'Example',
               label: '1',
               group: 'Example',

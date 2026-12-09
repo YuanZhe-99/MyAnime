@@ -1,4 +1,4 @@
-/// Anime1's public directory and user-owned episode corrections.
+/// Public episode directory and user-owned episode corrections.
 library;
 
 /// Purpose: Decode an optional object without losing unrecognized keys.

@@ -21,7 +21,7 @@ class _Documents extends PathProviderPlatform {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late Directory temp;
-  const url = 'https://anime1.me/?cat=1';
+  const url = 'https://example.com/series/1';
   final oldTime = DateTime.utc(2025);
   AnimeEpisodeCatalog catalog({bool complete = true, int day = 1}) =>
       AnimeEpisodeCatalog(
@@ -32,7 +32,7 @@ void main() {
         complete: complete,
         pages: const [
           AnimeEpisodePage(
-            url: 'https://anime1.me/1',
+            url: 'https://example.com/ep/1',
             title: 'Example [1]',
             label: '1',
             group: 'Example',
@@ -56,7 +56,7 @@ void main() {
             episodeMapping: const AnimeEpisodeMapping(
               sourceUrl: url,
               first: 13,
-              overrides: {2: 'https://anime1.me/manual'},
+              overrides: {2: 'https://example.com/ep/manual'},
             ),
           ),
         ],
@@ -80,7 +80,7 @@ void main() {
       final anime = await load();
       expect(anime.modifiedAt, oldTime);
       expect(anime.episodeMapping?.first, 13);
-      expect(anime.episodeMapping?.overrides[2], 'https://anime1.me/manual');
+      expect(anime.episodeMapping?.overrides[2], 'https://example.com/ep/manual');
       expect(anime.externalMeta?.genres, ['Comedy']);
       expect(anime.externalMeta?.episodeCatalog?.complete, true);
     },
@@ -90,7 +90,7 @@ void main() {
     'delayed old-source response cannot write after source changes',
     () async {
       await AnimeStorage.addOrUpdate(
-        (await load()).copyWith(watchUrl: 'https://anime1.me/?cat=2'),
+        (await load()).copyWith(watchUrl: 'https://example.com/series/2'),
       );
       final wrote = await AnimeStorage.patchExternalMeta(
         {'a': AnimeExternalMeta(episodeCatalog: catalog())},

@@ -67,7 +67,7 @@
 | [`_delete`](#_delete) | 方法（`_AnimeDetailPageState`） | A | 确认并删除这条动画记录。 |
 | `_AnimeDetailPageState.build` | 方法（`_AnimeDetailPageState`，组件构建） | B | 构建详情页脚手架，并在单栏与双栏布局之间取舍。 |
 | `_buildCover` | 方法（组件辅助） | B | 按明确尺寸构建封面图块。 |
-| `_buildHeaderChildren` | 方法（组件辅助） | B | 构建头部块：日文标题、信息行、自动分类开启时的分类标签、观看行、已看集数条和站点进度行（1.6.6 布局）。 |
+| `_buildHeaderChildren` | 方法（组件辅助） | B | 构建头部块：日文标题、信息行、自动分类开启时的分类标签、观看行和已看集数条。 |
 | `_infoLine` | 方法（`_AnimeDetailPageState`） | B | 把季标签、长度类型、星期和时间连成头部的信息行（1.6.3）。 |
 | `_hasMetaActions` | 方法（`_AnimeDetailPageState`） | B | 报告资料库信息卡片是否有*信息*或*刷新资料库信息*可显示（1.6.6）。 |
 | `_buildWatchRow` | 方法（组件辅助） | B | 构建观看行：*观看*和集数对应图标，没有观看链接时为 null（1.6.6；1.6.5 及之前为 `_buildHeaderActions`）。 |
@@ -77,8 +77,6 @@
 | `_buildAbandonOrResume` | 方法（组件辅助） | B | 渲染剧集列表页头的"放弃"/"恢复"操作按钮。 |
 | [`_refreshableUrls`](#_refreshableurls) | 方法（`_AnimeDetailPageState`） | A | 列出这部番剧可用于刷新的来源页面。 |
 | [`_refreshExternalMeta`](#_refreshexternalmeta) | 方法（`_AnimeDetailPageState`） | A | 从每个已记住的来源页面重新抓取外部元数据。 |
-| `_buildSiteProgress` | 方法（组件辅助） | B | 构建已看集数下方的站点进度行，或 null（1.6.6；取代 `_watchProgressChipLabel`）。 |
-| [`_checkWatchProgress`](#_checkwatchprogress) | 方法（`_AnimeDetailPageState`） | A | 重新读取 anime1.me 为本记录 URL 列出的内容并存储。 |
 | [`_buildExternalMetaCard`](#_buildexternalmetacard) | 方法（组件辅助） | A | 渲染从外部资料库拉取的公开元数据，标题行带*信息*与*刷新资料库信息*。 |
 | `_buildRatingCard` | 方法（组件辅助） | B | 渲染用户自己的评分摘要卡片。 |
 | `_buildLocalArchiveCard` | 方法（组件辅助） | B | 渲染只读的本地存档摘要卡片。 |
@@ -360,36 +358,11 @@
   （`_buildAbandonOrResume`，没有剩余未看剧集但至少一个跳过时显示）
 - **备注：** `_buildAbandonOrResume` 一次最多显示放弃/恢复按钮之一——既有未看又有跳过剧集时放弃优先。
 
-### `Future<void> _checkWatchProgress(Anime anime)` <a id="_checkwatchprogress"></a>
-- **种类：** `_AnimeDetailPageState` 的方法
-- **来源：** `lib/features/anime/views/anime_detail_page.dart`（约第 1150 行）
-- **用途：** 重新读取 anime1.me 当前为本记录观看链接列出的内容并存储。
-- **输入：** `anime`。
-- **返回：** `Future<void>`。
-- **副作用：** 经 `Anime1Service.fetchProgress` 至多三次 HTTP 请求；观看链接是 anime1.me 页面时，经 `AnimeEpisodeService.ensure(force: true)` 强制刷新分集目录；经 `AnimeStorage.patchExternalMeta` 写入；`setState` `_checkingProgress`；什么也没找到或检查失败时显示 snack bar。
-- **算法：**
-  1. 没有观看链接则返回；打开这一行上的转圈。
-  2. Await `Anime1Service.fetchProgress(url)`；返回记录时，**只**修补 `watchProgress`，并带上 `expectedWatchUrls: {id: url.trim()}`：它并入已存的元数据，且链接在此期间被改过的记录会被跳过。
-  3. `AnimeEpisodeService.isPageUrl` 成立时，await [`ensure`](../services/anime_episode_service.md)`(anime, force: true)`。
-  4. 清除转圈；只有既没有进度、也没有完整目录时才显示 `anime1ProgressUnknown`；然后 `_load()`。任何异常 → `anime1ProgressFailed`，转圈清除。
-- **用法：**
-  ```dart
-  onPressed: _checkingProgress ? null : () => _checkWatchProgress(anime),
-  ```
-  （`_buildSiteProgress`，已看集数下方的站点进度行——仅完整版；商店构建把这一行渲染为纯文字）
-- **备注：** 与 `_refreshExternalMeta` 一样，这绝不修改 `modifiedAt`：进度是公开站点数据的缓存，不是用户编辑。这一行的文案来自 `animeEpisodeProgressLabel`，它优先使用目录给出的本地／Anime1 集数对应，否则读取 `Anime.validWatchProgress`，因此上次检查后被改过的 URL 会显示「查看」提示而不是过期的集数。1.6.5 及之前，点击只重新读取索引进度——但对应后的文案来自目录，而 `_load` 中不强制的 `ensure` 在 6 小时有效期内不会重新抓取，所以点击后看不到任何变化；而且它保存的是本页快照元数据与进度合并的结果，没有带 `expectedWatchUrls`，这会整体替换已存的元数据，可能把较旧的目录写回去。两者都在 1.6.6 修复（`test/detail_progress_recheck_test.dart`）。
-
-
-
-## 1.6.4 变更
-
-`_loadEpisodeDirectory` 在完整版详情进入时刷新目录，并忽略旧路由／来源结果。`_load` 调用它，`_buildHeaderActions`（自 1.6.6 起为 `_buildWatchRow`）打开共用观看／对应页，`_buildEpisodeChildren` 增加分集播放，`_watchProgressChipLabel`（自 1.6.6 起并入 `_buildSiteProgress`）显示按季进度。
-
-| 声明 | 类型 | 层级 | 用途 |
-|---|---|---|---|
-| `_loadEpisodeDirectory` | 方法 | B | 刷新受保护的分集目录。|
-
 ## 1.6.7 变更
 
 - **编辑基于已存记录计算。** `_editCategories`、`_toggleEpisode`、`_shiftFromEpisode`、`_resetSchedule`、`_toggleAllWatched`、`_abandonAnime` 和 `_resumeAnime` 过去复制页面自己的 `_anime` 快照再 `addOrUpdate`，会写回过期的集数状态或元数据。现在它们在 `AnimeStorage.updateRecord` 内、依据刚读出的存储记录计算改动（批量操作在记录没有结束集数时返回 `null`），然后重新加载。
 - **页面跟随同步。** `initState` 向 `AutoSyncService.addOnLocalDataChanged` 注册 `_reloadRecord`，`dispose` 移除它，因此页面打开期间到达的合并会被显示出来（只读存储；不做季标签修复，不联网），而不是被下一次编辑覆盖。
+
+## 1.9.9 变更
+
+由于 Anime1.me 停服，移除了 `_loadEpisodeDirectory`、`_buildSiteProgress` 与 `_checkWatchProgress`；`_buildWatchRow` 与剧集列表保留 `AnimeEpisodeService.isPageUrl` 门禁，在当前未配置在线分集目录来源时，观看按钮直接用外部浏览器打开 `watchUrl`。

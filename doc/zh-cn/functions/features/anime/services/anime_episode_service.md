@@ -1,24 +1,27 @@
 # lib/features/anime/services/anime_episode_service.dart
 
-纯季识别计算与有界分页抓取。存储目录和校正是输入，缺集不使后续链接前移。
+基于缓存分集目录与用户校正的纯分季解析逻辑。1.9.9 移除 Anime1.me 停服后的目录抓取代码；`isPageUrl`
+目前返回 `false`，`ensure` 不再发起网络请求，而 `resolve` 与 `catalogFor` 保持原样供后续分集目录来源复用。
 
 ## 声明
 
 | 声明 | 层级 | 用途 |
 |---|---|---|
-| `AnimeEpisodeResolution` | B | 返回本季对应结果及不确定状态 |
-| `ensure` | B | 合并并发目录请求，按刷新窗口或人工请求更新 |
-| `_refresh` | B | 抓取目录并校验来源后更新缓存 |
-| `isPageUrl` | B | 仅接受 Anime1 的 HTTPS 页面地址 |
-| `catalogFor` | B | 仅返回绑定当前观看来源的目录 |
-| `getPage` | B | 有界获取页面并拒绝离开站点的重定向 |
-| `parsePage` | B | 解析文章链接、分类和旧页导航，排除侧栏 |
-| `fetch` | B | 遍历合集，失败、循环或预算耗尽时保留不完整状态 |
-| `_sameTitle` | B | 折叠文字与标点比较完整标题，不移除季编号 |
-| `resolve` | B | 先确定本季和真实起点，再对应各集并保留缺口 |
+| `AnimeEpisodeResolution` | B | 返回某一季的映射结果及其待确认状态。 |
+| `ensure` | B | 报告是否已有完整的缓存目录（不发起网络请求）。 |
+| `isPageUrl` | B | 判断链接是否属于受支持的分集目录站点（当前为 `false`）。 |
+| `catalogFor` | B | 仅在来源匹配当前观看链接时读取缓存目录。 |
+| `_rangeFirst` | B | 从 `13-24` 等范围文本中读取正整数起始集数。 |
+| `_sameTitle` | B | 跨繁简与标点差异比较含季标识的标题。 |
+| `resolve` | B | 识别当前季并映射真实集号，同时保留缺集缺口。 |
 
 ## 契约
 
-输入、结果及副作用参见[观看链接行为](../../../../features/watch-url-lookup.md)与源码结构化注释。网络解析支持注入客户端，映射为确定性计算。播放器对象和临时凭据不会被序列化。
+输入、返回值与副作用见[分集播放与映射](../../../../features/watch-url-lookup.md)及源码结构化注释。
+映射为确定性纯计算，缺集绝不导致后续链接移位，播放器对象与临时凭据绝不序列化。
 
-`ensure` 的调用方：详情页进入时（不强制，因此适用 6 小时／168 小时窗口），以及自 1.6.6 起详情页站点进度行的重新检查（`force: true`），因为对应后的文案来自这份目录。自 1.6.6 起，`resolve` 除本地别名外，也用合集在 Anime1 上自己的名称（`catalog.indexTitle`、`catalog.title`）匹配分组；季序号、未标季不能当续作、必须恰好一个候选这几道防护不变，同一链接上另一条不同季的记录共享这些名称，因此会让未标季的分组保持待确认。见 [watch-url-lookup.md](../../../../features/watch-url-lookup.md) 与 `test/anime_episode_test.dart`。
+`resolve` 除本地别名外还会匹配缓存合集自身的站点名称（`catalog.indexTitle`、`catalog.title`）；
+季号一致、未标季不匹配续作、唯一候选等防护全部生效，且同一链接上的不同季记录共享这些名称，
+从而让未标季分组保持待确认。见
+[watch-url-lookup.md](../../../../features/watch-url-lookup.md#按季识别的分集播放164)
+与 `test/anime_episode_test.dart`。

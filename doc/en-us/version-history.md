@@ -1,5 +1,19 @@
 # Version history
 
+## 1.9.9 — Remove Anime1.me integration (2026-12-08)
+
+Removed all Anime1.me integration after the site shut down: the watch-URL lookup (`Anime1Service`,
+the edit-page watch-URL search dialog, and alias harvesting), the Anime1 site-progress labels and
+background watch-progress refresh (`AnimeWatchProgress`, detail-page status line, management-page
+suffix), the Anime1 WordPress directory crawler, and the `v.anime1.me` media resolver, along with
+all `anime1.me` privacy-policy entries and dead localization keys. The generic episode-directory
+and season-mapping layer (`anime_episode.dart`, `AnimeEpisodeService.resolve`,
+`AnimeEpisodeLinksPage`), the native `media_kit` + WebView player (`AnimePlayerPage`,
+`AnimeNativePlayer`, `AnimePlayerControls`, `AnimeMediaSource`), and the synced
+`playback_progress.json` data module remain intact for future sources. Existing watch URLs open in
+the external browser, legacy `externalMeta.watchProgress` JSON survives via `extraJson`, and the
+local HTTP API preserves `watchLatestEpisode` / `watchProgressCheckedAt` as `null`.
+
 ## 1.9.8 — Online sources page in the Settings pane (2026-11-02)
 
 On a wide window, **Settings › Use AI features › Online AI sources** opened inside the Settings

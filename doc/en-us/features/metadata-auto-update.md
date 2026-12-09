@@ -103,20 +103,10 @@ everything" defensible at all.
 
 ## Watch-site progress
 
-Since 1.5.7 the loop has a third step between refresh and discovery: re-reading what anime1.me
-lists for every record whose `watchUrl` points there, and storing it as
-`externalMeta.watchProgress` (see [`watch-url-lookup.md`](watch-url-lookup.md#background-refresh)).
-It follows the same rule as refresh — a cache of public data, written through `patchExternalMeta`,
-never touching `modifiedAt` — and differs in shape: one `animelist.json` download covers the whole
-library, so the entire due set is handled in a single tick. A record is due when it was never read
-(or read for a different URL), after 6 hours while the site says `連載中`, after 7 days once the
-run is complete, and never once the user has watched everything of a completed run. Only
-pre-1.5.7 `/category/…` links cost a page request each, capped at three per tick. Failures use a
-one-hour **in-memory** retry that is deliberately separate from the entry backoff below, so a flaky
-watch-site read never delays that record's metadata refresh. The manual check runs the same batch
-first, outside the queue the progress bar counts.
+Removed in 1.9.9 after `anime1.me` shut down (previously 1.5.7–1.9.8). Background ticks and manual
+checks now run only the metadata refresh and discovery queues.
 
-Relevance itself changed slightly in the same release: the scorer's normalized pass now runs on
+Relevance itself changed slightly in 1.5.7: the scorer's normalized pass runs on
 the folded Simplified form rather than Traditional. That can only raise near-duplicate scores, so
 the confidence threshold and margin below are unaffected.
 
@@ -294,4 +284,6 @@ this feature: background network access is the one externally visible behavior c
 
 ## On-demand episode directories (1.6.4)
 
-Episode directories are fetched on detail/watch entry and explicit refresh rather than crawling the entire library in the background. Concurrent requests share one future. Complete caches use the existing 6-hour ongoing / 7-day completed windows; failed requests have a one-hour in-memory retry gate. A crawl stops at repeated navigation, 100 pages or the elapsed-time budget and remains incomplete. Storage guards reject changed sources, older snapshots and incomplete replacements of complete directories.
+The Anime1.me directory crawler was removed in 1.9.9. The generic storage guards in
+`AnimeStorage.patchExternalMeta` (rejecting changed sources, older snapshots, and incomplete
+replacements of complete directories) remain in place for future episode-directory providers.

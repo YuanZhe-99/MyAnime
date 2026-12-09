@@ -104,25 +104,8 @@ enum AnimeType {
 - `genres`、`studios` — 类型标签与制作公司。
 - `endDate` — 已知时的完结日期。
 - `refreshedAt` — 上次刷新的 UTC 时间戳。
-- `watchProgress` — 自 1.5.7 起，观看站点（anime1.me）在上次检查时为 `watchUrl` 列出的内容，是一个
-  `AnimeWatchProgress` 对象：
-
-  ```json
-  "watchProgress": {
-    "sourceUrl": "https://anime1.me/?cat=1935",
-    "catId": 1935,
-    "latestEpisode": 9,
-    "episodesText": "連載中(09)",
-    "ongoing": true,
-    "checkedAt": "2026-09-01T12:00:00.000Z"
-  }
-  ```
-
-  `sourceUrl` 是读取该记录时所用的 `watchUrl`；`Anime.validWatchProgress` 只在两者仍然一致时返回该记录，因此
-  改了链接就会隐藏过期的集数。`latestEpisode` 对剧场版与特别篇为 `null`，`episodesText` 原样保留站点的单元格
-  （`1-12+OVA`）。对象内的未知键与其他地方一样被保留。它放在 `externalMeta` 里，因为它是同一类数据——经
-  `AnimeStorage.patchExternalMeta` 写入的公开站点信息缓存，绝不修改 `modifiedAt`。见
-  [`features/watch-url-lookup.md`](features/watch-url-lookup.md)。
+- `watchProgress` — **已于 1.9.9 移除**（Anime1.me 停服；此前为 1.5.7–1.9.8）。已保存 JSON 中
+  `externalMeta` 内残留的 `watchProgress` 对象会经 `extraJson` 原样保留，确保新旧记录往返不丢数据。
 - `relations` —— 自 1.6.0 起，各资料库列出的关联作品，以 `AnimeExternalRelation` 条目保存：
 
   ```json
@@ -366,14 +349,14 @@ enum AnimeType {
     "3f2b…/7": {
       "animeId": "3f2b…",
       "episode": 7,
-      "pageUrl": "https://anime1.me/19159",
+      "pageUrl": "https://example.com/episodes/19159",
       "positionMs": 754000,
       "durationMs": 1420000,
       "updatedAt": "2026-09-26T12:34:56.000Z"
     },
-    "3f2b…/extra/https://anime1.me/20001": {
+    "3f2b…/extra/https://example.com/episodes/20001": {
       "animeId": "3f2b…",
-      "pageUrl": "https://anime1.me/20001",
+      "pageUrl": "https://example.com/episodes/20001",
       "positionMs": 120000,
       "durationMs": 600000,
       "updatedAt": "2026-09-25T08:00:00.000Z"
