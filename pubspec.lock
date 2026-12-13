@@ -757,6 +757,13 @@ packages:
       relative: true
     source: path
     version: "0.1.8"
+  myapps_resources:
+    dependency: "direct main"
+    description:
+      path: "packages/myapps_resources"
+      relative: true
+    source: path
+    version: "1.0.0"
   myapps_ui:
     dependency: "direct main"
     description:

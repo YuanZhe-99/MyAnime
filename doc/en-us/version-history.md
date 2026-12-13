@@ -1,5 +1,11 @@
 # Version history
 
+## 2.0.0 · Anime Garden (2026-12-13)
+
+Full builds open Anime Garden from anime details and look up Bangumi IDs, aliases and seasons. The source picker is independent of the single-link player. Optional `resource:animeGarden` extensions on each anime carry confirmed bindings, numbering offsets, preferences and a bounded first page of metadata. They inherit record-level conflict prompts, WebDAV, backup and ZIP behavior. Cached results expire after one hour and refresh on demand. Store builds preserve data and disable access and requests.
+
+Each source implements `ResourceAdapter` and registers a factory in `resourceSources`. Adapters own transport, authentication, matching, pagination and link validation. Bindings and caches are isolated by `resource:<source key>`.
+
 ## 1.9.10 — Auto-sync stability and crash recovery (2026-12-13)
 
 Bump `packages/myapps_data` to v1.2.0 to harden WebDAV automatic synchronization without changing

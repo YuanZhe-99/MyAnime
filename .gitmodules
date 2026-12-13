@@ -10,3 +10,9 @@
 [submodule "packages/myapps_widget"]
 	path = packages/myapps_widget
 	url = ../MyApps-Widget.git
+[submodule "packages/myapps_resources"]
+	path = packages/myapps_resources
+	url = ../MyApps-Resources.git
+[submodule "packages/myapps_downloads"]
+	path = packages/myapps_downloads
+	url = ../MyApps-Downloads.git

@@ -31,6 +31,7 @@ import 'archive_labels.dart';
 import 'category_widgets.dart';
 import 'series_widgets.dart';
 import 'anime_episode_page.dart';
+import 'resource_picker.dart';
 import '../services/anime_episode_service.dart';
 
 class AnimeDetailPage extends StatefulWidget {
@@ -364,7 +365,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
     if (mounted) context.pop();
   }
 
-  /// Purpose: Build the current widget subtree for the active UI state.
+  /// Purpose: Build anime details with full-only resource discovery.
   /// Inputs: `context`.
   /// Returns: The widget tree for the current state.
   /// Side effects: Creates UI widgets from the current state.
@@ -391,6 +392,17 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       appBar: AppBar(
         title: Text(anime.displayTitle),
         actions: [
+          if (AppFlavor.isFull)
+            IconButton(
+              tooltip: 'Anime Garden',
+              icon: const Icon(Icons.video_library_outlined),
+              onPressed: () async {
+                await Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => ResourcePicker(anime: anime)),
+                );
+                if (mounted) await _reloadRecord();
+              },
+            ),
           // The series card carries these actions when there is a series; a
           // record in none — including a standalone one — reaches them here.
           if (_series == null)

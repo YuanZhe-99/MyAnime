@@ -130,3 +130,7 @@ user's watch history without exposing anything beyond what the export already co
 ## Episode playback data (1.6.4)
 
 The existing anime data module includes public episode directories and manual mappings. No new backup module or wire-format version is introduced. Native session credentials and the WebView profile are excluded.
+
+## Anime Garden · 2.0.0
+
+Backups and ZIP exports preserve source extensions with the anime record. Restore starts no requests or downloads. Expired results refresh when the picker reopens in full builds.

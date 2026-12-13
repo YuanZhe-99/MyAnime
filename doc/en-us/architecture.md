@@ -1,5 +1,7 @@
 # Architecture
 
+See the [v2.0.0 roadmap](roadmap.md) for planned resource matching and the later download phase.
+
 P3 shared profile ownership and adapters: [shared-ui.md](shared-ui.md). Existing formats and module order are retained.
 
 P2 uses shared navigation and measured content constraints; see [shared-ui.md](shared-ui.md).
@@ -259,3 +261,9 @@ Since 1.6.5 the native route draws the app's own controls over media_kit's video
 AI source routing and WebDAV device consent: see [shared-ai.md](shared-ai.md) and [sync.md](sync.md).
 
 Home-screen widget transport (MyApps-Widget, 1.9.5): see [shared-widget.md](shared-widget.md).
+
+## Anime Garden · 2.0.0
+
+Full builds open Anime Garden from anime details and look up Bangumi IDs, aliases and seasons. The source picker is independent of the single-link player. Optional `resource:animeGarden` extensions on each anime carry confirmed bindings, numbering offsets, preferences and a bounded first page of metadata. They inherit record-level conflict prompts, WebDAV, backup and ZIP behavior. Cached results expire after one hour and refresh on demand. Store builds preserve data and disable access and requests.
+
+Each source implements `ResourceAdapter` and registers a factory in `resourceSources`. Adapters own transport, authentication, matching, pagination and link validation. Bindings and caches are isolated by `resource:<source key>`.

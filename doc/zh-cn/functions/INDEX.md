@@ -99,6 +99,7 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 | `lib/features/anime/views/category_widgets.dart` | [features/anime/views/category_widgets.md](features/anime/views/category_widgets.md) | 9 | 4 |
 | `lib/features/anime/views/home_page.dart` | [features/anime/views/home_page.md](features/anime/views/home_page.md) | 25 | 9 |
 | `lib/features/anime/views/management_page.dart` | [features/anime/views/management_page.md](features/anime/views/management_page.md) | 31 | 15 |
+| `lib/features/anime/views/resource_picker.dart` | [features/anime/views/resource_picker.md](features/anime/views/resource_picker.md) | 12 | 6 |
 | `lib/features/anime/views/metadata_updates_page.dart` | [features/anime/views/metadata_updates_page.md](features/anime/views/metadata_updates_page.md) | 23 | 9 |
 | `lib/features/anime/views/quarter_picker_dialog.dart` | [features/anime/views/quarter_picker_dialog.md](features/anime/views/quarter_picker_dialog.md) | 5 | 1 |
 | `lib/features/anime/views/series_widgets.dart` | [features/anime/views/series_widgets.md](features/anime/views/series_widgets.md) | 13 | 5 |
@@ -271,3 +272,7 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 
 1.9.9 移除了 `anime1_service.dart`（-31）和 `anime1_labels.dart`（-5），以及 `anime.dart`（-5）、`anime_search_service.dart`（-2）、`metadata_update_service.dart`（-3）、`anime_detail_page.dart`（-3）、`anime_edit_page.dart`（-8）、`anime_episode_service.dart`（-3）与 `anime_media_service.dart`（-1）中的 25 个声明；`lib/`（不含 `lib/l10n/`）实测 `/// Purpose:` 注释数为 **1514**。
 当前逐文件表合计：110 个文件、1504 个声明（Tier A 771，Tier B 733）。
+
+## Anime Garden · 2.0.0
+
+[AnimeDetailPage](features/anime/views/anime_detail_page.md) → [ResourcePicker](features/anime/views/resource_picker.md)

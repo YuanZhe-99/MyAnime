@@ -160,6 +160,7 @@ void main() {
       expect(find.widgetWithText(FilledButton, '視聴'), findsOneWidget);
       expect(find.byTooltip('各話の対応'), findsNothing);
       expect(inCard(find.byTooltip('情報')), findsOneWidget);
+      expect(find.byTooltip('Anime Garden'), findsOneWidget);
       expect(tester.takeException(), isNull);
     }, skip: AppFlavor.isStore);
   }
@@ -196,6 +197,7 @@ void main() {
       await pump(tester, const Size(412, 915));
       expect(find.widgetWithText(FilledButton, 'Watch'), findsOneWidget);
       expect(find.byTooltip('Episode links'), findsNothing);
+      expect(find.byTooltip('Anime Garden'), findsNothing);
       expect(find.byTooltip('Refresh database info'), findsNothing);
       expect(inCard(find.byTooltip('Info')), findsOneWidget);
       expect(tester.takeException(), isNull);

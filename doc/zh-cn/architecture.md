@@ -1,5 +1,7 @@
 # 架构
 
+资源匹配和后续下载阶段的计划见 [v2.0.0 路线图](roadmap.md)。
+
 P3 公共资料实现与适配见 [shared-ui.md](shared-ui.md)，格式和模块顺序保持不变。
 
 P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
@@ -201,3 +203,9 @@ WebDAV 同步引擎、备份引擎、ZIP 传输引擎和自动同步调度器**�
 AI 来源路由与 WebDAV 设备确认：见 [shared-ai.md](shared-ai.md) 与 [sync.md](sync.md)。
 
 桌面小组件传输（MyApps-Widget，1.9.5）：见 [shared-widget.md](shared-widget.md)。
+
+## Anime Garden · 2.0.0
+
+full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查找。多来源选择页独立于原单链接播放器。确认绑定、编号偏移、来源偏好及限量缓存存入每条番剧可选的 `resource:animeGarden` 扩展字段，沿用番剧记录级冲突提示、WebDAV、备份与 ZIP。缓存仅保留第一页的资源元数据，一小时后标记过期并按需刷新。store 版保留数据，禁用入口与请求。
+
+每个来源实现 `ResourceAdapter` 并在 `resourceSources` 注册工厂。来源自行负责传输、认证、候选匹配、分页和链接校验。绑定与缓存按 `resource:<来源键>` 分开保存。

@@ -366,3 +366,7 @@
 ## 1.9.9 变更
 
 由于 Anime1.me 停服，移除了 `_loadEpisodeDirectory`、`_buildSiteProgress` 与 `_checkWatchProgress`；`_buildWatchRow` 与剧集列表保留 `AnimeEpisodeService.isPageUrl` 门禁，在当前未配置在线分集目录来源时，观看按钮直接用外部浏览器打开 `watchUrl`。
+
+## Anime Garden · 2.0.0
+
+`build` 仅在 full 版显示资源按钮，打开 [ResourcePicker](resource_picker.md)。返回后调用 `_reloadRecord` 读取最新记录。

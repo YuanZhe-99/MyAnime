@@ -297,3 +297,7 @@ MyApps-AI v0.6.4 is explicitly split into runtime, platform, models, local UI an
 WebDAV notice version 1 must be acknowledged on each device before connection testing, manual/force sync or background sync. The record is in device-local storage_config.json. Existing configurations stay intact while sync is paused; the WebDAV page displays a review banner. Declining saves no configuration and makes no request. JSON/images have no application-level encryption; HTTPS protects transit, HTTP does not. Wire format, locks and conflict policy remain unchanged.
 
 Online sources use shared online UI/backend and MyApps-UI inputs. Provider records and plaintext API keys are device-local; keys use SecretStore and never enter sync/backup/ZIP. Explicit selection and host-specific privacy acknowledgement are required. Prompts contain category/recommendation inputs; no online fallback. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working.
+
+## Anime Garden · 2.0.0
+
+Source bindings, corrections, preferences and first-page cache merge with their anime. Concurrent edits retain existing conflict prompts. The WebDAV directory layout and locking are unchanged. See [data formats](data-formats.md).

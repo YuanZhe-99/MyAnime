@@ -157,3 +157,7 @@ folding or unfolding mid-edit keeps a half-written title intact.
 ## Episode watch actions (1.6.4)
 
 For supported episode-directory sources in full builds, detail rows open their mapped episode and the header chooses the most recently stopped unwatched episode (since 1.6.5), then the first unwatched non-skipped local episode, or the selection screen after completion. The link editor never mutates viewing status; the player marks a numbered episode watched once playback passes 95% (see [watch-url-lookup.md](watch-url-lookup.md#playback-progress-165)). With Anime1.me removed in 1.9.9 and no active directory provider configured, Watch buttons open `watchUrl` in the external browser.
+
+## Anime Garden · 2.0.0
+
+In full builds, tap the video library icon on anime details, choose an episode and tap a release marked ↗ to open its source. The star remembers ranking preferences. The pencil assigns one release to an episode. Dashes indicate gaps. Set season and offset under Binding and episode numbering.

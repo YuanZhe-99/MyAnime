@@ -498,3 +498,7 @@ list read correctly whether it follows the progress bar or opens the right pane.
 ## Changes in 1.9.9
 
 Removed `_loadEpisodeDirectory`, `_buildSiteProgress`, and `_checkWatchProgress` after Anime1.me shut down; `_buildWatchRow` and the episode list retain their `AnimeEpisodeService.isPageUrl` gates so Watch actions open `watchUrl` externally while no online directory provider is configured.
+
+## Anime Garden · 2.0.0
+
+`build` exposes [ResourcePicker](resource_picker.md) only in full builds. On return, `_reloadRecord` reads the latest record.
