@@ -749,7 +749,7 @@ packages:
       path: "packages/myapps_data"
       relative: true
     source: path
-    version: "1.1.0"
+    version: "1.2.0"
   myapps_profile:
     dependency: "direct main"
     description:

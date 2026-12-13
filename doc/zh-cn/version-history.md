@@ -1,5 +1,9 @@
 # 版本历史
 
+## 1.9.10 — 自动同步稳定性与崩溃恢复增强（2026-12-13）
+
+将 `packages/myapps_data` 升级至 v1.2.0，在不改变远端 WebDAV 布局、`.lock` 结构或本地数据格式的前提下全面加固自动同步稳定性：为 `/remote.php/dav/files/` 端点自动启用 Nextcloud Chunking NG v2 安全替换上传，在 `.sync_base/` 下新增持久化同步事务日志与未知写入结果核对，强化 `(clientId, token)` 锁所有权、心跳失锁中止与服务器时钟偏差校正，冲突提交时验证选择完整性并在两端新增变更时安全重合并，按端点隔离基线命名空间，增加异常大规模删除与损坏基线防护，统一协调同步/冲突提交/强制操作/备份恢复/ZIP 导入互斥，并为自动同步调度器引入脏代数追踪、最大防抖等待上限与任务级退避重试。
+
 ## 1.9.9 — 移除 Anime1.me 集成（2026-12-08）
 
 由于 Anime1.me 停服，移除了所有与 Anime1.me 相关的集成代码：观看链接查找（`Anime1Service`、编辑页观看链接搜索对话框与别名补采）、Anime1 站点更新进度标签与后台进度轮询（`AnimeWatchProgress`、详情页站点进度行、管理页后缀）、Anime1 WordPress 分集目录抓取以及 `v.anime1.me` 媒体解析，同时清理了隐私政策中的 `anime1.me` 条目与废弃本地化键。通用的分集目录与分季映射层（`anime_episode.dart`、`AnimeEpisodeService.resolve`、`AnimeEpisodeLinksPage`）、原生 `media_kit` + WebView 播放器（`AnimePlayerPage`、`AnimeNativePlayer`、`AnimePlayerControls`、`AnimeMediaSource`）以及同步的 `playback_progress.json` 数据模块均保留供后续来源复用。现有观看链接改为直接用外部浏览器打开，已保存的旧 `externalMeta.watchProgress` 字段通过 `extraJson` 保持原样，本地 HTTP API 的 `watchLatestEpisode` / `watchProgressCheckedAt` 键保留为 `null`。
