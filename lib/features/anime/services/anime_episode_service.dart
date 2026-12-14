@@ -24,6 +24,39 @@ class AnimeEpisodeResolution {
 }
 
 class AnimeEpisodeService {
+  /// Purpose: Validate a manually saved viewing page.
+  /// Inputs: Optional URL from a record.
+  /// Returns: HTTP(S) destination or null.
+  /// Side effects: None.
+  /// Notes: Ignore retired Anime1 hosts without deleting imported values.
+  static Uri? watchPage(String? raw) {
+    final uri = Uri.tryParse(raw?.trim() ?? '');
+    if (uri == null ||
+        !{'http', 'https'}.contains(uri.scheme) ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return null;
+    }
+    final host = uri.host.toLowerCase().replaceFirst(RegExp(r'\.+$'), '');
+    return host == 'anime1.me' || host.endsWith('.anime1.me') ? null : uri;
+  }
+
+  /// Purpose: Apply an explicit watch URL edit to the latest record.
+  /// Inputs: Current record and submitted text.
+  /// Returns: Record with obsolete URL-specific mapping removed.
+  /// Side effects: None.
+  /// Notes: The resource provider bindings are independent of this URL.
+  static Anime editWatchPage(Anime current, String input) {
+    final url = input.trim();
+    final normalized = url.isEmpty ? null : url;
+    if (normalized == current.watchUrl?.trim()) return current;
+    return current.copyWith(
+      watchUrl: normalized,
+      clearWatchUrl: normalized == null,
+      clearEpisodeMapping: true,
+    );
+  }
+
   /// Purpose: Report whether a complete cached directory is already available.
   /// Inputs: Current record and optional explicit refresh flag.
   /// Returns: `true` when `force` is false and a complete directory is cached for the current watch URL; otherwise `false`.
@@ -36,7 +69,7 @@ class AnimeEpisodeService {
   /// Inputs: Absolute URL.
   /// Returns: `false` while no online episode-directory site is configured.
   /// Side effects: None.
-  /// Notes: Anime1.me support was removed in 1.9.9; Watch actions fall back to opening `watchUrl` externally.
+  /// Notes: The unified picker handles full builds independently of legacy directories.
   static bool isPageUrl(String url) => false;
 
   /// Purpose: Read a cached directory only for the current viewing source.

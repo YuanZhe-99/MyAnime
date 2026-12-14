@@ -9,7 +9,9 @@ import '../../../shared/utils/detail_layout.dart';
 import '../../../shared/utils/season_label.dart';
 import '../models/anime.dart';
 import '../services/anime_storage.dart';
+import '../services/anime_episode_service.dart';
 import '../services/series_service.dart';
+import 'anime_match_page.dart';
 import 'anime_search_dialog.dart';
 import 'archive_labels.dart';
 
@@ -282,6 +284,18 @@ class _AnimeEditPageState extends State<AnimeEditPage> {
   /// Side effects: May perform network or file-system operations.
   /// Notes: Internal helper used within this file only.
   Future<void> _showSearchDialog() async {
+    if (_isEdit && _existing != null && AppFlavor.isFull) {
+      final changed = await Navigator.of(context).push<Object?>(
+        MaterialPageRoute<Object?>(
+          builder: (_) => AnimeMatchPage(
+            animeId: _existing!.id,
+            initialStep: AnimeMatchStep.search,
+          ),
+        ),
+      );
+      if (changed != null && mounted) await _loadExisting();
+      return;
+    }
     final query = _titleController.text.isNotEmpty
         ? _titleController.text
         : _titleJaController.text;
@@ -438,39 +452,44 @@ class _AnimeEditPageState extends State<AnimeEditPage> {
     if (_isEdit && _existing != null) {
       // Applies only what the form owns onto the freshly stored record, so
       // episode statuses and metadata refreshed since the form opened survive.
-      Anime apply(Anime base) => base.copyWith(
-        title: _titleController.text.trim(),
-        titleJa: _titleJaController.text.trim().isEmpty
-            ? null
-            : _titleJaController.text.trim(),
-        season: _seasonController.text.trim(),
-        startEpisode: startEp,
-        endEpisode: endEp,
-        clearEndEpisode: endEp == null,
-        manualType: _manualType,
-        airDayOfWeek: _airDayOfWeek,
-        airTime: _airTimeController.text.trim().isEmpty
-            ? null
-            : _airTimeController.text.trim(),
-        firstAirDate: _firstAirDate,
-        coverImage: _coverImage,
-        infoUrl: _infoUrlController.text.trim().isEmpty
-            ? null
-            : _infoUrlController.text.trim(),
-        watchUrl: _watchUrlController.text.trim().isEmpty
-            ? null
-            : _watchUrlController.text.trim(),
-        notes: _notesController.text.trim().isEmpty
-            ? null
-            : _notesController.text.trim(),
-        rating: rating,
-        clearRating: rating == null,
-        localArchive: localArchive,
-        clearLocalArchive: localArchive == null,
-        externalMeta: _externalMetaEdited ? _externalMeta : base.externalMeta,
-        clearExternalMeta: _externalMetaEdited && _externalMeta == null,
-        modifiedAt: DateTime.now().toUtc(),
-      );
+      final watchText = _watchUrlController.text.trim();
+      final watchEdited = watchText != (_existing!.watchUrl?.trim() ?? '');
+      Anime apply(Anime base) =>
+          (watchEdited
+                  ? AnimeEpisodeService.editWatchPage(base, watchText)
+                  : base)
+              .copyWith(
+                title: _titleController.text.trim(),
+                titleJa: _titleJaController.text.trim().isEmpty
+                    ? null
+                    : _titleJaController.text.trim(),
+                season: _seasonController.text.trim(),
+                startEpisode: startEp,
+                endEpisode: endEp,
+                clearEndEpisode: endEp == null,
+                manualType: _manualType,
+                airDayOfWeek: _airDayOfWeek,
+                airTime: _airTimeController.text.trim().isEmpty
+                    ? null
+                    : _airTimeController.text.trim(),
+                firstAirDate: _firstAirDate,
+                coverImage: _coverImage,
+                infoUrl: _infoUrlController.text.trim().isEmpty
+                    ? null
+                    : _infoUrlController.text.trim(),
+                notes: _notesController.text.trim().isEmpty
+                    ? null
+                    : _notesController.text.trim(),
+                rating: rating,
+                clearRating: rating == null,
+                localArchive: localArchive,
+                clearLocalArchive: localArchive == null,
+                externalMeta: _externalMetaEdited
+                    ? _externalMeta
+                    : base.externalMeta,
+                clearExternalMeta: _externalMetaEdited && _externalMeta == null,
+                modifiedAt: DateTime.now().toUtc(),
+              );
       final written = await AnimeStorage.updateRecord(_existing!.id, apply);
       // Deleted elsewhere while the form was open: keep the user's edit.
       if (!written) await AnimeStorage.addOrUpdate(apply(_existing!));

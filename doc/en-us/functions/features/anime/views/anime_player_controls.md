@@ -30,7 +30,8 @@ controls on every platform. The widget does not import media_kit: it drives an
 | `_buildGestureLayer` | method | B | Full-size layer for tap, double tap, long press and swipe. |
 | `_buildTopBar` | method | B | Fullscreen-only title row with an exit button. |
 | `_buildCenterRow` | method | B | Back 5 s, play/pause, forward 5 s. |
-| `_buildBottomBar` | method | B | Times, seek bar, speed menu and fullscreen button. |
+| `_buildBottomBar` | method | B | Times, seek bar, subtitle menu, speed menu and fullscreen button. |
+| `_buildSubtitleButton` | method | B | Popup selector for Off, Auto, embedded container tracks and external subtitle loading (2.0.1 Phase 2 prep). |
 | `_buildDragLabel` | method | B | Swipe preview, e.g. `12:34 / 23:40 (+15s)`. |
 | `_Badge` | constructor | B | Create a dark rounded label. |
 | `_Badge.build` | method | B | Draw the label. |

@@ -90,10 +90,13 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 | `lib/features/anime/services/anime_search_service.dart` | [features/anime/services/anime_search_service.md](features/anime/services/anime_search_service.md) | 69 | 46 |
 | `lib/features/anime/services/metadata_cache.dart` | [features/anime/services/metadata_cache.md](features/anime/services/metadata_cache.md) | 9 | 6 |
 | `lib/features/anime/services/metadata_update_service.dart` | [features/anime/services/metadata_update_service.md](features/anime/services/metadata_update_service.md) | 41 | 24 |
+| `lib/features/anime/services/resource_refresh.dart` | [features/anime/services/resource_refresh.md](features/anime/services/resource_refresh.md) | 9 | 9 |
 | `lib/features/anime/services/series_service.dart` | [features/anime/services/series_service.md](features/anime/services/series_service.md) | 32 | 20 |
 | `lib/features/anime/services/statistics_insight_facts.dart` | [features/anime/services/statistics_insight_facts.md](features/anime/services/statistics_insight_facts.md) | 5 | 2 |
 | `lib/features/anime/views/anime_detail_page.dart` | [features/anime/views/anime_detail_page.md](features/anime/views/anime_detail_page.md) | 37 | 15 |
 | `lib/features/anime/views/anime_edit_page.dart` | [features/anime/views/anime_edit_page.md](features/anime/views/anime_edit_page.md) | 23 | 13 |
+| `lib/features/anime/views/anime_match_page.dart` | [features/anime/views/anime_match_page.md](features/anime/views/anime_match_page.md) | 22 | 6 |
+| `lib/features/anime/views/episode_offset_aligner.dart` | [features/anime/views/episode_offset_aligner.md](features/anime/views/episode_offset_aligner.md) | 4 | 2 |
 | `lib/features/anime/views/anime_search_dialog.dart` | [features/anime/views/anime_search_dialog.md](features/anime/views/anime_search_dialog.md) | 34 | 17 |
 | `lib/features/anime/views/archive_labels.dart` | [features/anime/views/archive_labels.md](features/anime/views/archive_labels.md) | 3 | 3 |
 | `lib/features/anime/views/category_widgets.dart` | [features/anime/views/category_widgets.md](features/anime/views/category_widgets.md) | 9 | 4 |
@@ -276,3 +279,11 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 ## Anime Garden · 2.0.0
 
 [AnimeDetailPage](features/anime/views/anime_detail_page.md) → [ResourcePicker](features/anime/views/resource_picker.md)
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动任务排序。MyAnime 负责网络策略、数据转换、确认界面和写入。自动任务在前台按缺失字段和等待时间排序，单部番剧至少间隔 30 分钟，滚动 15 分钟最多 12 项、24 小时最多 48 项。次数按任务计算，每项可能访问多个来源。资料刷新、补缺搜索和资源查询分别计时。强制扫描绕过自动预算、时效和退避，保留请求间隔及用户确认。资源自动更新默认关闭，开启后沿用联网策略。只写缓存时保留番剧修改时间。
+
+## 2.0.1 · Watch
+
+首页和详情页共用 `openAnimeWatch`。full 版在同一页面选择已保存的 HTTP(S) 链接或分集资源，保留传入的集数。store 版只打开有效的自定义网页。跳过已停服的 `anime1.me` 及其子域名。清空或更换链接会清除旧的集数映射，保留独立的资源绑定。后续播放和下载通过同一入口扩展。

@@ -233,3 +233,5 @@ comments; the enums themselves are counted as types rather than declarations her
   Since 1.6.1 the full panel fills the dialog only until the first results arrive; after that it
   shrinks to the compact strip above the already usable result list while the remaining sources
   finish.
+
+The shared metadata adapter registry supplies source ordering.

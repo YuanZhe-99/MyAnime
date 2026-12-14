@@ -48,8 +48,11 @@ Since 1.6.5 the boundary also carries duration, play state, rate, seeking and sp
 | `MediaKitAnimePlayer.playOrPause` | B | Toggle playback. |
 | `MediaKitAnimePlayer.setRate` | B | Change speed. |
 | `MediaKitAnimePlayer.buildVideo` | B | Render the video with the app's controls. |
-| `MediaKitAnimePlayer.open` | B | Open a session-only source with its request headers. |
-| `MediaKitAnimePlayer.dispose` | B | Stop and free the player. |
+| `MediaKitAnimePlayer.open` | B | Open a session-only source with its request headers and optional sidecar subtitles. |
+| `MediaKitAnimePlayer.dispose` | B | Stop and free the player and subtitle listeners. |
+| `AnimeSubtitleTrack` | B | Represent one embedded or external subtitle track (`off`, `auto`, container track or external URI). |
+| `AnimeNativePlayer.subtitleTracks` / `activeSubtitleTrack` | B | Stream selectable and active subtitle tracks (2.0.1 Phase 2 prep). |
+| `AnimeNativePlayer.setSubtitleTrack` / `loadExternalSubtitle` | B | Switch embedded tracks, disable subtitles or load external `.ass`/`.ssa`/`.srt`/`.vtt` files. |
 
 `AnimePlayerControlsBuilder` is a typedef without a `/// Purpose:` comment.
 

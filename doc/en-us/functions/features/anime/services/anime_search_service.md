@@ -1,5 +1,7 @@
 # lib/features/anime/services/anime_search_service.dart
 
+Since 2.0.1 this file delegates to `MetadataClient`, supplying the User-Agent, Chinese conversion and `toExternalMeta`. The search, parsing and matching declarations below now live in `packages/myapps_resources/lib/src/`, with adapters in `bangumi.dart`, `mal.dart`, `anilist.dart`, `acgsecrets.dart` and `filmarks.dart`.
+
 `AnimeSearchService` queries or scrapes five external anime databases (`bangumi.tv`, MyAnimeList via
 Jikan v4, AniList, `acgsecrets.hk`, and `filmarks.com`) and returns normalized
 `AnimeSearchResult`s; it also owns the title scorer (`similarityRaw`, `orderedSimilarity`,
@@ -746,3 +748,7 @@ Five static fields carry a plain doc comment but no `Purpose:` block, so they ha
 ## Changes in 1.6.4
 
 userAgent is MyAnime/1.9.1 (anime tracker); it follows the app version (a release version location).
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.

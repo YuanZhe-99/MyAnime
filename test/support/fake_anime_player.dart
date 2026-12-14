@@ -15,6 +15,9 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   final lengths = StreamController<Duration>.broadcast();
   final playingEvents = StreamController<bool>.broadcast();
   final rateEvents = StreamController<double>.broadcast();
+  final subtitleTrackListEvents =
+      StreamController<List<AnimeSubtitleTrack>>.broadcast();
+  final activeSubtitleEvents = StreamController<AnimeSubtitleTrack>.broadcast();
 
   int disposed = 0;
   int opened = 0;
@@ -23,11 +26,25 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   bool failDispose = false;
   final seeks = <Duration>[];
   final rateCalls = <double>[];
+  final subtitleCalls = <AnimeSubtitleTrack>[];
+  final loadedExternalSubtitles = <String>[];
 
   Duration currentPosition = Duration.zero;
   Duration currentDuration = Duration.zero;
   bool currentlyPlaying = false;
   double currentRate = 1.0;
+  List<AnimeSubtitleTrack> availableSubtitles = const [];
+  AnimeSubtitleTrack activeSubtitle = AnimeSubtitleTrack.auto;
+
+  /// Purpose: Emit embedded subtitle tracks as a container finishes opening.
+  /// Inputs: `tracks`.
+  /// Returns: None.
+  /// Side effects: Updates readable state and stream.
+  /// Notes: Test helper.
+  void emitSubtitleTracks(List<AnimeSubtitleTrack> tracks) {
+    availableSubtitles = List.unmodifiable(tracks);
+    subtitleTrackListEvents.add(availableSubtitles);
+  }
 
   /// Purpose: Emit a position as the decoder would.
   /// Inputs: `value`.
@@ -102,6 +119,45 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   }
 
   @override
+  Stream<List<AnimeSubtitleTrack>> get subtitleTracks =>
+      subtitleTrackListEvents.stream;
+  @override
+  Stream<AnimeSubtitleTrack> get activeSubtitleTrack =>
+      activeSubtitleEvents.stream;
+  @override
+  List<AnimeSubtitleTrack> get currentSubtitleTracks => availableSubtitles;
+  @override
+  AnimeSubtitleTrack get currentSubtitleTrack => activeSubtitle;
+
+  @override
+  Future<void> setSubtitleTrack(AnimeSubtitleTrack track) async {
+    subtitleCalls.add(track);
+    activeSubtitle = track;
+    activeSubtitleEvents.add(track);
+  }
+
+  @override
+  Future<void> loadExternalSubtitle(
+    String uri, {
+    String? title,
+    String? language,
+  }) async {
+    loadedExternalSubtitles.add(uri);
+    final track = AnimeSubtitleTrack(
+      id: uri,
+      title: title,
+      language: language,
+      isExternal: true,
+    );
+    availableSubtitles = [
+      ...availableSubtitles.where((t) => t.id != uri),
+      track,
+    ];
+    subtitleTrackListEvents.add(availableSubtitles);
+    await setSubtitleTrack(track);
+  }
+
+  @override
   Widget buildVideo(AnimePlayerControlsBuilder controls) => Stack(
     fit: StackFit.expand,
     children: [const Text('native video'), controls(null)],
@@ -111,6 +167,15 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   Future<void> open(AnimeMediaSource source) async {
     opened++;
     if (failOpen) throw StateError('decoder failure');
+    if (source.externalSubtitles.isNotEmpty) {
+      for (final sub in source.externalSubtitles) {
+        await loadExternalSubtitle(
+          sub.uri,
+          title: sub.title,
+          language: sub.language,
+        );
+      }
+    }
   }
 
   @override
@@ -121,6 +186,8 @@ class FakeAnimePlayer implements AnimeNativePlayer {
     await lengths.close();
     await playingEvents.close();
     await rateEvents.close();
+    await subtitleTrackListEvents.close();
+    await activeSubtitleEvents.close();
     if (failDispose) throw StateError('cleanup failed');
   }
 }

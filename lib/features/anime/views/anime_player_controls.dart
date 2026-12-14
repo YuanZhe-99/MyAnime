@@ -75,8 +75,11 @@ class AnimePlayerControls extends StatefulWidget {
   /// Called when the user picks a speed from the menu.
   final ValueChanged<double>? onRateSelected;
 
+  /// Optional callback invoked when the user asks to load an external subtitle file.
+  final Future<void> Function()? onPickExternalSubtitle;
+
   /// Purpose: Create the overlay.
-  /// Inputs: `player`, `fullscreen`, `title`, optional `onRateSelected`.
+  /// Inputs: `player`, `fullscreen`, `title`, optional `onRateSelected` and `onPickExternalSubtitle`.
   /// Returns: Widget.
   /// Side effects: None until mounted.
   /// Notes: Does not import media_kit, so tests drive it with a fake player.
@@ -86,6 +89,7 @@ class AnimePlayerControls extends StatefulWidget {
     required this.fullscreen,
     required this.title,
     this.onRateSelected,
+    this.onPickExternalSubtitle,
   });
 
   /// Purpose: Create overlay state.
@@ -111,6 +115,8 @@ class _AnimePlayerControlsState extends State<AnimePlayerControls> {
   double _dragDx = 0;
   double? _sliderMs;
   double? _rateBeforeBoost;
+  List<AnimeSubtitleTrack> _subtitleTracks = const [];
+  AnimeSubtitleTrack _activeSubtitle = AnimeSubtitleTrack.auto;
 
   /// Purpose: Read the player's current state and follow its streams.
   /// Inputs: None.
@@ -125,10 +131,16 @@ class _AnimePlayerControlsState extends State<AnimePlayerControls> {
     _duration = p.duration;
     _playing = p.isPlaying;
     _rate = p.rate;
+    _subtitleTracks = p.currentSubtitleTracks;
+    _activeSubtitle = p.currentSubtitleTrack;
     _subscriptions
       ..add(p.positions.listen((v) => _update(() => _position = v)))
       ..add(p.durations.listen((v) => _update(() => _duration = v)))
       ..add(p.rates.listen((v) => _update(() => _rate = v)))
+      ..add(p.subtitleTracks.listen((v) => _update(() => _subtitleTracks = v)))
+      ..add(
+        p.activeSubtitleTrack.listen((v) => _update(() => _activeSubtitle = v)),
+      )
       ..add(
         p.playing.listen((v) {
           _update(() => _playing = v);
@@ -565,6 +577,9 @@ class _AnimePlayerControlsState extends State<AnimePlayerControls> {
                 ),
               ),
               Text(known ? formatPlaybackClock(_duration) : '--:--'),
+              if (_subtitleTracks.isNotEmpty ||
+                  widget.onPickExternalSubtitle != null)
+                _buildSubtitleButton(),
               PopupMenuButton<double>(
                 key: const ValueKey('animePlayerSpeed'),
                 tooltip: l10n.episodeSpeed,
@@ -601,6 +616,73 @@ class _AnimePlayerControlsState extends State<AnimePlayerControls> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// Purpose: Build the embedded/external subtitle selector menu button.
+  /// Inputs: None.
+  /// Returns: Popup menu button listing off, auto, embedded tracks and external loader.
+  /// Side effects: Switches subtitle track or invokes external subtitle picker.
+  /// Notes: Hidden only when no tracks exist and no external loader is provided.
+  Widget _buildSubtitleButton() {
+    final isZh = Localizations.localeOf(context).languageCode == 'zh';
+    String tr(String zh, String en) => isZh ? zh : en;
+    final hasActive =
+        !_activeSubtitle.isOff &&
+        (_subtitleTracks.isNotEmpty || _activeSubtitle.isExternal);
+    return PopupMenuButton<String>(
+      key: const ValueKey('animePlayerSubtitles'),
+      tooltip: tr('字幕', 'Subtitles'),
+      onOpened: () => _hideTimer?.cancel(),
+      onCanceled: _restartHideTimer,
+      onSelected: (value) async {
+        _restartHideTimer();
+        if (value == '__off__') {
+          await widget.player.setSubtitleTrack(AnimeSubtitleTrack.off);
+        } else if (value == '__auto__') {
+          await widget.player.setSubtitleTrack(AnimeSubtitleTrack.auto);
+        } else if (value == '__pick__') {
+          await widget.onPickExternalSubtitle?.call();
+        } else if (value.startsWith('track:')) {
+          final index = int.tryParse(value.substring(6));
+          if (index != null && index >= 0 && index < _subtitleTracks.length) {
+            await widget.player.setSubtitleTrack(_subtitleTracks[index]);
+          }
+        }
+      },
+      itemBuilder: (_) => [
+        CheckedPopupMenuItem<String>(
+          value: '__off__',
+          checked: _activeSubtitle.isOff,
+          child: Text(tr('关闭字幕', 'Off')),
+        ),
+        CheckedPopupMenuItem<String>(
+          value: '__auto__',
+          checked: _activeSubtitle.isAuto,
+          child: Text(tr('自动', 'Auto')),
+        ),
+        for (var i = 0; i < _subtitleTracks.length; i++)
+          CheckedPopupMenuItem<String>(
+            value: 'track:$i',
+            checked: _activeSubtitle == _subtitleTracks[i],
+            child: Text(
+              _subtitleTracks[i].isExternal
+                  ? '${_subtitleTracks[i].displayLabel} (${tr('外挂', 'Ext')})'
+                  : _subtitleTracks[i].displayLabel,
+            ),
+          ),
+        if (widget.onPickExternalSubtitle != null) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem<String>(
+            value: '__pick__',
+            child: Text(tr('加载外挂字幕…', 'Load external subtitle…')),
+          ),
+        ],
+      ],
+      icon: Icon(
+        hasActive ? Icons.subtitles : Icons.subtitles_outlined,
+        size: 20,
       ),
     );
   }

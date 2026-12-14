@@ -36,6 +36,73 @@ abstract interface class AnimeFullscreenHost {
   Future<void> exit();
 }
 
+/// Selectable subtitle track — either embedded in the container (MKV/MP4 ASS/SRT/PGS)
+/// or loaded from an external `.ass`/`.ssa`/`.srt`/`.vtt` file or URI.
+class AnimeSubtitleTrack {
+  /// Stable track identifier (`'no'` off, `'auto'` decoder default, embedded track ID, or external URI).
+  final String id;
+
+  /// Optional human-readable track title.
+  final String? title;
+
+  /// Optional ISO language tag reported by the container or file name.
+  final String? language;
+
+  /// Whether this track came from an external sidecar file/URI rather than the container.
+  final bool isExternal;
+
+  /// Purpose: Represent one selectable subtitle track independent of media_kit types.
+  /// Inputs: `id`, optional `title`, `language` and `isExternal` flag.
+  /// Returns: Immutable subtitle track descriptor.
+  /// Side effects: None.
+  /// Notes: Safe for widget tests using `FakeAnimePlayer`.
+  const AnimeSubtitleTrack({
+    required this.id,
+    this.title,
+    this.language,
+    this.isExternal = false,
+  });
+
+  /// Sentinel disabling subtitle rendering.
+  static const off = AnimeSubtitleTrack(id: 'no');
+
+  /// Sentinel letting the decoder choose its default subtitle track.
+  static const auto = AnimeSubtitleTrack(id: 'auto');
+
+  /// Whether subtitles are explicitly turned off.
+  bool get isOff => id == 'no';
+
+  /// Whether the decoder chooses the subtitle automatically.
+  bool get isAuto => id == 'auto';
+
+  /// Purpose: Build a compact user-facing track label.
+  /// Inputs: None.
+  /// Returns: Display string combining title and language when available.
+  /// Side effects: None.
+  /// Notes: Falls back to track ID when both title and language are empty.
+  String get displayLabel {
+    final t = title?.trim() ?? '';
+    final l = language?.trim() ?? '';
+    if (t.isNotEmpty &&
+        l.isNotEmpty &&
+        !t.toLowerCase().contains(l.toLowerCase())) {
+      return '$t ($l)';
+    }
+    if (t.isNotEmpty) return t;
+    if (l.isNotEmpty) return l;
+    return id;
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is AnimeSubtitleTrack &&
+      other.id == id &&
+      other.isExternal == isExternal;
+
+  @override
+  int get hashCode => Object.hash(id, isExternal);
+}
+
 /// Builds the controls drawn over the video; `host` is null where no
 /// fullscreen switch exists.
 typedef AnimePlayerControlsBuilder = Widget Function(AnimeFullscreenHost? host);
@@ -141,6 +208,52 @@ abstract interface class AnimeNativePlayer {
   /// Notes: The app offers 0.25 to 3.0.
   Future<void> setRate(double rate);
 
+  /// Purpose: Expose available embedded and external subtitle tracks as media loads.
+  /// Inputs: None.
+  /// Returns: Track-list event stream.
+  /// Side effects: None.
+  /// Notes: Excludes `no` and `auto` sentinels, which controls render explicitly.
+  Stream<List<AnimeSubtitleTrack>> get subtitleTracks;
+
+  /// Purpose: Expose active subtitle track changes.
+  /// Inputs: None.
+  /// Returns: Active track event stream.
+  /// Side effects: None.
+  /// Notes: Emits `AnimeSubtitleTrack.off` when disabled.
+  Stream<AnimeSubtitleTrack> get activeSubtitleTrack;
+
+  /// Purpose: Return the currently known selectable subtitle tracks.
+  /// Inputs: None.
+  /// Returns: Embedded and external subtitle tracks.
+  /// Side effects: None.
+  /// Notes: None.
+  List<AnimeSubtitleTrack> get currentSubtitleTracks;
+
+  /// Purpose: Return the currently active subtitle track.
+  /// Inputs: None.
+  /// Returns: Active `AnimeSubtitleTrack`.
+  /// Side effects: None.
+  /// Notes: None.
+  AnimeSubtitleTrack get currentSubtitleTrack;
+
+  /// Purpose: Select an embedded, external, auto or off subtitle track.
+  /// Inputs: Target `AnimeSubtitleTrack`.
+  /// Returns: Completion.
+  /// Side effects: Updates decoder subtitle rendering.
+  /// Notes: None.
+  Future<void> setSubtitleTrack(AnimeSubtitleTrack track);
+
+  /// Purpose: Load and activate an external subtitle file or URI (`.ass`, `.ssa`, `.srt`, `.vtt`).
+  /// Inputs: Subtitle path/URI, optional display title and language tag.
+  /// Returns: Completion.
+  /// Side effects: Loads subtitle into decoder and appends it to session tracks.
+  /// Notes: Session-only; never written to synced data.
+  Future<void> loadExternalSubtitle(
+    String uri, {
+    String? title,
+    String? language,
+  });
+
   /// Purpose: Render the video with the app's own controls on top.
   /// Inputs: `controls` — builds the overlay for a fullscreen host.
   /// Returns: Video widget.
@@ -203,6 +316,10 @@ class _ContextFullscreenHost implements AnimeFullscreenHost {
 class MediaKitAnimePlayer implements AnimeNativePlayer {
   late final Player _player;
   late final VideoController _controller;
+  final _externalSubtitles = <AnimeSubtitleTrack>[];
+  final _subtitleTracksCtrl =
+      StreamController<List<AnimeSubtitleTrack>>.broadcast();
+  StreamSubscription<Tracks>? _tracksSub;
 
   /// Purpose: Initialize the supported native player on demand.
   /// Inputs: None.
@@ -216,9 +333,65 @@ class MediaKitAnimePlayer implements AnimeNativePlayer {
     );
     try {
       _controller = VideoController(_player);
+      _tracksSub = _player.stream.tracks.listen((_) => _emitSubtitleTracks());
     } catch (_) {
+      unawaited(_tracksSub?.cancel());
+      unawaited(_subtitleTracksCtrl.close());
       unawaited(_player.dispose().catchError((Object _) {}));
       rethrow;
+    }
+  }
+
+  /// Purpose: Convert media_kit subtitle tracks into app-owned descriptors.
+  /// Inputs: Raw media_kit subtitle track list.
+  /// Returns: Selectable embedded tracks combined with session external tracks.
+  /// Side effects: None.
+  /// Notes: Filters out media_kit's `auto` and `no` sentinels.
+  List<AnimeSubtitleTrack> _mergeSubtitleTracks(List<SubtitleTrack> raw) {
+    final out = <AnimeSubtitleTrack>[];
+    final seen = <String>{};
+    for (final t in raw) {
+      if (t.id == 'no' || t.id == 'auto') continue;
+      if (!seen.add(t.id)) continue;
+      out.add(
+        AnimeSubtitleTrack(
+          id: t.id,
+          title: t.title,
+          language: t.language,
+          isExternal: t.uri,
+        ),
+      );
+    }
+    for (final ext in _externalSubtitles) {
+      if (seen.add(ext.id)) out.add(ext);
+    }
+    return out;
+  }
+
+  /// Purpose: Convert one active media_kit subtitle track into an app descriptor.
+  /// Inputs: Active media_kit track.
+  /// Returns: Matching `AnimeSubtitleTrack`.
+  /// Side effects: None.
+  /// Notes: Internal helper used within this file only.
+  AnimeSubtitleTrack _mapActiveSubtitle(SubtitleTrack t) {
+    if (t.id == 'no') return AnimeSubtitleTrack.off;
+    if (t.id == 'auto') return AnimeSubtitleTrack.auto;
+    return AnimeSubtitleTrack(
+      id: t.id,
+      title: t.title,
+      language: t.language,
+      isExternal: t.uri,
+    );
+  }
+
+  /// Purpose: Broadcast the merged embedded + external subtitle list.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Emits onto `_subtitleTracksCtrl`.
+  /// Notes: Internal helper used within this file only.
+  void _emitSubtitleTracks() {
+    if (!_subtitleTracksCtrl.isClosed) {
+      _subtitleTracksCtrl.add(currentSubtitleTracks);
     }
   }
 
@@ -334,6 +507,91 @@ class MediaKitAnimePlayer implements AnimeNativePlayer {
   @override
   Future<void> setRate(double rate) => _player.setRate(rate);
 
+  /// Purpose: Forward embedded and external subtitle track updates.
+  /// Inputs: None.
+  /// Returns: Track-list stream.
+  /// Side effects: None.
+  /// Notes: None.
+  @override
+  Stream<List<AnimeSubtitleTrack>> get subtitleTracks =>
+      _subtitleTracksCtrl.stream;
+
+  /// Purpose: Forward active subtitle track updates.
+  /// Inputs: None.
+  /// Returns: Active track stream.
+  /// Side effects: None.
+  /// Notes: None.
+  @override
+  Stream<AnimeSubtitleTrack> get activeSubtitleTrack =>
+      _player.stream.track.map((t) => _mapActiveSubtitle(t.subtitle));
+
+  /// Purpose: Read currently known embedded and external subtitle tracks.
+  /// Inputs: None.
+  /// Returns: Selectable subtitle tracks.
+  /// Side effects: None.
+  /// Notes: None.
+  @override
+  List<AnimeSubtitleTrack> get currentSubtitleTracks =>
+      _mergeSubtitleTracks(_player.state.tracks.subtitle);
+
+  /// Purpose: Read the active subtitle track.
+  /// Inputs: None.
+  /// Returns: Active `AnimeSubtitleTrack`.
+  /// Side effects: None.
+  /// Notes: None.
+  @override
+  AnimeSubtitleTrack get currentSubtitleTrack =>
+      _mapActiveSubtitle(_player.state.track.subtitle);
+
+  /// Purpose: Switch decoder subtitle track.
+  /// Inputs: Target `AnimeSubtitleTrack`.
+  /// Returns: Completion.
+  /// Side effects: Updates libass/mpv subtitle track.
+  /// Notes: Supports off, auto, embedded container tracks and external URIs.
+  @override
+  Future<void> setSubtitleTrack(AnimeSubtitleTrack track) {
+    if (track.isOff) return _player.setSubtitleTrack(SubtitleTrack.no());
+    if (track.isAuto) return _player.setSubtitleTrack(SubtitleTrack.auto());
+    if (track.isExternal) {
+      return _player.setSubtitleTrack(
+        SubtitleTrack.uri(
+          track.id,
+          title: track.title,
+          language: track.language,
+        ),
+      );
+    }
+    final match = _player.state.tracks.subtitle
+        .where((t) => t.id == track.id)
+        .firstOrNull;
+    return _player.setSubtitleTrack(match ?? SubtitleTrack.auto());
+  }
+
+  /// Purpose: Load an external subtitle file or URI into the active session.
+  /// Inputs: Path/URI and optional display metadata.
+  /// Returns: Completion.
+  /// Side effects: Activates external subtitle and updates session track list.
+  /// Notes: None.
+  @override
+  Future<void> loadExternalSubtitle(
+    String uri, {
+    String? title,
+    String? language,
+  }) async {
+    final track = AnimeSubtitleTrack(
+      id: uri,
+      title: title,
+      language: language,
+      isExternal: true,
+    );
+    _externalSubtitles.removeWhere((e) => e.id == uri);
+    _externalSubtitles.add(track);
+    _emitSubtitleTracks();
+    await _player.setSubtitleTrack(
+      SubtitleTrack.uri(uri, title: title, language: language),
+    );
+  }
+
   /// Purpose: Render the video with the app's controls.
   /// Inputs: `controls`.
   /// Returns: Native video widget.
@@ -350,20 +608,47 @@ class MediaKitAnimePlayer implements AnimeNativePlayer {
     ),
   );
 
-  /// Purpose: Open a session-only source with its request headers.
+  /// Purpose: Open a session-only source with its request headers and optional sidecar subtitles.
   /// Inputs: Media source.
   /// Returns: Completion.
-  /// Side effects: Begins playback.
+  /// Side effects: Begins playback and registers external sidecar subtitles when present.
   /// Notes: None.
   @override
-  Future<void> open(AnimeMediaSource source) =>
-      _player.open(Media(source.url, httpHeaders: source.headers));
+  Future<void> open(AnimeMediaSource source) async {
+    _externalSubtitles
+      ..clear()
+      ..addAll([
+        for (final sub in source.externalSubtitles)
+          AnimeSubtitleTrack(
+            id: sub.uri,
+            title: sub.title,
+            language: sub.language,
+            isExternal: true,
+          ),
+      ]);
+    await _player.open(Media(source.url, httpHeaders: source.headers));
+    _emitSubtitleTracks();
+    if (source.externalSubtitles.isNotEmpty) {
+      final first = source.externalSubtitles.first;
+      await _player.setSubtitleTrack(
+        SubtitleTrack.uri(
+          first.uri,
+          title: first.title,
+          language: first.language,
+        ),
+      );
+    }
+  }
 
   /// Purpose: Stop and free the player.
   /// Inputs: None.
   /// Returns: Completion.
-  /// Side effects: Stops audio and video.
+  /// Side effects: Stops audio and video and releases subtitle listeners.
   /// Notes: None.
   @override
-  Future<void> dispose() => _player.dispose();
+  Future<void> dispose() async {
+    await _tracksSub?.cancel();
+    await _subtitleTracksCtrl.close();
+    await _player.dispose();
+  }
 }

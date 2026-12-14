@@ -14,31 +14,26 @@ import '../services/anime_episode_service.dart';
 import '../services/anime_storage.dart';
 import '../services/playback_progress_store.dart';
 import 'anime_player_page.dart';
+import 'resource_picker.dart';
 
-/// Purpose: Open a mapped episode or the shared correction screen.
-/// Inputs: Record, optional local episode, and whether to edit instead of playing.
+/// Purpose: Open the single viewing entry point for home and detail actions.
+/// Inputs: Record and optional local episode.
 /// Returns: Completion when the viewing route closes.
 /// Side effects: Navigation or external URL opening.
-/// Notes: Store builds and other providers retain their original external behavior.
+/// Notes: Store builds never instantiate a provider. Full builds use the root window.
 Future<void> openAnimeWatch(
   BuildContext context,
   Anime anime, {
   int? episode,
-  bool edit = false,
 }) async {
-  final url = anime.watchUrl;
-  if (url == null) return;
-  if (!AppFlavor.isFull || !AnimeEpisodeService.isPageUrl(url.trim())) {
-    await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+  if (!AppFlavor.isFull) {
+    final url = AnimeEpisodeService.watchPage(anime.watchUrl);
+    if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
     return;
   }
-  await Navigator.of(context).push(
+  await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
-      builder: (_) => AnimeEpisodeLinksPage(
-        animeId: anime.id,
-        episode: episode,
-        edit: edit,
-      ),
+      builder: (_) => ResourcePicker(anime: anime, episode: episode),
     ),
   );
 }

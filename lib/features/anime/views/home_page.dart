@@ -1,3 +1,4 @@
+import '../../../app/flavor.dart';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -658,19 +659,6 @@ class _HomePageState extends ConsumerState<HomePage> {
     if (changed && mounted) await _load();
   }
 
-  /// Purpose: Report whether the watch site already lists this episode.
-  /// Inputs: `ep`.
-  /// Returns: `bool`.
-  /// Side effects: None.
-  /// Notes: Internal helper used within this file only. Reads the stored
-  /// source-bound episode directory; no comparison of unrelated numbering systems.
-  bool _siteHasEpisode(AiringEpisode ep) {
-    return AnimeEpisodeService.resolve(
-      ep.anime,
-      library: _allAnime,
-    ).links.containsKey(ep.episode);
-  }
-
   /// Purpose: Provide the internal build episode tile helper for this file.
   /// Inputs: `ep`, `theme`, `l10n`, `settings`.
   /// Returns: `Widget`.
@@ -754,25 +742,11 @@ class _HomePageState extends ConsumerState<HomePage> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              // When the watch site already lists this episode, the button
-              // turns primary and its tooltip says how far the site has got.
-              if (ep.anime.watchUrl != null)
+              if (AppFlavor.isFull ||
+                  AnimeEpisodeService.watchPage(ep.anime.watchUrl) != null)
                 IconButton(
-                  icon: Icon(
-                    Icons.open_in_browser,
-                    color: _siteHasEpisode(ep)
-                        ? theme.colorScheme.primary
-                        : theme.colorScheme.tertiary,
-                  ),
-                  tooltip: _siteHasEpisode(ep)
-                      ? l10n.episodeMappedLabel(
-                          ep.episode,
-                          AnimeEpisodeService.resolve(
-                            ep.anime,
-                            library: _allAnime,
-                          ).links[ep.episode]!.label,
-                        )
-                      : l10n.animeOpenUrl,
+                  icon: const Icon(Icons.play_circle_outline),
+                  tooltip: l10n.animeOpenUrl,
                   onPressed: () async {
                     await openAnimeWatch(
                       context,

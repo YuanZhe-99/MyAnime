@@ -29,3 +29,7 @@ exactly-one-candidate guards apply, and a different-season record on the same UR
 names so it keeps an unmarked group ambiguous. See
 [watch-url-lookup.md](../../../../features/watch-url-lookup.md#season-aware-episode-playback-164)
 and `test/anime_episode_test.dart`.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

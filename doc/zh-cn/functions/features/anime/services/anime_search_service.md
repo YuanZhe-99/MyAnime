@@ -1,5 +1,7 @@
 # lib/features/anime/services/anime_search_service.dart
 
+自 2.0.1 起，本文件是 `MetadataClient` 的应用入口。保留 User-Agent、简繁转换注入和 `toExternalMeta`。下文的搜索、解析和匹配声明现归 `packages/myapps_resources/lib/src/`，各来源分别位于 `bangumi.dart`、`mal.dart`、`anilist.dart`、`acgsecrets.dart`、`filmarks.dart`。
+
 `AnimeSearchService` 查询或抓取五个外部番剧资料库（`bangumi.tv`、经 Jikan v4 的 MyAnimeList、AniList、
 `acgsecrets.hk` 和 `filmarks.com`），返回规范化的 `AnimeSearchResult`；它还拥有标题评分器（`similarityRaw`、`orderedSimilarity`、`foldTitle`）。（`anime1.me` 观看链接查找已于 1.9.9 移除。）它是**仅在完整版
 构建中可用**的普通共享工具——它本身不强制执行该限制；由调用方门禁（flavor 门禁规则、各来源字段矩阵与
@@ -733,3 +735,7 @@ client，因此这些映射函数是唯一可行的测试接缝。不要在本�
 ## 1.6.4 变更
 
 userAgent 为 MyAnime/1.9.1 (anime tracker)；它跟随应用版本（属于发布时的版本位置）。
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动任务排序。MyAnime 负责网络策略、数据转换、确认界面和写入。自动任务在前台按缺失字段和等待时间排序，单部番剧至少间隔 30 分钟，滚动 15 分钟最多 12 项、24 小时最多 48 项。次数按任务计算，每项可能访问多个来源。资料刷新、补缺搜索和资源查询分别计时。强制扫描绕过自动预算、时效和退避，保留请求间隔及用户确认。资源自动更新默认关闭，开启后沿用联网策略。只写缓存时保留番剧修改时间。

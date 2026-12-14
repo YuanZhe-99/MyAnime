@@ -279,3 +279,7 @@ decides whether a search result is offered at all, and the network policy that g
 run.
 
 Keep public data-source behavior reflected in `PRIVACY_POLICY.md` when sources change.
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.

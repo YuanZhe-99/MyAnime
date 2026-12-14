@@ -161,3 +161,7 @@ For supported episode-directory sources in full builds, detail rows open their m
 ## Anime Garden · 2.0.0
 
 In full builds, tap the video library icon on anime details, choose an episode and tap a release marked ↗ to open its source. The star remembers ranking preferences. The pencil assigns one release to an episode. Dashes indicate gaps. Set season and offset under Binding and episode numbering.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

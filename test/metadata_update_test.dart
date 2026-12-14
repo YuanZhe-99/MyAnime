@@ -71,15 +71,18 @@ void main() {
   );
 
   group('episode count mismatch', () {
-    test('flags a genuine disagreement when the record starts at episode 1', () {
-      expect(
-        hasEpisodeCountMismatch(
-          anime(startEpisode: 1, endEpisode: 12),
-          result(episodes: 13),
-        ),
-        isTrue,
-      );
-    });
+    test(
+      'flags a genuine disagreement when the record starts at episode 1',
+      () {
+        expect(
+          hasEpisodeCountMismatch(
+            anime(startEpisode: 1, endEpisode: 12),
+            result(episodes: 13),
+          ),
+          isTrue,
+        );
+      },
+    );
 
     test('agrees when the counts match', () {
       expect(
@@ -246,8 +249,8 @@ void main() {
       expect(entry.candidate!.title, 'Some Show');
       expect(entry.extraJson['futureField'], 'kept');
 
-      final json = jsonDecode(jsonEncode(store.toJson()))
-          as Map<String, dynamic>;
+      final json =
+          jsonDecode(jsonEncode(store.toJson())) as Map<String, dynamic>;
       expect(json['futureRoot'], {'enabled': true});
       final entryJson =
           (json['entries'] as List<dynamic>).single as Map<String, dynamic>;
@@ -483,10 +486,7 @@ void main() {
           ),
         ],
       );
-      expect(
-        service.selectRefreshTarget([target], now, store: store),
-        isNull,
-      );
+      expect(service.selectRefreshTarget([target], now, store: store), isNull);
       expect(
         service
             .selectRefreshTarget(
@@ -540,10 +540,9 @@ void main() {
 
     test('skips a record with no title to search for', () {
       expect(
-        service.selectDiscoveryTarget(
-          [anime(id: 'x', title: null, titleJa: null)],
-          now,
-        ),
+        service.selectDiscoveryTarget([
+          anime(id: 'x', title: null, titleJa: null),
+        ], now),
         isNull,
       );
     });
@@ -595,9 +594,7 @@ void main() {
     test('a refreshed record deleted remotely stays deleted', () {
       final base = encode([record()]);
       final local = encode([
-        record(
-          externalMeta: {'refreshedAt': '2026-06-01T00:00:00.000Z'},
-        ),
+        record(externalMeta: {'refreshedAt': '2026-06-01T00:00:00.000Z'}),
       ]);
       final remote = encode([]);
 
@@ -613,13 +610,9 @@ void main() {
     test('a refreshed record never conflicts with a remote edit', () {
       final base = encode([record()]);
       final local = encode([
-        record(
-          externalMeta: {'refreshedAt': '2026-06-01T00:00:00.000Z'},
-        ),
+        record(externalMeta: {'refreshedAt': '2026-06-01T00:00:00.000Z'}),
       ]);
-      final remote = encode([
-        record(modifiedAt: '2026-05-01T00:00:00.000Z'),
-      ]);
+      final remote = encode([record(modifiedAt: '2026-05-01T00:00:00.000Z')]);
 
       final merged = mergeAnimeData(local, remote, base);
       expect(merged.hasConflicts, isFalse);
@@ -634,9 +627,7 @@ void main() {
           externalMeta: {'refreshedAt': '2026-06-01T00:00:00.000Z'},
         ),
       ]);
-      final remote = encode([
-        record(modifiedAt: '2026-05-01T00:00:00.000Z'),
-      ]);
+      final remote = encode([record(modifiedAt: '2026-05-01T00:00:00.000Z')]);
 
       final merged = mergeAnimeData(local, remote, base);
       expect(
@@ -648,6 +639,25 @@ void main() {
   });
 
   group('manual scan queue', () {
+    test(
+      'force includes recently refreshed sources and ignores automatic cooldown',
+      () {
+        final clock = DateTime.utc(2026, 12, 13);
+        final item = anime(
+          id: 'force',
+          infoUrl: 'https://bgm.tv/subject/3',
+          externalMeta: AnimeExternalMeta(refreshedAt: clock),
+        );
+        final queue = MetadataUpdateService.instance.buildScanQueue(
+          [item],
+          const MetadataUpdateStore(),
+          clock,
+          force: true,
+        );
+        expect(queue.refresh.single.id, 'force');
+        expect(queue.discover, isEmpty);
+      },
+    );
     final now = DateTime.parse('2026-06-01T00:00:00.000Z');
     final service = MetadataUpdateService.instance;
 
@@ -702,10 +712,7 @@ void main() {
           ),
         ],
       );
-      expect(
-        service.buildScanQueue([target], store, now).discover,
-        isEmpty,
-      );
+      expect(service.buildScanQueue([target], store, now).discover, isEmpty);
     });
 
     test('a record with fresh cached metadata is not refreshed', () {
@@ -764,7 +771,8 @@ void main() {
     test('a record with no title to search for is skipped', () {
       final blank = anime(id: 'blank', title: null);
       expect(
-        service.buildScanQueue([blank], const MetadataUpdateStore(), now)
+        service
+            .buildScanQueue([blank], const MetadataUpdateStore(), now)
             .discover,
         isEmpty,
       );
@@ -821,7 +829,8 @@ void main() {
       expect(
         second.fraction,
         1.0,
-        reason: 'only the sources that came back empty are re-queried, so the '
+        reason:
+            'only the sources that came back empty are re-queried, so the '
             'bar fills twice instead of jumping backwards',
       );
     });

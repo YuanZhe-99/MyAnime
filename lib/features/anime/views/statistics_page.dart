@@ -262,7 +262,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
   /// Inputs: None.
   /// Returns: `List<String>` — deduplicated, in the app's source order.
   /// Side effects: None.
-  /// Notes: Ordered by `AnimeSearchSource.all` so the picker reads the same way
+  /// Notes: Ordered by `AnimeSearchService.sources` so the picker reads the same way
   /// as the search dialog, with any unrecognized source appended rather than
   /// dropped — a record synced from a newer build may name a source this build
   /// does not know.
@@ -272,7 +272,7 @@ class _StatisticsPageState extends ConsumerState<StatisticsPage> {
       present.addAll(anime.externalMeta?.scoredSources ?? const []);
     }
     final ordered = [
-      for (final source in AnimeSearchSource.all)
+      for (final source in AnimeSearchService.sources)
         if (present.remove(source)) source,
     ];
     final rest = present.toList()..sort();

@@ -276,7 +276,7 @@ class _SearchDialogState extends State<_SearchDialog> {
   /// filter chips, so a source that returned nothing is not offered.
   List<String> get _availableSources {
     final names = <String>{for (final r in _results) r.source};
-    return AnimeSearchSource.all.where(names.contains).toList();
+    return AnimeSearchService.sources.where(names.contains).toList();
   }
 
   /// Purpose: Provide the internal select result helper for this file.
@@ -424,14 +424,21 @@ class _SearchDialogState extends State<_SearchDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
+    final maxHeight = (MediaQuery.sizeOf(context).height - 96).clamp(
+      240.0,
+      560.0,
+    );
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 40),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 32),
       clipBehavior: Clip.antiAlias,
-      child: SizedBox(
-        height: 520,
-        child: _phase == _Phase.search
-            ? _buildSearchView(l10n)
-            : _buildPreviewView(l10n),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: 540, maxHeight: maxHeight),
+        child: SizedBox(
+          height: maxHeight,
+          child: _phase == _Phase.search
+              ? _buildSearchView(l10n)
+              : _buildPreviewView(l10n),
+        ),
       ),
     );
   }
@@ -809,7 +816,9 @@ class _SearchDialogState extends State<_SearchDialog> {
     for (final r in visible) {
       grouped.putIfAbsent(r.source, () => []).add(r);
     }
-    final sources = AnimeSearchSource.all.where(grouped.containsKey).toList();
+    final sources = AnimeSearchService.sources
+        .where(grouped.containsKey)
+        .toList();
     return ListView.builder(
       itemCount: sources.length,
       padding: const EdgeInsets.only(bottom: 8),

@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_anime/app/flavor.dart';
 import 'package:my_anime/features/anime/models/metadata_update.dart';
 import 'package:my_anime/features/settings/views/settings_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
@@ -108,6 +109,20 @@ void main() {
     await pumpAt(tester, 933, 704);
     const desc = '应用打开时，自动刷新已保存的资料库信息，并为资料不全的记录查找在线资料。';
     final row = find.widgetWithText(ListTile, desc);
+    if (AppFlavor.isStore) {
+      final list = find.byType(Scrollable).first;
+      for (var i = 0; i < 16; i++) {
+        expect(row, findsNothing);
+        expect(find.text('自动更新剧集来源'), findsNothing);
+        expect(find.byType(DropdownButton<MetadataUpdatePolicy>), findsNothing);
+        if (tester.state<ScrollableState>(list).position.extentAfter == 0) {
+          break;
+        }
+        await tester.drag(list, const Offset(0, -320));
+        await tester.pumpAndSettle();
+      }
+      return;
+    }
     await tester.scrollUntilVisible(
       row,
       200,
@@ -116,6 +131,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final tile = tester.getRect(row);
+    expect(find.text('自动更新剧集来源'), findsOneWidget);
     final text = tester.getRect(find.text(desc));
     final dropdown = tester.getRect(
       find.descendant(

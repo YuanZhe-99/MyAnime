@@ -436,4 +436,8 @@ full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查
 
 每个来源实现 `ResourceAdapter` 并在 `resourceSources` 注册工厂。来源自行负责传输、认证、候选匹配、分页和链接校验。绑定与缓存按 `resource:<来源键>` 分开保存。
 
-`binding` 为来源定义的字符串。`season` 与 `offset` 作用于集数解析，`corrections` 按哈希或来源、发布 ID 和标题保存手动修正。`preferences` 只参与排序。`cache` 包含查询、匹配依据、UTC 时间、下一页公开游标和至多 100 条资源，单条番剧每个来源最多缓存 256 KiB。手动绑定优先。缓存写入会更新番剧修改时间，跨设备并发改动可能产生记录级冲突。
+`binding` 为来源定义的字符串。`season` 与 `offset` 作用于集数解析，`corrections` 按哈希或来源、发布 ID 和标题保存手动修正。`preferences` 只参与排序。`cache` 包含查询、匹配依据、UTC 时间、下一页公开游标和至多 100 条资源，单条番剧每个来源最多缓存 256 KiB。手动绑定优先。缓存写入保留 `modifiedAt`。用户修改绑定、修正或偏好时更新修改时间。
+
+## 2.0.1 · Auto Fetch
+
+`storage_config.json` 的 `autoFetchResources` 默认为 false。`metadata_updates.json` 的 `autoFetch.jobs` 保存每个任务的等待起点、尝试时间、预留状态和失败次数，`autoFetch.recent` 保存最近 24 小时的自动任务。两者仅保留在本机。

@@ -27,10 +27,10 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 | `_refreshGap` | 5 s | A refresh is ≤3 parallel requests; Jikan allows 3/s and 60/min. |
 | `_discoverGap` | 15 s | A `searchAll` is five sources across up to two rounds. |
 | `_idleGap` | 3 min | Poll interval when idle or gated off. |
-| `_airingFreshness` | 24 h | An airing show's score and episode count still move. |
-| `_finishedFreshness` | 14 d | A finished show's do not. |
-| `_rediscoverAfter` | 30 d | Before re-searching a record that found nothing usable. |
-| `_backoff` | 1 h / 6 h / 1 d / 7 d | Consecutive failures, clamped at the last rung. |
+| `FetchPlanner.interval` | 24 h | An airing show's score and episode count still move. |
+| `FetchPlanner.interval` | 14 d | A finished show's do not. |
+| `FetchPlanner.interval` | 30 d | Before re-searching a record that found nothing usable. |
+| `FetchPlanner.retry` | 1 h / 6 h / 1 d / 7 d | Consecutive failures, clamped at the last rung. |
 | `_minConfidence` | 0.75 | Minimum relevance to offer a candidate at all. |
 | `_confidenceMargin` | 0.08 | How far ahead of a *different work* the winner must be. |
 | `_flushEvery` | 10 | Anime between writes of `anime_data.json`. |
@@ -58,8 +58,8 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 | [`selectRefreshTarget`](#selectrefreshtarget) | method | A | Test seam for refresh-queue ordering. |
 | `selectDiscoveryTarget` | method | B | Test seam for discovery-queue selection. |
 | [`backoffFor`](#backofffor) | static method | A | Backoff delay for a failure count. |
-| [`_nextRefreshTarget`](#_nextrefreshtarget) | method | A | Pick the next record to refresh. |
-| [`_nextDiscoveryTarget`](#_nextdiscoverytarget) | method | A | Pick the next record to search for. |
+| `_jobs` | → | A | `Anime` → `FetchJob` |
+| `_selectKind` | → | A | `FetchKind` → `Anime?` |
 | [`_refreshOne`](#_refreshone) | method | A | Refresh one record's cached metadata. |
 | [`_discoverOne`](#_discoverone) | method | A | Search for a match for one record. |
 | [`_isUnambiguous`](#_isunambiguous) | method | A | Whether the top hit clearly beats every rival *work*. |
@@ -89,9 +89,9 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
   appears with nothing behind it.
 
 ### `Future<void> start()` <a id="start"></a>
-- **Side effects:** Loads the local cache, notifies listeners, schedules the first tick 20 s out.
+- **Side effects:** Loads the local cache, notifies listeners, schedules the first tick 3 s out.
 - **Notes:** Idempotent. Does **not** check the flavor — callers gate on `AppFlavor.isFull`, the
-  same contract `AnimeSearchService` follows. The 20-second delay keeps the loop out of the way of
+  same contract `AnimeSearchService` follows. The 3-second delay keeps the loop out of the way of
   app startup.
 
 ### `Future<void> stop()` <a id="stop"></a>
@@ -154,15 +154,9 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 - **Kind:** `@visibleForTesting` static method
 - **Notes:** Clamps at the last rung rather than growing without bound.
 
-### `Anime? _nextRefreshTarget(List<Anime>, DateTime)` <a id="_nextrefreshtarget"></a>
-- **Notes:** Records with a source URL but no cached metadata at all win outright — "update the ones
-  that have nothing" — and the rest follow oldest-`refreshedAt`-first. Freshness is 24 h while
-  airing and 14 d once finished. Entries inside their backoff window are skipped.
+### `_jobs` / `_selectKind` / `_persistPlanner`
 
-### `Anime? _nextDiscoveryTarget(List<Anime>, DateTime)` <a id="_nextdiscoverytarget"></a>
-- **Notes:** Skips records the user dismissed, records already awaiting a decision, records inside
-  their backoff window, records searched within the last 30 days, and records with no title to
-  search for.
+`autoFetchResources` in `storage_config.json` defaults to false. In `metadata_updates.json`, `autoFetch.jobs` tracks waiting, attempt time, reservations and failure counts per task. `autoFetch.recent` holds the last 24 hours of automatic tasks. Both files are device-local.
 
 ### `Future<void> _refreshOne(Anime, DateTime)` <a id="_refreshone"></a>
 - **Side effects:** HTTP requests; buffers the merged metadata; writes the local cache.
@@ -284,10 +278,10 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 - **Inputs:** `anime`, `now`.
 - **Returns:** `bool` — `true` when it has never been fetched.
 - **Side effects:** None.
-- **Notes:** Shared by [`_nextRefreshTarget`](#_nextrefreshtarget) and
+- **Notes:** Shared by `_jobs` and
   [`buildScanQueue`](#buildscanqueue) so the background loop and the manual scan cannot drift on
-  what "stale" means. A finished show gets `_finishedFreshness` (14 days) against an airing show's
-  `_airingFreshness` (24 hours), because a finished show's score and episode count stop moving.
+  what "stale" means. A finished show gets `FetchPlanner.interval` (14 days) against an airing show's
+  `FetchPlanner.interval` (24 hours), because a finished show's score and episode count stop moving.
 
 ## Changes in 1.6.7
 
@@ -296,3 +290,7 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 ## Changes in 1.9.9
 
 Removed `isWatchProgressStale`, `selectWatchProgressTargets`, and `_refreshWatchProgress` after Anime1.me shut down; background ticks and manual scans now run only metadata refresh and discovery.
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.

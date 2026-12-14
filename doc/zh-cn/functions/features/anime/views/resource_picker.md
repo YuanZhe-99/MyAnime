@@ -1,22 +1,19 @@
 # ResourcePicker
 
+full 版统一观看页。首页与详情页通过根路由的 `openAnimeWatch` 打开它，确保折叠屏展开时获得完整窗口宽度。
+
 | 声明 | 输入与返回值 | 行为 |
 |---|---|---|
-| `ResourcePicker` | 番剧与可选注册表 → 组件 | 默认使用共享包注册表。 |
+| `ResourcePicker` | 番剧、可选集数与注册表 → 组件 | 默认使用 `resourceSources`。 |
 | `createState` | → `_PickerState` | 每个页面分配独立会话。 |
-| `storageKey` | 当前来源键 → 扩展名 | 不同来源的条目 ID 即使相同也相互隔离。 |
-| `identity` | 番剧元数据 → 查询标识 | 标题改变后自动匹配缓存失效。 |
-| `tr` | 中英文标签 → 本地化文本 | 使用当前语言。 |
-| `initState` | → void | 仅在 full 版启动首个来源。 |
-| `openSource` | 注册键 → void | 恢复第一页并刷新过期结果。 |
-| `dispose` | → void | 释放网络连接和文本控制器。 |
-| `save` | 变更字段 → future | 拒绝覆盖并发修改的用户选择。 |
-| `load` | 可选绑定或分页标志 → future | 刷新失败时保留原有缓存供查看。 |
-| `correct` | 资源键 → future | 保存或重置指定集数。 |
-| `build` | 上下文 → 组件 | 按哈希去重，映射后筛选。 |
+| `storageKey` | 当前来源键 → 扩展名 | 按 `resource:<key>` 隔离不同来源。 |
+| `openSource` | 注册键 → void | 恢复多选绑定与未过期缓存，过期时自动刷新。 |
+| `openConfigure` | 可选步骤 → future | 打开 `AnimeMatchPage`（页签 2）进行匹配、多选与集数对齐，返回后重载。 |
+| `load` | 可选快速绑定或分页 → future | 通过 `ResourceRefresh.fetchMerged` 拉取并按 InfoHash 去重。 |
+| `correct` | 资源键 → future | 保存或重置单条资源的手动指定集数。 |
+| `openPage` | 已校验 URI → future | 外部打开公开网页链接。 |
+| `_buildEpisodeSelector` | 主题、分组、集数 → 组件 | 采用全宽等宽列集数网格；超过 24 集自动折叠并提供展开/收起按钮。 |
+| `_buildReleaseCard` | 主题、资源、键、偏好 → 组件 | 全宽标题、仅显示有效标签、复制磁力链接（`api.downloadTarget`）、偏好星标与指定剧集。 |
+| `build` | 上下文 → 组件 | 紧凑顶栏展示来源标签与有效的自定义 HTTP(S) 链接标签（屏蔽旧 `anime1.me`）；满足 `useDetailTwoPane` 时采用较窄左栏（30%，限宽 `220..280`）。store 版返回 `SizedBox.shrink()`。 |
 
-full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查找。多来源选择页独立于原单链接播放器。确认绑定、编号偏移、来源偏好及限量缓存存入每条番剧可选的 `resource:animeGarden` 扩展字段，沿用番剧记录级冲突提示、WebDAV、备份与 ZIP。缓存仅保留第一页的资源元数据，一小时后标记过期并按需刷新。store 版保留数据，禁用入口与请求。
-
-每个来源实现 `ResourceAdapter` 并在 `resourceSources` 注册工厂。来源自行负责传输、认证、候选匹配、分页和链接校验。绑定与缓存按 `resource:<来源键>` 分开保存。
-
-`openSource` 为每个来源创建独立会话并恢复缓存。`load` 处理匹配、手动确认、分页与过期刷新。`correct` 将不明确的发布条目映射到指定集数，支持恢复自动判断。`save` 在写入队列中重新读取番剧，检测绑定、集数和偏好是否被其他操作修改。`build` 根据来源注册表生成切换菜单，按集筛选资源。`dispose` 关闭适配器。
+番剧匹配、多选绑定、自定义观看链接编辑及 `Get / Real` 对齐滑块统一收拢在 [`AnimeMatchPage`](anime_match_page.md) 中，从顶栏 `⚙` 一键进入，让观看页本身保持极简纯粹。

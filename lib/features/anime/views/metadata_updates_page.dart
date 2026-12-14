@@ -186,16 +186,18 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
   }
 
   /// Purpose: Run a check of the whole library right now.
-  /// Inputs: None.
+  /// Inputs: Force bypasses freshness and automatic limits.
   /// Returns: None.
   /// Side effects: Drives the service's manual scan, then reports the outcome.
   /// Notes: Internal helper used within this file only. The awaited future
   /// covers the entire scan, which can run for minutes; leaving the page just
   /// means the snackbar is skipped, while the scan itself carries on in the
   /// service.
-  Future<void> _startScan() async {
+  Future<void> _startScan({bool force = false}) async {
     final l10n = AppLocalizations.of(context)!;
-    final started = await MetadataUpdateService.instance.startManualScan();
+    final started = await MetadataUpdateService.instance.startManualScan(
+      force: force,
+    );
     if (!mounted) return;
     if (!started) {
       ScaffoldMessenger.of(
@@ -213,7 +215,9 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
         ? l10n.metaUpdatesScanCancelled(progress.found)
         : l10n.metaUpdatesScanDone(progress.found);
     MetadataUpdateService.instance.clearScanProgress();
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
     await _load();
   }
 
@@ -469,10 +473,30 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
                     icon: const Icon(Icons.stop_circle_outlined),
                     onPressed: MetadataUpdateService.instance.cancelManualScan,
                   )
-                : IconButton(
-                    tooltip: l10n.metaUpdatesScan,
-                    icon: const Icon(Icons.refresh),
-                    onPressed: _working ? null : _startScan,
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: l10n.metaUpdatesScan,
+                        icon: const Icon(Icons.refresh),
+                        onPressed: _working ? null : _startScan,
+                      ),
+                      PopupMenuButton<bool>(
+                        enabled: !_working,
+                        onSelected: (_) => _startScan(force: true),
+                        itemBuilder: (_) => [
+                          PopupMenuItem(
+                            value: true,
+                            child: Text(
+                              Localizations.localeOf(context).languageCode ==
+                                      'zh'
+                                  ? '强制刷新全部番剧'
+                                  : 'Force refresh all anime',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
           ),
         ],
@@ -647,7 +671,8 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
     ThemeData theme,
     AppLocalizations l10n,
   ) {
-    final manual = proposal.entry.status == MetadataUpdateStatus.needsManualPick;
+    final manual =
+        proposal.entry.status == MetadataUpdateStatus.needsManualPick;
     final selected = _selected[proposal.anime.id] ?? const <MetadataField>{};
     final candidate = proposal.entry.candidate;
 

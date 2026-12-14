@@ -34,6 +34,7 @@ import '../../ai/widgets/ai_settings_tiles.dart';
 import '../../anime/models/metadata_update.dart';
 import '../../anime/services/anime_storage.dart';
 import '../../anime/services/metadata_update_service.dart';
+import '../../anime/services/resource_refresh.dart';
 import '../../categories/widgets/categorize_now_tile.dart';
 import '../../profile/views/profile_header.dart';
 import 'backup_page.dart';
@@ -90,6 +91,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   String _apiPassword = '';
   // Background metadata updates
   MetadataUpdatePolicy _metaPolicy = MetadataUpdatePolicy.always;
+  bool _autoResources = false;
   bool _metaPrefetchCovers = false;
   // Which second-level page the detail pane is showing, when there is one.
   // Kept when the window narrows back to one pane rather than cleared, so
@@ -299,10 +301,13 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   Future<void> _loadMetadataSettings() async {
     final policy = await MetadataUpdateService.effectivePolicy();
     final covers = await AnimeStorage.getMetadataPrefetchCovers();
+    final resources =
+        (await AnimeStorage.readConfig())[ResourceRefresh.setting] == true;
     if (!mounted) return;
     setState(() {
       _metaPolicy = policy;
       _metaPrefetchCovers = covers;
+      _autoResources = resources;
     });
   }
 
@@ -1148,6 +1153,26 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ],
               ),
               isThreeLine: true,
+            ),
+            SwitchListTile(
+              secondary: const Icon(Icons.video_library_outlined),
+              title: Text(
+                Localizations.localeOf(context).languageCode == 'zh'
+                    ? '自动更新剧集来源'
+                    : 'Update episode sources automatically',
+              ),
+              subtitle: Text(
+                Localizations.localeOf(context).languageCode == 'zh'
+                    ? '按上方联网策略向资源服务查询番剧标题或条目 ID。强制扫描也将包含资源。'
+                    : 'Send titles or IDs to resource providers under the network policy above. Force scan also includes resources.',
+              ),
+              value: _autoResources,
+              onChanged: (value) async {
+                setState(() => _autoResources = value);
+                await AnimeStorage.updateConfig(
+                  (config) => config[ResourceRefresh.setting] = value,
+                );
+              },
             ),
             if (_metaPolicy != MetadataUpdatePolicy.off)
               SwitchListTile(

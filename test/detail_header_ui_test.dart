@@ -160,21 +160,25 @@ void main() {
       expect(find.widgetWithText(FilledButton, '視聴'), findsOneWidget);
       expect(find.byTooltip('各話の対応'), findsNothing);
       expect(inCard(find.byTooltip('情報')), findsOneWidget);
-      expect(find.byTooltip('Anime Garden'), findsOneWidget);
+      expect(find.byTooltip('Anime Garden'), findsNothing);
       expect(tester.takeException(), isNull);
     }, skip: AppFlavor.isStore);
   }
 
-  testWidgets('a record without a watch link has no Watch row', (tester) async {
-    await pump(tester, const Size(412, 915), id: 'a2');
+  testWidgets(
+    'a full record without a URL still offers one Watch action',
+    (tester) async {
+      await pump(tester, const Size(412, 915), id: 'a2');
 
-    expect(find.byType(FilledButton), findsNothing);
-    // No data rows, but the card still carries both actions.
-    expect(inCard(find.byTooltip('Info')), findsOneWidget);
-    expect(inCard(find.byTooltip('Refresh database info')), findsOneWidget);
-    expect(find.textContaining('Updated'), findsNothing);
-    expect(tester.takeException(), isNull);
-  }, skip: AppFlavor.isStore);
+      expect(find.widgetWithText(FilledButton, 'Watch'), findsOneWidget);
+      // No data rows, but the card still carries both actions.
+      expect(inCard(find.byTooltip('Info')), findsOneWidget);
+      expect(inCard(find.byTooltip('Refresh database info')), findsOneWidget);
+      expect(find.textContaining('Updated'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    skip: AppFlavor.isStore,
+  );
 
   testWidgets(
     'the same record fits the narrowest split in Japanese',

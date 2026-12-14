@@ -1153,3 +1153,7 @@ Removed `AnimeWatchProgress`, `AnimeExternalMeta.watchProgress`, and `Anime.vali
 ## Changes in 1.6.7
 
 `getEpisodeAirDate` and `getEpisodeCalendarDate` add weeks through `_plusDays` (calendar-field arithmetic, `DateTime(y, m, d + n, …)` or `DateTime.utc(…)`) instead of `firstAirDate.add(Duration(days: n))`. A 24-hour step drifts by an hour across a daylight-saving change, and an air time near midnight then landed on the next day and skipped a whole week. The estimated end date in `airsInQuarter` keeps its `Duration` because it only needs a rough span. Covered by `test/audit_fixes_test.dart` (the DST test only proves itself in a DST time zone; CI on Linux or macOS with `TZ=America/New_York` is the real check).
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.

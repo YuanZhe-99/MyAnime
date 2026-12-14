@@ -1014,3 +1014,5 @@ green harmonized toward the current primary color, and dropped is the scheme's `
 follow dynamic color and dark mode. The *Watching* card and the *Tracked* bars still use
 `colorScheme.primary`. The share image keeps its own fixed light palette
 ([`../../../shared/services/share_service.md`](../../../shared/services/share_service.md)).
+
+The shared metadata adapter registry supplies source ordering.

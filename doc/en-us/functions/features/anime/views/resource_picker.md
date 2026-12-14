@@ -1,22 +1,19 @@
 # ResourcePicker
 
+Clean unified Watch screen for full builds. Home and details open it through `openAnimeWatch` on the root navigator so unfolded foldables always receive full window width.
+
 | Declaration | Input and result | Behavior |
 |---|---|---|
-| `ResourcePicker` | Anime and optional registry → widget | Defaults to the package registry. |
-| `createState` | → `_PickerState` | Allocates one session per page. |
-| `storageKey` | Selected key → extension name | Separates providers, even with overlapping subject IDs. |
-| `identity` | Anime metadata → lookup fingerprint | Invalidates automatic cache matches after title edits. |
-| `tr` | Chinese and English labels → localized text | Uses the active locale. |
-| `initState` | → void | Starts the first source only in full builds. |
-| `openSource` | Registry key → void | Restores the first page and refreshes stale results. |
-| `dispose` | → void | Releases transport and text controllers. |
-| `save` | Changed fields → future | Rejects concurrent edits to user choices. |
-| `load` | Optional binding or pagination flag → future | A failed refresh leaves previously cached rows visible. |
-| `correct` | Release key → future | Stores or resets the assigned episode. |
-| `build` | Context → widget | Deduplicates by hash and filters after mapping. |
+| `ResourcePicker` | Anime, optional episode and registry → widget | Defaults to `resourceSources`. |
+| `createState` | → `_PickerState` | Allocates one isolated session per page. |
+| `storageKey` | Selected source key → extension name | Isolates providers under `resource:<key>`. |
+| `openSource` | Registry key → void | Restores multi-bindings, fresh cache and refreshes stale results. |
+| `openConfigure` | Optional step → future | Opens `AnimeMatchPage` (Tab 2) for matching, multi-select and alignment, then reloads on return. |
+| `load` | Optional quick bind / pagination → future | Fetches and deduplicates releases via `ResourceRefresh.fetchMerged`. |
+| `correct` | Release key → future | Persists or resets a per-release episode override. |
+| `openPage` | Validated URI → future | Opens public web link externally. |
+| `_buildEpisodeSelector` | Theme, groups, episodes → widget | Renders a full-width equal-column episode grid; collapses series over 24 episodes with an explicit expand/collapse control. |
+| `_buildReleaseCard` | Theme, release, key, prefs → widget | Displays full-width title, non-placeholder tags, Copy Magnet (`api.downloadTarget`), preference star and episode override. |
+| `build` | Context → widget | Uses a compact header with source badge and optional custom HTTP(S) watch chip (ignoring retired `anime1.me`), and a narrower left pane (`30%`, clamped `220..280`) when `useDetailTwoPane` holds. Store builds return `SizedBox.shrink()`. |
 
-Full builds open Anime Garden from anime details and look up Bangumi IDs, aliases and seasons. The source picker is independent of the single-link player. Optional `resource:animeGarden` extensions on each anime carry confirmed bindings, numbering offsets, preferences and a bounded first page of metadata. They inherit record-level conflict prompts, WebDAV, backup and ZIP behavior. Cached results expire after one hour and refresh on demand. Store builds preserve data and disable access and requests.
-
-Each source implements `ResourceAdapter` and registers a factory in `resourceSources`. Adapters own transport, authentication, matching, pagination and link validation. Bindings and caches are isolated by `resource:<source key>`.
-
-`openSource` creates an isolated adapter session and restores cached results. `load` handles matching, confirmation, pagination and expiry. `correct` assigns an ambiguous release to an episode or resets it. `save` re-reads the record in the write queue and checks concurrent binding, episode and preference edits. `build` derives the source switcher from the registry and filters by episode. `dispose` closes the adapter.
+Configuration, multi-select bindings, custom Watch URL editing and the `Get / Real` alignment slider live in [`AnimeMatchPage`](anime_match_page.md), reached from the AppBar tune button (`⚙`), keeping the Watch surface focused on picking episodes and sources.

@@ -502,3 +502,7 @@ Removed `_loadEpisodeDirectory`, `_buildSiteProgress`, and `_checkWatchProgress`
 ## Anime Garden · 2.0.0
 
 `build` exposes [ResourcePicker](resource_picker.md) only in full builds. On return, `_reloadRecord` reads the latest record.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

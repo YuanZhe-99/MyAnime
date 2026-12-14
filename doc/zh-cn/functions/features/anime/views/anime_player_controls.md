@@ -29,7 +29,8 @@ media_kit：它驱动一个 `AnimeNativePlayer` 和一个可选的 `AnimeFullscr
 | `_buildGestureLayer` | 方法 | B | 用于单击、双击、长按和滑动的全尺寸层。 |
 | `_buildTopBar` | 方法 | B | 仅全屏时显示的标题行，带退出按钮。 |
 | `_buildCenterRow` | 方法 | B | 后退 5 秒、播放/暂停、前进 5 秒。 |
-| `_buildBottomBar` | 方法 | B | 时间、进度条、播放速度菜单和全屏按钮。 |
+| `_buildBottomBar` | 方法 | B | 时间、进度条、字幕菜单、播放速度菜单和全屏按钮。 |
+| `_buildSubtitleButton` | 方法 | B | 关闭、自动、内嵌字幕轨与外挂字幕加载菜单（2.0.1 第二阶段准备）。 |
 | `_buildDragLabel` | 方法 | B | 滑动预览，如 `12:34 / 23:40 (+15s)`。 |
 | `_Badge` | 构造函数 | B | 创建深色圆角标签。 |
 | `_Badge.build` | 方法 | B | 绘制该标签。 |

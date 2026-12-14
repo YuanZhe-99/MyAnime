@@ -567,4 +567,8 @@ Full builds open Anime Garden from anime details and look up Bangumi IDs, aliase
 
 Each source implements `ResourceAdapter` and registers a factory in `resourceSources`. Adapters own transport, authentication, matching, pagination and link validation. Bindings and caches are isolated by `resource:<source key>`.
 
-`binding` is an adapter-defined string. `season` and `offset` control episode parsing. `corrections` stores overrides by hash or by provider, release ID and title. `preferences` only affects ordering. `cache` holds the query, match identity, UTC timestamp, public next cursor and up to 100 rows with a 256 KiB limit per anime per source. Manual bindings take priority. Cache writes update the anime timestamp and may produce record-level conflicts across devices.
+`binding` is an adapter-defined string. `season` and `offset` control episode parsing. `corrections` stores overrides by hash or by provider, release ID and title. `preferences` only affects ordering. `cache` holds the query, match identity, UTC timestamp, public next cursor and up to 100 rows with a 256 KiB limit per anime per source. Manual bindings take priority. Cache writes preserve `modifiedAt`. Explicit binding, correction and preference changes advance it.
+
+## 2.0.1 · Auto Fetch
+
+`autoFetchResources` in `storage_config.json` defaults to false. In `metadata_updates.json`, `autoFetch.jobs` tracks waiting, attempt time, reservations and failure counts per task. `autoFetch.recent` holds the last 24 hours of automatic tasks. Both files are device-local.

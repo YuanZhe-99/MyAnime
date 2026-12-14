@@ -250,3 +250,7 @@ _siteHasEpisode 改为检查明确链接，不再直接比较站点与本地编�
 - **播出索引。** 日历的 `eventLoader` 和所选日期列表每次构建都会为每个可见日调用 `_getEventsForDay`，每次调用都扫描每条记录的所有集数。现在 `buildAiringIndex(list, basis)` 一次性按日历日期给集数分组；只有资料库列表（按对象标识比较）或时间基准变化时 `_getEventsForDay` 才重建它，并每次返回一个新的可变列表（调用方会对它排序）。`test/home_events_test.dart` 对两种时间基准，把索引与旧的逐日扫描做对照。
 - `_AiringEpisode` 现在是公开的 `AiringEpisode`，`_getEpisodeCalendarDate` 是顶层的 `airingCalendarDate`，以便测试索引；行为不变。
 - 列表缩略图传入 `cacheHeight`（56 逻辑像素乘以设备像素比），不再为 40 x 56 的图块解码整张封面。
+
+## 2.0.1 · Watch
+
+首页和详情页共用 `openAnimeWatch`。full 版在同一页面选择已保存的 HTTP(S) 链接或分集资源，保留传入的集数。store 版只打开有效的自定义网页。跳过已停服的 `anime1.me` 及其子域名。清空或更换链接会清除旧的集数映射，保留独立的资源绑定。后续播放和下载通过同一入口扩展。

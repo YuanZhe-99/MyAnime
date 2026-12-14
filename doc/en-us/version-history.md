@@ -1,5 +1,11 @@
 # Version history
 
+## 2.0.1 · Unified Search, Matching, Watch & Auto Fetch (2026-12-13)
+
+MyApps-Resources owns five metadata adapters, high-confidence cross-source candidate merging (`MergedAnimeCandidate` / `MetadataClient.mergeResults`), provider-native resource search (`ResourceAdapter.search`), mixed continuous + explicit `SxxExx` episode parsing (`Release.parseEpisode` / `mapEpisodes`), Phase 2 magnet/media targets (`Release.magnetUri` / `ResourceAdapter.downloadTarget`), and automatic task ranking (`FetchPlanner`). MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting with a 30-minute per-anime cooldown and rolling limits of 12 per 15 minutes and 48 per 24 hours. Resource auto-fetch is opt-in and cache-only writes preserve `modifiedAt`.
+
+Full builds unify editing, multi-source search and multi-provider resource configuration into the full-screen `AnimeMatchPage` (Step 1 merged candidates + manual entry; Step 2 two-tab / foldable two-pane metadata consensus/conflict picker + cover gallery and multi-select provider binding + previous-season offset suggestion + interactive `Get / Real` alignment slider). Home and details share `openAnimeWatch` into a decluttered Watch screen with a compact custom HTTP(S) link chip, pixel-aligned equal-column episode grid (collapsible above 24 episodes), narrower foldable left pane and copyable magnet links. Retired `anime1.me` hosts are ignored and clearing `watchUrl` removes stale mappings cleanly while keeping resource bindings intact. Native playback adds embedded subtitle track switching and external `.ass`/`.ssa`/`.srt`/`.vtt` subtitle loading for Phase 2. Store builds preserve data and disable all online search and resource adapters.
+
 ## 2.0.0 · Anime Garden (2026-12-13)
 
 Full builds open Anime Garden from anime details and look up Bangumi IDs, aliases and seasons. The source picker is independent of the single-link player. Optional `resource:animeGarden` extensions on each anime carry confirmed bindings, numbering offsets, preferences and a bounded first page of metadata. They inherit record-level conflict prompts, WebDAV, backup and ZIP behavior. Cached results expire after one hour and refresh on demand. Store builds preserve data and disable access and requests.

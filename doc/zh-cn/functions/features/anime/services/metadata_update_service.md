@@ -24,10 +24,10 @@
 | `_refreshGap` | 5 秒 | 一次刷新最多 3 个并发请求；Jikan 允许每秒 3 次、每分钟 60 次。 |
 | `_discoverGap` | 15 秒 | 一次 `searchAll` 是五个来源、最多两轮。 |
 | `_idleGap` | 3 分钟 | 空闲或被门禁挡住时的轮询间隔。 |
-| `_airingFreshness` | 24 小时 | 放送中作品的评分与集数仍在变动。 |
-| `_finishedFreshness` | 14 天 | 已完结作品的不再变动。 |
-| `_rediscoverAfter` | 30 天 | 重新搜索一条未找到可用匹配的记录之前的间隔。 |
-| `_backoff` | 1 时 / 6 时 / 1 天 / 7 天 | 连续失败，在最后一档封顶。 |
+| `FetchPlanner.interval` | 24 小时 | 放送中作品的评分与集数仍在变动。 |
+| `FetchPlanner.interval` | 14 天 | 已完结作品的不再变动。 |
+| `FetchPlanner.interval` | 30 天 | 重新搜索一条未找到可用匹配的记录之前的间隔。 |
+| `FetchPlanner.retry` | 1 时 / 6 时 / 1 天 / 7 天 | 连续失败，在最后一档封顶。 |
 | `_minConfidence` | 0.75 | 提议一个候选所需的最低相关度。 |
 | `_confidenceMargin` | 0.08 | 冠军需要领先**其他作品**多少。 |
 | `_flushEvery` | 10 | 两次写入 `anime_data.json` 之间处理的番剧数。 |
@@ -55,8 +55,8 @@
 | [`selectRefreshTarget`](#selectrefreshtarget) | 方法 | A | 刷新队列排序的测试接缝。 |
 | `selectDiscoveryTarget` | 方法 | B | 探索队列选择的测试接缝。 |
 | [`backoffFor`](#backofffor) | 静态方法 | A | 给定失败次数对应的退避时长。 |
-| [`_nextRefreshTarget`](#_nextrefreshtarget) | 方法 | A | 挑选下一条要刷新的记录。 |
-| [`_nextDiscoveryTarget`](#_nextdiscoverytarget) | 方法 | A | 挑选下一条要搜索的记录。 |
+| `_jobs` | → | A | `Anime` → `FetchJob` |
+| `_selectKind` | → | A | `FetchKind` → `Anime?` |
 | [`_refreshOne`](#_refreshone) | 方法 | A | 刷新一条记录的缓存元数据。 |
 | [`_discoverOne`](#_discoverone) | 方法 | A | 为一条记录搜索匹配。 |
 | [`_isUnambiguous`](#_isunambiguous) | 方法 | A | 冠军是否明确胜过每个对手**作品**。 |
@@ -85,9 +85,9 @@
 - **备注：** 驱动管理页角标，为零时角标完全隐藏，因此这个操作绝不会在背后没有内容时出现。
 
 ### `Future<void> start()` <a id="start"></a>
-- **副作用：** 加载本地缓存、通知监听器、在 20 秒后安排第一次 tick。
+- **副作用：** 加载本地缓存、通知监听器、在 3 秒后安排第一次 tick。
 - **备注：** 幂等。**不**检查 flavor —— 由调用方门禁 `AppFlavor.isFull`，与 `AnimeSearchService` 遵循
-  同一约定。20 秒延迟让这个循环避开应用启动阶段。
+  同一约定。3 秒延迟让这个循环避开应用启动阶段。
 
 ### `Future<void> stop()` <a id="stop"></a>
 - **副作用：** 取消定时器并落盘缓冲的元数据。
@@ -142,13 +142,9 @@
 - **种类：** `@visibleForTesting` 静态方法
 - **备注：** 在最后一档封顶，而不是无限增长。
 
-### `Anime? _nextRefreshTarget(List<Anime>, DateTime)` <a id="_nextrefreshtarget"></a>
-- **备注：** 有来源 URL 但完全没有缓存元数据的记录直接胜出 ——「优先更新没有的」—— 其余按 `refreshedAt`
-  从旧到新。放送中新鲜期 24 小时，已完结 14 天。处于退避窗口内的条目会被跳过。
+### `_jobs` / `_selectKind` / `_persistPlanner`
 
-### `Anime? _nextDiscoveryTarget(List<Anime>, DateTime)` <a id="_nextdiscoverytarget"></a>
-- **备注：** 跳过用户已忽略的记录、已在等待决定的记录、处于退避窗口内的记录、最近 30 天内已搜索过的
-  记录，以及没有标题可供搜索的记录。
+`storage_config.json` 的 `autoFetchResources` 默认为 false。`metadata_updates.json` 的 `autoFetch.jobs` 保存每个任务的等待起点、尝试时间、预留状态和失败次数，`autoFetch.recent` 保存最近 24 小时的自动任务。两者仅保留在本机。
 
 ### `Future<void> _refreshOne(Anime, DateTime)` <a id="_refreshone"></a>
 - **副作用：** HTTP 请求；缓冲合并后的元数据；写入本地缓存。
@@ -258,9 +254,9 @@
 - **输入：** `anime`、`now`。
 - **返回：** `bool`——从未抓取过时为 `true`。
 - **副作用：** 无。
-- **注意：** 由 [`_nextRefreshTarget`](#_nextrefreshtarget) 与 [`buildScanQueue`](#buildscanqueue)
-  共用，使后台循环与手动检索对「过期」的定义不会各自漂移。已完结作品适用 `_finishedFreshness`
-  （14 天），放送中作品适用 `_airingFreshness`（24 小时）——因为完结之后评分与集数就不再变动了。
+- **注意：** 由 `_jobs` 与 [`buildScanQueue`](#buildscanqueue)
+  共用，使后台循环与手动检索对「过期」的定义不会各自漂移。已完结作品适用 `FetchPlanner.interval`
+  （14 天），放送中作品适用 `FetchPlanner.interval`（24 小时）——因为完结之后评分与集数就不再变动了。
 
 ## 1.6.7 变更
 
@@ -269,3 +265,7 @@
 ## 1.9.9 变更
 
 由于 Anime1.me 停服，移除了 `isWatchProgressStale`、`selectWatchProgressTargets` 与 `_refreshWatchProgress`；后台轮询与手动扫描现在只运行元数据刷新与探索两个队列。
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动任务排序。MyAnime 负责网络策略、数据转换、确认界面和写入。自动任务在前台按缺失字段和等待时间排序，单部番剧至少间隔 30 分钟，滚动 15 分钟最多 12 项、24 小时最多 48 项。次数按任务计算，每项可能访问多个来源。资料刷新、补缺搜索和资源查询分别计时。强制扫描绕过自动预算、时效和退避，保留请求间隔及用户确认。资源自动更新默认关闭，开启后沿用联网策略。只写缓存时保留番剧修改时间。

@@ -1,5 +1,11 @@
 # 版本历史
 
+## 2.0.1 · 统一检索、匹配、观看与自动补全（2026-12-13）
+
+MyApps-Resources 统一管理五个番剧资料适配器、高置信度跨源同番合并（`MergedAnimeCandidate` / `MetadataClient.mergeResults`）、资源站原生检索（`ResourceAdapter.search`）、连续编号与显式 `SxxExx` 混合集数解析（`Release.parseEpisode` / `mapEpisodes`）、第二阶段磁力/媒体目标契约（`Release.magnetUri` / `ResourceAdapter.downloadTarget`）以及自动任务排序（`FetchPlanner`）。MyAnime 负责联网策略、繁简转换、确认界面与持久化。前台自动任务按缺失字段和等待时间排序，单番冷却 30 分钟，滚动限额 15 分钟 12 项 / 24 小时 48 项；资源自动更新默认关闭，仅写缓存时保留 `modifiedAt`。
+
+full 版将编辑、多源搜索与多资源站绑定统一至全屏 `AnimeMatchPage`（Step 1 合并候选 + 直接手填；Step 2 手机双页签 / 折叠屏双栏：资料一致快选、差异点选、封面画廊、自定义手填，以及多资源源多选绑定、上一季完结集数自动偏移与 `Get / Real` 交互对齐滑块）。首页和详情页共用 `openAnimeWatch` 进入极简观看页，提供紧凑自定义 HTTP(S) 链接标签、全宽等宽列集数网格（超 24 集支持折叠展开）、较窄折叠屏左栏与磁力链接复制。自动忽略停服的 `anime1.me` 链接，清空 `watchUrl` 会同步清理旧映射并保留独立资源绑定。原生播放器补齐内嵌字幕轨切换与 `.ass`/`.ssa`/`.srt`/`.vtt` 外挂字幕加载，为第二阶段做好准备。store 版保留数据并禁用所有在线检索与资源适配器。
+
 ## 2.0.0 · Anime Garden (2026-12-13)
 
 full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查找。多来源选择页独立于原单链接播放器。确认绑定、编号偏移、来源偏好及限量缓存存入每条番剧可选的 `resource:animeGarden` 扩展字段，沿用番剧记录级冲突提示、WebDAV、备份与 ZIP。缓存仅保留第一页的资源元数据，一小时后标记过期并按需刷新。store 版保留数据，禁用入口与请求。

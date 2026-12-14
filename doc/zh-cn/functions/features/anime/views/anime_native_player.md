@@ -48,8 +48,11 @@
 | `MediaKitAnimePlayer.playOrPause` | B | 切换播放 |
 | `MediaKitAnimePlayer.setRate` | B | 改变播放速度 |
 | `MediaKitAnimePlayer.buildVideo` | B | 以应用的控件渲染视频 |
-| `MediaKitAnimePlayer.open` | B | 携带临时请求头开始播放 |
-| `MediaKitAnimePlayer.dispose` | B | 停止并释放原生播放器 |
+| `MediaKitAnimePlayer.open` | B | 携带临时请求头与可选外挂字幕开始播放 |
+| `MediaKitAnimePlayer.dispose` | B | 停止并释放原生播放器及字幕监听 |
+| `AnimeSubtitleTrack` | B | 表示单条内嵌或外挂字幕轨（关闭、自动、封装内轨或外部路径） |
+| `AnimeNativePlayer.subtitleTracks` / `activeSubtitleTrack` | B | 推送可选与当前激活的字幕轨流（2.0.1 第二阶段准备） |
+| `AnimeNativePlayer.setSubtitleTrack` / `loadExternalSubtitle` | B | 切换内嵌字幕、关闭字幕或加载外部 `.ass`/`.ssa`/`.srt`/`.vtt` 字幕 |
 
 `AnimePlayerControlsBuilder` 是一个没有 `/// Purpose:` 注释的 typedef。
 

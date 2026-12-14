@@ -1,13 +1,33 @@
+/// Session-only external subtitle track (`.ass`, `.ssa`, `.srt`, `.vtt`) paired
+/// with a playable media source in memory.
+class AnimeExternalSubtitle {
+  final String uri;
+  final String? title;
+  final String? language;
+
+  /// Purpose: Describe an external subtitle file or URI for native playback.
+  /// Inputs: Local path or URI, optional display title and ISO language tag.
+  /// Returns: Session-only external subtitle descriptor.
+  /// Side effects: None.
+  /// Notes: Never persisted in synced or backed-up app data.
+  const AnimeExternalSubtitle(this.uri, {this.title, this.language});
+}
+
 class AnimeMediaSource {
   final String url;
   final Map<String, String> headers;
+  final List<AnimeExternalSubtitle> externalSubtitles;
 
-  /// Purpose: Carry a temporary playable URL and request credentials in memory only.
-  /// Inputs: URL and HTTP headers.
+  /// Purpose: Carry a temporary playable URL, request headers and optional sidecar subtitles in memory only.
+  /// Inputs: Media URL/path, HTTP headers and optional external subtitle descriptors.
   /// Returns: Session-only source.
   /// Side effects: None.
   /// Notes: Deliberately has no serialization or diagnostic string method.
-  const AnimeMediaSource(this.url, this.headers);
+  const AnimeMediaSource(
+    this.url,
+    this.headers, {
+    this.externalSubtitles = const [],
+  });
 }
 
 class AnimeMediaService {

@@ -35,3 +35,7 @@ See [watch-URL behavior](../../../../features/watch-url-lookup.md) and the struc
 ## Changes in 1.6.7
 
 `_play` now also re-reads the stored record and library after the player closes (the player may have marked an episode watched), so the next play resolves against the current record instead of the copy loaded before playback.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

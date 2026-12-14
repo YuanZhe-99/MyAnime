@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ffi' show Abi;
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'anime_native_player.dart';
@@ -41,6 +42,7 @@ class AnimePlayerPage extends StatefulWidget {
   final Future<AnimeMediaSource?> Function(String)? resolveMedia;
   final AnimeNativePlayer Function()? playerFactory;
   final Future<bool> Function()? websiteAvailable;
+  final Future<AnimeExternalSubtitle?> Function()? pickExternalSubtitle;
 
   /// Purpose: Open one episode with native-first playback and website fallback.
   /// Inputs: Initial page and its local episode number, the record id,
@@ -59,6 +61,7 @@ class AnimePlayerPage extends StatefulWidget {
     this.resolveMedia,
     this.playerFactory,
     this.websiteAvailable,
+    this.pickExternalSubtitle,
   });
 
   /// Purpose: Create playback lifecycle state.
@@ -355,6 +358,38 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
     super.dispose();
   }
 
+  /// Purpose: Pick and load a local external subtitle file (`.ass`/`.ssa`/`.srt`/`.vtt`/`.sub`).
+  /// Inputs: Active native player instance.
+  /// Returns: Completion.
+  /// Side effects: Opens file picker (or test override) and activates the chosen subtitle track.
+  /// Notes: Session-only; chosen paths are never persisted or synced.
+  Future<void> _pickExternalSubtitle(AnimeNativePlayer player) async {
+    try {
+      AnimeExternalSubtitle? chosen;
+      if (widget.pickExternalSubtitle != null) {
+        chosen = await widget.pickExternalSubtitle!();
+      } else {
+        final picked = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: const ['ass', 'ssa', 'srt', 'vtt', 'sub'],
+        );
+        final file = picked?.files.firstOrNull;
+        final path = file?.path;
+        if (path != null && path.isNotEmpty) {
+          chosen = AnimeExternalSubtitle(path, title: file?.name);
+        }
+      }
+      if (!mounted || chosen == null || _player != player) return;
+      await player.loadExternalSubtitle(
+        chosen.uri,
+        title: chosen.title,
+        language: chosen.language,
+      );
+    } catch (_) {
+      // Ignore cancelled or unsupported picker errors.
+    }
+  }
+
   /// Purpose: Render native controls or the website plus explicit escape actions.
   /// Inputs: Build context.
   /// Returns: Player screen.
@@ -466,6 +501,9 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
                         fullscreen: host,
                         title: _page.title,
                         onRateSelected: (rate) => _preferredRate = rate,
+                        onPickExternalSubtitle: AppFlavor.isFull
+                            ? () => _pickExternalSubtitle(player)
+                            : null,
                       ),
                     ),
                   )

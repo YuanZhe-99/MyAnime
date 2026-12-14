@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_anime/features/anime/views/anime_native_player.dart';
 import 'package:my_anime/features/anime/views/anime_player_controls.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 
@@ -20,6 +21,7 @@ void main() {
     WidgetTester tester, {
     double rate = 1.0,
     ValueChanged<double>? onRate,
+    Future<void> Function()? onPickExternalSubtitle,
   }) async {
     tester.view.devicePixelRatio = 1.0;
     tester.view.physicalSize = const Size(800, 450);
@@ -39,6 +41,7 @@ void main() {
             fullscreen: null,
             title: 'Episode',
             onRateSelected: onRate,
+            onPickExternalSubtitle: onPickExternalSubtitle,
           ),
         ),
       ),
@@ -211,4 +214,61 @@ void main() {
     await tester.pump();
     expect(player.toggles, 1);
   });
+
+  testWidgets(
+    'subtitle menu switches embedded tracks, turns off and invokes external loader',
+    (tester) async {
+      var externalLoaded = false;
+      late FakeAnimePlayer player;
+      player = await mount(
+        tester,
+        onPickExternalSubtitle: () async {
+          externalLoaded = true;
+          await player.loadExternalSubtitle(
+            '/tmp/ep11.ass',
+            title: 'ep11.ass',
+            language: 'zh',
+          );
+        },
+      );
+      player.emitSubtitleTracks(const [
+        AnimeSubtitleTrack(id: '1', title: 'Simplified', language: 'zh-Hans'),
+        AnimeSubtitleTrack(id: '2', title: 'Traditional', language: 'zh-Hant'),
+      ]);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('animePlayerSubtitles')));
+      await tester.pumpAndSettle();
+      expect(find.text('Simplified (zh-Hans)'), findsOneWidget);
+      expect(find.text('Traditional (zh-Hant)'), findsOneWidget);
+
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Simplified (zh-Hans)'),
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(player.subtitleCalls.last.id, '1');
+
+      await tester.tap(find.byKey(const ValueKey('animePlayerSubtitles')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Off'),
+          matching: find.byType(CheckedPopupMenuItem<String>),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(player.subtitleCalls.last.isOff, isTrue);
+
+      await tester.tap(find.byKey(const ValueKey('animePlayerSubtitles')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Load external subtitle…'));
+      await tester.pumpAndSettle();
+      expect(externalLoaded, isTrue);
+      expect(player.loadedExternalSubtitles, ['/tmp/ep11.ass']);
+      expect(player.currentSubtitleTrack.isExternal, isTrue);
+    },
+  );
 }

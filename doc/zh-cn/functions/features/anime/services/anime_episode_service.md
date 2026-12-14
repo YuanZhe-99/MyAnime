@@ -25,3 +25,7 @@
 从而让未标季分组保持待确认。见
 [watch-url-lookup.md](../../../../features/watch-url-lookup.md#按季识别的分集播放164)
 与 `test/anime_episode_test.dart`。
+
+## 2.0.1 · Watch
+
+首页和详情页共用 `openAnimeWatch`。full 版在同一页面选择已保存的 HTTP(S) 链接或分集资源，保留传入的集数。store 版只打开有效的自定义网页。跳过已停服的 `anime1.me` 及其子域名。清空或更换链接会清除旧的集数映射，保留独立的资源绑定。后续播放和下载通过同一入口扩展。

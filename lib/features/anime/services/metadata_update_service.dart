@@ -30,6 +30,10 @@ import '../models/anime.dart';
 import '../models/metadata_update.dart';
 import 'anime_search_service.dart';
 import 'anime_storage.dart';
+import 'resource_refresh.dart';
+import '../../../app/flavor.dart';
+import 'package:myapps_resources/myapps_resources.dart'
+    show FetchJob, FetchKind, FetchPlanner, resourceSources;
 import 'metadata_cache.dart';
 
 /// Why a tick may not run right now.
@@ -73,24 +77,6 @@ class MetadataUpdateService {
   /// Poll interval when there is nothing to do, or work is gated off.
   static const _idleGap = Duration(minutes: 3);
 
-  /// How long a still-airing show's cached metadata stays fresh.
-  static const _airingFreshness = Duration(hours: 24);
-
-  /// How long a finished show's cached metadata stays fresh — scores and
-  /// episode counts stop moving once a show ends.
-  static const _finishedFreshness = Duration(days: 14);
-
-  /// How long before an anime with no usable match is searched for again.
-  static const _rediscoverAfter = Duration(days: 30);
-
-  /// Backoff ladder applied after consecutive failures.
-  static const _backoff = [
-    Duration(hours: 1),
-    Duration(hours: 6),
-    Duration(days: 1),
-    Duration(days: 7),
-  ];
-
   /// Minimum relevance for a candidate to be offered without manual review.
   static const _minConfidence = 0.75;
 
@@ -121,6 +107,7 @@ class MetadataUpdateService {
   Timer? _timer;
   bool _started = false;
   bool _busy = false;
+  Completer<void>? _activeTick;
   MetadataUpdateStore _store = const MetadataUpdateStore();
   bool _storeLoaded = false;
   final Map<String, AnimeExternalMeta> _pendingMeta = {};
@@ -191,11 +178,11 @@ class MetadataUpdateService {
   /// Notes: Idempotent. The caller gates on `AppFlavor.isFull`; this service
   /// does not check the flavor itself, matching `AnimeSearchService`.
   Future<void> start() async {
-    if (_started) return;
+    if (_started || !AppFlavor.isFull) return;
     _started = true;
     await _ensureStoreLoaded();
     _notify();
-    _schedule(const Duration(seconds: 20));
+    _schedule(const Duration(seconds: 3));
   }
 
   /// Purpose: Stop the background loop.
@@ -330,7 +317,9 @@ class MetadataUpdateService {
         if (rating.sourceUrl != null && rating.sourceUrl!.isNotEmpty)
           rating.sourceUrl!,
     };
-    return urls.toList();
+    return urls
+        .where((url) => AnimeSearchService.client.resolve(url) != null)
+        .toList();
   }
 
   /// Purpose: Run one unit of background work.
@@ -349,6 +338,7 @@ class MetadataUpdateService {
     }
     if (_busy || !_started) return;
     _busy = true;
+    _activeTick = Completer<void>();
     var next = _idleGap;
     try {
       next = await _runOnce();
@@ -357,6 +347,8 @@ class MetadataUpdateService {
       next = _idleGap;
     } finally {
       _busy = false;
+      _activeTick?.complete();
+      _activeTick = null;
       _schedule(next);
     }
   }
@@ -395,20 +387,110 @@ class MetadataUpdateService {
 
     final now = DateTime.now().toUtc();
 
-    final refreshTarget = _nextRefreshTarget(animes, now);
-    if (refreshTarget != null) {
-      await _refreshOne(refreshTarget, now);
-      return _refreshGap;
+    if (!_started || _scanning) return _idleGap;
+    final resources =
+        (await AnimeStorage.readConfig())[ResourceRefresh.setting] == true;
+    final planner = FetchPlanner(now, _store.extraJson['autoFetch']);
+    final job = planner.reserve(_jobs(animes, now, resources), liveIds);
+    if (job == null) {
+      await _flushPendingMeta();
+      return _idleGap;
     }
-
-    final discoverTarget = _nextDiscoveryTarget(animes, now);
-    if (discoverTarget != null) {
-      await _discoverOne(discoverTarget, now);
-      return _discoverGap;
+    final anime = animes.firstWhere((a) => a.id == job.id);
+    await _persistPlanner(planner);
+    var success = false;
+    try {
+      if (!_started || _scanning) return _idleGap;
+      switch (job.kind) {
+        case FetchKind.refresh:
+          await _refreshOne(anime, now);
+          await _flushPendingMeta();
+          success = (_store.entryFor(job.id)?.failureCount ?? 0) == 0;
+        case FetchKind.discovery:
+          await _discoverOne(anime, now);
+          success = true;
+        case FetchKind.resources:
+          success = await ResourceRefresh.run(anime, job.source);
+      }
+    } finally {
+      planner.finish(job, success);
+      await _persistPlanner(planner);
     }
+    return job.kind == FetchKind.refresh ? _refreshGap : _discoverGap;
+  }
 
-    await _flushPendingMeta();
-    return _idleGap;
+  /// Purpose: Keep rolling limits and retry state across launches.
+  /// Inputs: Updated planner.
+  /// Returns: Completion.
+  /// Side effects: Writes only the device-local metadata store.
+  /// Notes: Preserves proposals and unrelated future fields.
+  Future<void> _persistPlanner(FetchPlanner planner) async {
+    _store = MetadataUpdateStore(
+      entries: _store.entries,
+      extraJson: {..._store.extraJson, 'autoFetch': planner.toJson()},
+    );
+    await MetadataCache.save(_store);
+  }
+
+  /// Purpose: Translate anime state into independent automatic jobs.
+  /// Inputs: Current library, UTC time and resource opt-in.
+  /// Returns: Eligible tasks for the shared planner.
+  /// Side effects: None.
+  /// Notes: An existing proposal never gets replaced by an unattended search.
+  Iterable<FetchJob> _jobs(
+    List<Anime> animes,
+    DateTime now,
+    bool resources,
+  ) sync* {
+    final entries = {for (final entry in _store.entries) entry.animeId: entry};
+    for (final a in animes) {
+      if (_pendingMeta.containsKey(a.id) ||
+          a.viewingStatus == AnimeViewingStatus.dropped) {
+        continue;
+      }
+      final entry = entries[a.id];
+      final known = refreshableUrls(a).isNotEmpty;
+      final gaps =
+          [
+            a.firstAirDate,
+            a.airDayOfWeek,
+            a.endEpisode,
+            a.coverImage,
+          ].where((v) => v == null).length +
+          (a.externalMeta == null ? 2 : 0);
+      if (known && (entry == null || entry.isDue(now)) && isMetaStale(a, now)) {
+        yield FetchJob(
+          a.id,
+          FetchKind.refresh,
+          gaps: gaps,
+          lastSuccess: a.externalMeta?.refreshedAt,
+          interval: FetchPlanner.interval(
+            FetchKind.refresh,
+            ended: ResourceRefresh.ended(a, now),
+          ),
+        );
+      }
+      if (a.displayTitle.trim().isNotEmpty &&
+          needsMetadataDiscovery(a) &&
+          entry?.isPending != true &&
+          entry?.status != MetadataUpdateStatus.dismissed) {
+        yield FetchJob(
+          a.id,
+          FetchKind.discovery,
+          gaps: gaps + (known ? 0 : 1),
+          lastSuccess: entry?.status == MetadataUpdateStatus.noMatch
+              ? entry?.lastAttemptAt
+              : null,
+          interval: FetchPlanner.interval(FetchKind.discovery),
+        );
+      }
+      if (resources) {
+        for (final source in resourceSources.keys) {
+          final job = ResourceRefresh.job(a, source, now);
+          if (job != null) yield job;
+        }
+      }
+    }
   }
 
   // ── Queue selection ──
@@ -432,7 +514,7 @@ class MetadataUpdateService {
     _pendingMeta
       ..clear()
       ..addAll(pending);
-    final target = _nextRefreshTarget(animes, now);
+    final target = _selectKind(animes, now, FetchKind.refresh);
     _pendingMeta.clear();
     return target;
   }
@@ -450,7 +532,7 @@ class MetadataUpdateService {
   }) {
     _store = store;
     _storeLoaded = true;
-    return _nextDiscoveryTarget(animes, now);
+    return _selectKind(animes, now, FetchKind.discovery);
   }
 
   /// Purpose: Compute the backoff delay for a given consecutive-failure count.
@@ -461,7 +543,7 @@ class MetadataUpdateService {
   /// rung rather than growing without bound.
   @visibleForTesting
   static Duration backoffFor(int failureCount) =>
-      _backoff[(failureCount - 1).clamp(0, _backoff.length - 1)];
+      FetchPlanner.retry(failureCount);
 
   /// Purpose: Report whether an anime's cached metadata is past its freshness
   /// window.
@@ -474,75 +556,26 @@ class MetadataUpdateService {
   static bool isMetaStale(Anime anime, DateTime now) {
     final refreshedAt = anime.externalMeta?.refreshedAt;
     if (refreshedAt == null) return true;
-    final freshness = anime.isCompleted ? _finishedFreshness : _airingFreshness;
+    final freshness = FetchPlanner.interval(
+      FetchKind.refresh,
+      ended: ResourceRefresh.ended(anime, now),
+    );
     return now.difference(refreshedAt) >= freshness;
   }
 
-  /// Purpose: Pick the next anime whose cached metadata should be refreshed.
-  /// Inputs: `animes`, `now`.
-  /// Returns: `Anime?`.
-  /// Side effects: None.
-  /// Notes: Internal helper used within this file only. Anime that have a
-  /// source URL but no cached metadata at all come first — "update the ones
-  /// that have nothing" — and the rest follow oldest-first. Freshness depends
-  /// on whether the show is still airing, because a finished show's score and
-  /// episode count stop moving.
-  Anime? _nextRefreshTarget(List<Anime> animes, DateTime now) {
-    Anime? best;
-    DateTime? bestRefreshedAt;
-    for (final anime in animes) {
-      if (refreshableUrls(anime).isEmpty) continue;
-      // Already refreshed this sweep and still waiting to be written. Without
-      // this the record still looks never-fetched on disk and gets queued
-      // again, spending a second request on a result already in hand.
-      if (_pendingMeta.containsKey(anime.id)) continue;
-      final entry = _store.entryFor(anime.id);
-      if (entry != null && !entry.isDue(now)) continue;
-
-      final refreshedAt = anime.externalMeta?.refreshedAt;
-      if (!isMetaStale(anime, now)) continue;
-
-      // Never-fetched records win outright; otherwise oldest first.
-      if (refreshedAt == null) {
-        if (bestRefreshedAt == null && best != null) continue;
-        best = anime;
-        bestRefreshedAt = null;
-        continue;
-      }
-      if (best != null && bestRefreshedAt == null) continue;
-      if (bestRefreshedAt == null || refreshedAt.isBefore(bestRefreshedAt)) {
-        best = anime;
-        bestRefreshedAt = refreshedAt;
-      }
-    }
-    return best;
+  /// Purpose: Exercise production scheduling for a single queue in tests.
+  /// Inputs: Anime library, UTC time and task kind.
+  /// Returns: The next selected anime, if any.
+  /// Side effects: No reservation is persisted.
+  /// Notes: Uses the same ranking and gates as background work.
+  Anime? _selectKind(List<Anime> animes, DateTime now, FetchKind kind) {
+    final planner = FetchPlanner(now, _store.extraJson['autoFetch']);
+    final job = planner.reserve(
+      _jobs(animes, now, false).where((j) => j.kind == kind),
+      {for (final a in animes) a.id},
+    );
+    return job == null ? null : animes.firstWhere((a) => a.id == job.id);
   }
-
-  /// Purpose: Pick the next incomplete anime to search for.
-  /// Inputs: `animes`, `now`.
-  /// Returns: `Anime?`.
-  /// Side effects: None.
-  /// Notes: Internal helper used within this file only. Skips anything the
-  /// user dismissed, anything still inside its backoff window, and anything
-  /// already carrying an undecided proposal.
-  Anime? _nextDiscoveryTarget(List<Anime> animes, DateTime now) {
-    for (final anime in animes) {
-      if (anime.displayTitle.isEmpty) continue;
-      if (!needsMetadataDiscovery(anime)) continue;
-      final entry = _store.entryFor(anime.id);
-      if (entry != null) {
-        if (entry.status == MetadataUpdateStatus.dismissed) continue;
-        if (entry.isPending) continue;
-        if (!entry.isDue(now)) continue;
-        final last = entry.lastAttemptAt;
-        if (last != null && now.difference(last) < _rediscoverAfter) continue;
-      }
-      return anime;
-    }
-    return null;
-  }
-
-  // ── Work items ──
 
   /// Purpose: Refresh one anime's cached external metadata.
   /// Inputs: `anime`, `now`.
@@ -574,6 +607,21 @@ class MetadataUpdateService {
     // A refresh can also reveal that a core field drifted — most often the
     // episode count once a season's length is confirmed. That never becomes a
     // silent write; it enters the same confirmation queue as a discovery.
+    final previous = _store.entryFor(anime.id);
+    if (previous != null &&
+        (previous.isPending ||
+            previous.status == MetadataUpdateStatus.dismissed)) {
+      _store = _store.withEntry(
+        previous.copyWith(
+          lastAttemptAt: now,
+          failureCount: 0,
+          clearNextAttemptAt: true,
+        ),
+      );
+      await MetadataCache.save(_store);
+      if (_sinceFlush >= _flushEvery) await _flushPendingMeta();
+      return;
+    }
     final best = _bestOf(results, anime);
     final changes = best == null
         ? const <MetadataFieldChange>[]
@@ -664,12 +712,12 @@ class MetadataUpdateService {
     }
 
     String? coverPath;
-    final wantsCover = changes.any(
-      (c) => c.field == MetadataField.coverImage,
-    );
+    final wantsCover = changes.any((c) => c.field == MetadataField.coverImage);
     if (wantsCover && await AnimeStorage.getMetadataPrefetchCovers()) {
       final url = top.result.coverImageUrl;
-      if (url != null) coverPath = await MetadataCache.prefetchCover(anime.id, url);
+      if (url != null) {
+        coverPath = await MetadataCache.prefetchCover(anime.id, url);
+      }
     }
 
     entry = entry.copyWith(
@@ -694,9 +742,7 @@ class MetadataUpdateService {
   /// appears once per source, so a near-tie only counts against the winner when
   /// the runner-up shares no title with it — that is a different work competing,
   /// not the same one seen twice.
-  bool _isUnambiguous(
-    List<({AnimeSearchResult result, double score})> scored,
-  ) {
+  bool _isUnambiguous(List<({AnimeSearchResult result, double score})> scored) {
     final topTitles = scored.first.result.allTitles
         .map((t) => t.toLowerCase())
         .toSet();
@@ -936,12 +982,14 @@ class MetadataUpdateService {
   ({List<Anime> refresh, List<Anime> discover}) buildScanQueue(
     List<Anime> animes,
     MetadataUpdateStore store,
-    DateTime now,
-  ) {
+    DateTime now, {
+    bool force = false,
+  }) {
     final refresh = <Anime>[];
     final discover = <Anime>[];
     for (final anime in animes) {
-      if (refreshableUrls(anime).isNotEmpty && isMetaStale(anime, now)) {
+      if (refreshableUrls(anime).isNotEmpty &&
+          (force || isMetaStale(anime, now))) {
         refresh.add(anime);
         continue;
       }
@@ -968,9 +1016,11 @@ class MetadataUpdateService {
   /// can watch and cancel, and when the policy is `off` this button is the only
   /// way to check at all. Offline is still refused, because every item would
   /// fail and push the whole library into backoff for nothing.
-  Future<bool> startManualScan() async {
+  Future<bool> startManualScan({bool force = false}) async {
+    if (!AppFlavor.isFull) return false;
     if (_scanning) return true;
     if (await _isOffline()) return false;
+    if (_scanning) return true;
 
     // Stop the background loop for the duration. Two workers hitting the same
     // APIs at once would double the request rate the gaps below are sized for.
@@ -983,16 +1033,28 @@ class MetadataUpdateService {
     var total = 0;
     var found = 0;
     try {
+      await _activeTick?.future;
+      await _flushPendingMeta();
       await _ensureStoreLoaded();
       final data = await AnimeStorage.load();
       final queue = buildScanQueue(
         data.animes,
         _store,
         DateTime.now().toUtc(),
+        force: force,
       );
-      final items = <({Anime anime, bool discovery})>[
-        for (final a in queue.refresh) (anime: a, discovery: false),
-        for (final a in queue.discover) (anime: a, discovery: true),
+      final resources =
+          force &&
+          (await AnimeStorage.readConfig())[ResourceRefresh.setting] == true;
+      final items = <({Anime anime, bool discovery, String? source})>[
+        for (final a in queue.refresh)
+          (anime: a, discovery: false, source: null),
+        for (final a in queue.discover)
+          (anime: a, discovery: true, source: null),
+        if (resources)
+          for (final a in data.animes)
+            for (final source in resourceSources.keys)
+              (anime: a, discovery: false, source: source),
       ];
       total = items.length;
       scanProgress.value = MetadataScanProgress(
@@ -1012,7 +1074,9 @@ class MetadataUpdateService {
         );
         final before = pendingCount;
         final at = DateTime.now().toUtc();
-        if (item.discovery) {
+        if (item.source != null) {
+          await ResourceRefresh.run(item.anime, item.source!);
+        } else if (item.discovery) {
           await _discoverOne(item.anime, at);
         } else {
           await _refreshOne(item.anime, at);

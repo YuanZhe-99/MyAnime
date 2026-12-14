@@ -404,3 +404,7 @@ pre-filled and no search, even when the relation data arrived through sync.
 
 - **An unknown end episode stays unknown (data-corruption fix).** Opening a record whose `endEpisode` was `null` filled the field with the text `null`, which parsed to nothing and was saved as 12. The field now loads empty, and `resolveEndEpisode` returns `null` for an empty field when editing (a new record still defaults to 12); `_save` passes `clearEndEpisode` so a cleared field really clears it.
 - **Saving no longer overwrites newer data.** The edit form saved its whole snapshot (`_existing.copyWith(...)` through `addOrUpdate`), so episode statuses or external metadata changed since the page opened were put back. `_save` now applies only the form's fields to the freshly stored record through `AnimeStorage.updateRecord`; `externalMeta` is replaced only when the form changed it (`_externalMetaEdited`, set by the watch-URL search and by applied metadata). If the record was deleted meanwhile, the edit is written as before with `addOrUpdate`.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

@@ -31,7 +31,6 @@ import 'archive_labels.dart';
 import 'category_widgets.dart';
 import 'series_widgets.dart';
 import 'anime_episode_page.dart';
-import 'resource_picker.dart';
 import '../services/anime_episode_service.dart';
 
 class AnimeDetailPage extends StatefulWidget {
@@ -392,17 +391,6 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       appBar: AppBar(
         title: Text(anime.displayTitle),
         actions: [
-          if (AppFlavor.isFull)
-            IconButton(
-              tooltip: 'Anime Garden',
-              icon: const Icon(Icons.video_library_outlined),
-              onPressed: () async {
-                await Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => ResourcePicker(anime: anime)),
-                );
-                if (mounted) await _reloadRecord();
-              },
-            ),
           // The series card carries these actions when there is a series; a
           // record in none — including a standalone one — reaches them here.
           if (_series == null)
@@ -641,46 +629,29 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
       anime.infoUrl != null ||
       (AppFlavor.isFull && _refreshableUrls(anime).isNotEmpty);
 
-  /// Purpose: Build the header's Watch row.
-  /// Inputs: `anime`, `l10n`.
-  /// Returns: `Widget?` — null when the record has no watch URL.
-  /// Side effects: None; the buttons open the watch route.
-  /// Notes: *Watch* fills the row and the episode-links icon (full builds,
-  /// supported episode-directory URLs) sits at its end, so the row never wraps.
-  /// Capped at 400 wide so single-column tablets do not get a giant pill.
+  /// Purpose: Show one Watch action across all supported sources.
+  /// Inputs: Record and localized labels.
+  /// Returns: Header button or null when store builds have no usable link.
+  /// Side effects: Opens the viewer and reloads after navigation.
+  /// Notes: Resource discovery does not require a saved URL.
   Widget? _buildWatchRow(Anime anime, AppLocalizations l10n) {
-    if (anime.watchUrl == null) return null;
-    return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 400),
-      child: Row(
-        children: [
-          Expanded(
-            child: FilledButton.tonalIcon(
-              icon: const Icon(Icons.play_circle_outline, size: 18),
-              label: Text(
-                l10n.animeOpenUrl,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              onPressed: () async {
-                await openAnimeWatch(context, anime);
-                if (mounted) await _load();
-              },
-            ),
-          ),
-          if (AppFlavor.isFull &&
-              AnimeEpisodeService.isPageUrl(anime.watchUrl?.trim() ?? '')) ...[
-            const SizedBox(width: 8),
-            IconButton.outlined(
-              icon: const Icon(Icons.playlist_play, size: 20),
-              tooltip: l10n.episodeMappingTitle,
-              onPressed: () async {
-                await openAnimeWatch(context, anime, edit: true);
-                if (mounted) await _load();
-              },
-            ),
-          ],
-        ],
+    if (!AppFlavor.isFull &&
+        AnimeEpisodeService.watchPage(anime.watchUrl) == null) {
+      return null;
+    }
+    return SizedBox(
+      width: 400,
+      child: FilledButton.tonalIcon(
+        icon: const Icon(Icons.play_circle_outline, size: 18),
+        label: Text(
+          l10n.animeOpenUrl,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onPressed: () async {
+          await openAnimeWatch(context, anime);
+          if (mounted) await _load();
+        },
       ),
     );
   }
@@ -856,8 +827,7 @@ class _AnimeDetailPageState extends State<AnimeDetailPage> {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (AppFlavor.isFull &&
-                    AnimeEpisodeService.isPageUrl(anime.watchUrl?.trim() ?? ''))
+                if (AppFlavor.isFull)
                   IconButton(
                     icon: const Icon(Icons.play_arrow),
                     tooltip: l10n.animeOpenUrl,

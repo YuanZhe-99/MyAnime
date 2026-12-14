@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/anime/services/series_service.dart';
 import '../features/anime/views/anime_detail_page.dart';
 import '../features/anime/views/anime_edit_page.dart';
+import '../features/anime/views/anime_match_page.dart';
 import '../features/anime/views/home_page.dart';
 import '../features/anime/views/management_page.dart';
 import '../features/anime/views/metadata_updates_page.dart';
@@ -16,6 +17,7 @@ import '../features/settings/views/settings_page.dart';
 import '../shared/providers/app_settings.dart';
 import '../shared/widgets/duplicate_check_page.dart';
 import '../shared/widgets/shell_scaffold.dart';
+import 'flavor.dart';
 
 /// Purpose: Keep `/kana` unreachable while the Kana tab is hidden.
 /// Inputs: `context` — must sit below the app's `ProviderScope`; `state`.
@@ -69,22 +71,27 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/anime/edit',
       // `extra` may carry a NextSeasonPrefill from the series card's "Add next
-      // season" action.
-      builder: (context, state) => AnimeEditPage(
-        prefill: state.extra is NextSeasonPrefill
+      // season" action. Full builds open the unified search/edit workflow on Step 1.
+      builder: (context, state) {
+        final prefill = state.extra is NextSeasonPrefill
             ? state.extra! as NextSeasonPrefill
-            : null,
-      ),
+            : null;
+        return AppFlavor.isFull
+            ? AnimeMatchPage(prefill: prefill)
+            : AnimeEditPage(prefill: prefill);
+      },
     ),
     GoRoute(
       path: '/anime/edit/:id',
-      // `extra: true` asks the page to open the online search as soon as it
-      // loads — how the update-review screen hands off a record it could not
-      // match on its own.
-      builder: (context, state) => AnimeEditPage(
-        animeId: state.pathParameters['id'],
-        autoSearch: state.extra == true,
-      ),
+      // `extra: true` asks the page to start the online search on load — how
+      // the update-review screen hands off a record it could not match on its own.
+      builder: (context, state) {
+        final id = state.pathParameters['id'];
+        final auto = state.extra == true;
+        return AppFlavor.isFull
+            ? AnimeMatchPage(animeId: id, autoSearch: auto)
+            : AnimeEditPage(animeId: id, autoSearch: auto);
+      },
     ),
     GoRoute(
       path: '/metadata-updates',

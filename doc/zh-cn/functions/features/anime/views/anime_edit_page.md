@@ -309,3 +309,7 @@
 
 - **未知的结束集数保持未知（数据损坏修复）。** 打开 `endEpisode` 为 `null` 的记录会往字段里填入文本 `null`，它解析不出数字，保存时变成 12。现在字段加载为空，`resolveEndEpisode` 在编辑时对空字段返回 `null`（新记录仍默认 12）；`_save` 传入 `clearEndEpisode`，所以清空字段真的会清除它。
 - **保存不再覆盖较新的数据。** 编辑表单保存整份快照（`_existing.copyWith(...)` 经 `addOrUpdate`），页面打开后变化的集数状态或外部元数据会被写回旧值。现在 `_save` 经 `AnimeStorage.updateRecord` 只把表单的字段套用到刚读出的存储记录上；只有表单改动了 `externalMeta`（`_externalMetaEdited`，由观看链接搜索和应用元数据设置）才替换它。期间记录若已被删除，则像以前那样用 `addOrUpdate` 写入这次编辑。
+
+## 2.0.1 · Watch
+
+首页和详情页共用 `openAnimeWatch`。full 版在同一页面选择已保存的 HTTP(S) 链接或分集资源，保留传入的集数。store 版只打开有效的自定义网页。跳过已停服的 `anime1.me` 及其子域名。清空或更换链接会清除旧的集数映射，保留独立的资源绑定。后续播放和下载通过同一入口扩展。

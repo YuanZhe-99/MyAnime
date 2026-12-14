@@ -14,6 +14,13 @@ Live sample on 2026-12-13 — `GET https://api.animes.garden/resources?page=1&pa
 
 Android 16 (Pixel 9a emulator) verified automatic lookup, manual binding, per-episode counts, team filtering, saved preferences, corrections and cache writes. Windows host tests cover the adapter switch, offline expiry, sync conflicts, backup restore and store gating. Native Apple builds and live multi-device WebDAV remain unverified.
 
+## 2.0.1 · Unified Search, Matching, Watch & Phase 2 Seams
+
+Home and details share `openAnimeWatch` on the root navigator. Full builds present a decluttered Watch screen (compact source + custom HTTP(S) chip, full-width equal-column episode grid that collapses series above 24 episodes, narrower foldable left pane, copyable BEP-9 magnet links via `ResourceAdapter.downloadTarget`) and delegate binding, multi-select provider matching, custom `watchUrl` clearing (`AnimeEpisodeService.editWatchPage`) and the interactive `Get / Real` alignment slider (`EpisodeOffsetAligner`, with previous-season auto-offset) to the unified full-screen `AnimeMatchPage`. `AnimeMatchPage` merges high-confidence cross-source search hits (`MetadataClient.mergeResults`) into one card per anime and fuses consensus/divergent field picking, cover gallery and inline manual entry with multi-provider resource binding. Mixed continuous and explicit season-relative (`SxxExx`) numbering coexist seamlessly. Store builds skip online search and resource adapters, opening only valid custom links while ignoring retired `anime1.me` hosts.
+
 ## Phase 2 · MyApps-Downloads · later release
 
-Test aria2 task recovery, completed-file playback and subtitles, export and cleanup of managed copies. Keep tasks, paths, sessions and media out of sync, backups and ZIP exports. Verify mobile lifecycle and Windows ARM64 playback separately. Exclude native download binaries from store builds.
+- [x] Pre-Phase-2 magnet target seam: `Release.magnetUri` and `ResourceAdapter.downloadTarget` expose canonical tracker-free BEP-9 magnet URIs (and future direct HTTP media targets) without writing private tracker tokens to synced cache.
+- [x] Pre-Phase-2 player subtitle seam: `AnimeMediaSource.externalSubtitles`, `AnimeSubtitleTrack`, `MediaKitAnimePlayer`, `AnimePlayerControls` and `AnimePlayerPage` support switching embedded MKV/MP4 subtitle tracks and loading external `.ass`/`.ssa`/`.srt`/`.vtt` files.
+
+Test aria2 task recovery, completed-file playback with automatic sidecar subtitle discovery, export and cleanup of managed copies. Keep tasks, paths, sessions and media out of sync, backups and ZIP exports. Verify mobile lifecycle and Windows ARM64 playback separately. Exclude native download binaries from store builds.

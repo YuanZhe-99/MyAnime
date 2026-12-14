@@ -1090,3 +1090,7 @@ Anime 新增可选 episodeMapping；AnimeExternalMeta 新增可选 episodeCatalo
 ## 1.6.7 变更
 
 `getEpisodeAirDate` 和 `getEpisodeCalendarDate` 通过 `_plusDays`（日历字段运算，`DateTime(y, m, d + n, …)` 或 `DateTime.utc(…)`）加周数，不再用 `firstAirDate.add(Duration(days: n))`。24 小时步进在夏令时切换处会漂移一小时，靠近午夜的播出时间因此落到次日，整整跳过一周。`airsInQuarter` 里估算的结束日期仍用 `Duration`，因为它只需要一个粗略跨度。由 `test/audit_fixes_test.dart` 覆盖（该 DST 测试只有在有夏令时的时区才真正起作用；CI 上 Linux 或 macOS 以 `TZ=America/New_York` 运行才是真正的检查）。
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动任务排序。MyAnime 负责网络策略、数据转换、确认界面和写入。自动任务在前台按缺失字段和等待时间排序，单部番剧至少间隔 30 分钟，滚动 15 分钟最多 12 项、24 小时最多 48 项。次数按任务计算，每项可能访问多个来源。资料刷新、补缺搜索和资源查询分别计时。强制扫描绕过自动预算、时效和退避，保留请求间隔及用户确认。资源自动更新默认关闭，开启后沿用联网策略。只写缓存时保留番剧修改时间。

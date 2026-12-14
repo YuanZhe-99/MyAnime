@@ -410,3 +410,5 @@ errors around a fake one.
 ## Model management
 
 Local model management is a pushed, scrollable route without a split breakpoint. Shared model tiles use the available content width; the parent settings pane retains its existing geometry. Online source management in MyAnime uses the shared scrollable editor.
+
+The resource picker follows `useDetailTwoPane` and `detailLeftPaneWidth`. Expanded layouts separate binding and episodes from filters and releases. Folding restores a single column while retaining selections, filters and input.

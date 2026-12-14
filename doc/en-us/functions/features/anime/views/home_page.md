@@ -331,3 +331,7 @@ _siteHasEpisode now checks resolved links rather than comparing site and local n
 - **Airing index.** The calendar's `eventLoader` and the selected-day list called `_getEventsForDay` for every visible day on every build, and each call scanned every episode of every record. `buildAiringIndex(list, basis)` now groups the episodes by calendar date once; `_getEventsForDay` rebuilds it only when the library list (compared by identity) or the time basis changes, and returns a fresh mutable list per call (the caller sorts it). `test/home_events_test.dart` checks the index against the old per-day scan for both time bases.
 - `_AiringEpisode` is now the public `AiringEpisode` and `_getEpisodeCalendarDate` the top-level `airingCalendarDate`, so the index can be tested; behavior is unchanged.
 - The list thumbnail passes `cacheHeight` (56 logical pixels times the device pixel ratio) so a full-size cover is not decoded for a 40 x 56 tile.
+
+## 2.0.1 · Watch
+
+Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.

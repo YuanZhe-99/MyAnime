@@ -7,9 +7,9 @@ in **full builds only** — see the flavor gating section, and
 Added in 1.5.0. Before that, everything here was manual: open a record, press "refresh database
 info", one anime at a time.
 
-## Two queues, one rule
+## Metadata queues and ownership
 
-The service runs two queues that differ in exactly one way — **who owns the field being written.**
+Two metadata queues share the scheduler with optional episode source queries.
 
 | | Applies to | Writes | Asks the user |
 |---|---|---|---|
@@ -60,13 +60,7 @@ edit and has to win the merge.
 
 ## What makes a record eligible
 
-**Refresh** — the record has an `infoUrl`, or a stored external rating that remembers its
-`sourceUrl`. Priority order:
-
-1. Records that have a source URL but no cached metadata at all.
-2. Everything else, oldest `refreshedAt` first.
-
-Freshness depends on whether the show is still airing: **24 hours** while airing, **14 days** once
+**Refresh** requires an adapter that recognizes the stored URL. The shared planner ranks overdue records by missing fields and waiting time. Freshness depends on whether the show is still airing: **24 hours** while airing, **14 days** once
 finished, because a finished show's score and episode count stop moving.
 
 **Discovery** — the record has no source at all, or is missing a first air date, broadcast weekday,
@@ -103,8 +97,7 @@ everything" defensible at all.
 
 ## Watch-site progress
 
-Removed in 1.9.9 after `anime1.me` shut down (previously 1.5.7–1.9.8). Background ticks and manual
-checks now run only the metadata refresh and discovery queues.
+Removed in 1.9.9 after `anime1.me` shut down (previously 1.5.7–1.9.8). Anime Garden now uses a separate opt-in resource task.
 
 Relevance itself changed slightly in 1.5.7: the scorer's normalized pass runs on
 the folded Simplified form rather than Traditional. That can only raise near-duplicate scores, so
@@ -134,9 +127,7 @@ anime in the local cache.
 connection, so a subway ride cannot push an entire library into a seven-day backoff. Only a request
 that actually failed while the network was available increments the counter.
 
-Writes to `anime_data.json` are batched every 10 anime. Writing after each one would rewrite the
-whole file every few seconds and, worse, keep restarting auto-sync's 30-second save debounce, so a
-long sweep would postpone syncing indefinitely.
+Automatic refresh writes immediately for short sessions. Manual scans flush metadata in batches of ten and at completion.
 
 ## Network policy
 
@@ -224,8 +215,7 @@ and what it honours is the whole design:
 | Being offline | **honoured** | Every item would fail and push the whole library into backoff for nothing. The check refuses to start and says so. |
 
 Each record appears at most once: a stale record with a source URL is refreshed, and only a record
-that is *not* being refreshed is searched for. Refresh takes priority, matching the order the
-background loop drains its two queues in.
+that is *not* being refreshed is searched for. This describes ordinary manual checks. Force refresh also includes fresh URLs and opted-in resource tasks.
 
 Because the user is watching, the gaps are tighter than the background ones — and still well inside
 what the APIs document:
@@ -287,3 +277,7 @@ this feature: background network access is the one externally visible behavior c
 The Anime1.me directory crawler was removed in 1.9.9. The generic storage guards in
 `AnimeStorage.patchExternalMeta` (rejecting changed sources, older snapshots, and incomplete
 replacements of complete directories) remain in place for future episode-directory providers.
+
+## 2.0.1 · Auto Fetch
+
+MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.
