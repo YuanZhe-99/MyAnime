@@ -15,6 +15,7 @@ import '../models/anime.dart';
 import '../services/anime_episode_service.dart';
 import '../services/anime_search_service.dart';
 import '../services/anime_storage.dart';
+import '../services/metadata_update_service.dart';
 import '../services/resource_refresh.dart';
 import '../services/series_service.dart';
 import 'anime_edit_page.dart';
@@ -108,10 +109,11 @@ class AnimeMatchPage extends StatefulWidget {
   final AnimeMatchStep initialStep;
   final int initialTab;
   final bool autoSearch;
+  final MergedAnimeCandidate? initialCandidate;
   final Map<String, Source> sources;
 
   /// Purpose: Open the unified full-screen search, edit and resource configuration workflow.
-  /// Inputs: Optional `animeId`, `prefill`, `initialStep`, `initialTab` (`0` metadata, `1` resources), `autoSearch` and provider registry.
+  /// Inputs: Optional `animeId`, `prefill`, `initialStep`, `initialTab` (`0` metadata, `1` resources), `autoSearch`, pre-fetched `initialCandidate` and provider registry.
   /// Returns: Full-screen adaptive page.
   /// Side effects: None until mounted.
   /// Notes: Store builds automatically render `AnimeEditPage` without online search or resource adapters.
@@ -122,6 +124,7 @@ class AnimeMatchPage extends StatefulWidget {
     this.initialStep = AnimeMatchStep.search,
     this.initialTab = 0,
     this.autoSearch = false,
+    this.initialCandidate,
     this.sources = resourceSources,
   });
 
@@ -241,7 +244,9 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
   /// Notes: Safely tolerates missing records or prefill links.
   Future<void> _initData() async {
     if (widget.animeId == null && widget.prefill == null) {
-      if (_step == AnimeMatchStep.configure && _tab == 1) {
+      if (widget.initialCandidate case final preloaded?) {
+        _selectMergedCandidate(preloaded);
+      } else if (_step == AnimeMatchStep.configure && _tab == 1) {
         unawaited(_discoverResources());
       } else if (_step == AnimeMatchStep.search &&
           widget.autoSearch &&
@@ -298,7 +303,9 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
     if (!mounted) return;
     setState(() => _loadingRecord = false);
 
-    if (_step == AnimeMatchStep.configure && _tab == 1) {
+    if (widget.initialCandidate case final preloaded?) {
+      _selectMergedCandidate(preloaded);
+    } else if (_step == AnimeMatchStep.configure && _tab == 1) {
       unawaited(_discoverResources());
     } else if (_step == AnimeMatchStep.search &&
         (widget.autoSearch || (widget.prefill?.autoSearch ?? false)) &&
@@ -899,8 +906,22 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
           return next.withExtraJson(applyResources(next));
         }
 
-        final written = await AnimeStorage.updateRecord(_existing!.id, apply);
-        if (!written) await AnimeStorage.addOrUpdate(apply(_existing!));
+        Anime? saved;
+        final written = await AnimeStorage.updateRecord(_existing!.id, (base) {
+          final result = apply(base);
+          saved = result;
+          return result;
+        });
+        if (!written) {
+          saved = apply(_existing!);
+          await AnimeStorage.addOrUpdate(saved!);
+        }
+        await MetadataUpdateService.instance.markResolved(_existing!.id);
+        if (saved != null) {
+          unawaited(
+            MetadataUpdateService.instance.refreshRelationsInBackground(saved!),
+          );
+        }
         if (mounted) Navigator.of(context).pop(true);
       } else {
         final created = Anime.create(
@@ -924,6 +945,11 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
         );
         final withResources = created.withExtraJson(applyResources(created));
         await _saveNewWithSeries(withResources);
+        unawaited(
+          MetadataUpdateService.instance.refreshRelationsInBackground(
+            withResources,
+          ),
+        );
         if (mounted) context.pop(withResources.id);
       }
     } catch (_) {

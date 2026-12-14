@@ -13,7 +13,7 @@ Full-screen unified workflow fusing online multi-source search, metadata field m
 | Declaration | Kind | Tier | Purpose |
 |---|---|---|---|
 | `AnimeMatchStep` | enum | B | Select Step 1 (`search`) or Step 2 (`configure`). |
-| `AnimeMatchPage` | widget | A | Full-screen unified search, edit and multi-provider resource matching page. |
+| `AnimeMatchPage` | widget | A | Full-screen unified search, edit and multi-provider resource matching page; accepts optional `initialCandidate` from `MetadataUpdatesPage` to open Step 2 directly without re-searching. |
 | `_ProviderDraft` | class | B | Hold editable multi-bindings, alignment state and preview rows for one adapter. |
 | `_initData` | method | B | Load existing record, prior-season continuation offset and saved bindings. |
 | `_runMetadataSearch` | method | A | Stream multi-source metadata search results and rank merged candidates. |

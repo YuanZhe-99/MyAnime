@@ -18,6 +18,7 @@ const _entryJsonKeys = {
   'animeId',
   'status',
   'candidate',
+  'candidates',
   'relevance',
   'lastAttemptAt',
   'nextAttemptAt',
@@ -212,6 +213,9 @@ class MetadataUpdateEntry {
   /// The downloaded candidate, when there is one.
   final AnimeSearchResult? candidate;
 
+  /// All high-confidence corroborated source results merged for this proposal.
+  final List<AnimeSearchResult> candidates;
+
   /// How well [candidate] matched the anime's title, from
   /// `AnimeSearchService.relevance`.
   final double relevance;
@@ -232,8 +236,8 @@ class MetadataUpdateEntry {
   final Map<String, dynamic> extraJson;
 
   /// Purpose: Create a metadata update entry instance.
-  /// Inputs: `animeId`, `status`, `candidate`, `relevance`, `lastAttemptAt`,
-  /// `nextAttemptAt`, `failureCount`, `coverCachePath`, `extraJson`.
+  /// Inputs: `animeId`, `status`, `candidate`, `candidates`, `relevance`,
+  /// `lastAttemptAt`, `nextAttemptAt`, `failureCount`, `coverCachePath`, `extraJson`.
   /// Returns: A new `MetadataUpdateEntry` instance.
   /// Side effects: None.
   /// Notes: None.
@@ -241,6 +245,7 @@ class MetadataUpdateEntry {
     required this.animeId,
     this.status = MetadataUpdateStatus.upToDate,
     this.candidate,
+    this.candidates = const [],
     this.relevance = 0,
     this.lastAttemptAt,
     this.nextAttemptAt,
@@ -248,6 +253,22 @@ class MetadataUpdateEntry {
     this.coverCachePath,
     this.extraJson = const {},
   });
+
+  /// Purpose: Return every cached source result for this entry, falling back to single `candidate`.
+  /// Inputs: None.
+  /// Returns: Non-null list of `AnimeSearchResult`.
+  /// Side effects: None.
+  /// Notes: Keeps legacy single-candidate cache entries compatible with multi-source review.
+  List<AnimeSearchResult> get allCandidates =>
+      candidates.isNotEmpty ? candidates : [?candidate];
+
+  /// Purpose: Build a `MergedAnimeCandidate` ready to hand directly to `AnimeMatchPage` Step 2.
+  /// Inputs: None.
+  /// Returns: `MergedAnimeCandidate?` or null when no candidates are cached.
+  /// Side effects: None.
+  /// Notes: None.
+  MergedAnimeCandidate? get mergedCandidate =>
+      allCandidates.isEmpty ? null : MergedAnimeCandidate(allCandidates);
 
   /// Purpose: Report whether this entry is waiting on the user.
   /// Inputs: None.
@@ -276,6 +297,7 @@ class MetadataUpdateEntry {
   MetadataUpdateEntry copyWith({
     MetadataUpdateStatus? status,
     AnimeSearchResult? candidate,
+    List<AnimeSearchResult>? candidates,
     bool clearCandidate = false,
     double? relevance,
     DateTime? lastAttemptAt,
@@ -289,6 +311,7 @@ class MetadataUpdateEntry {
     animeId: animeId,
     status: status ?? this.status,
     candidate: clearCandidate ? null : (candidate ?? this.candidate),
+    candidates: clearCandidate ? const [] : (candidates ?? this.candidates),
     relevance: relevance ?? this.relevance,
     lastAttemptAt: lastAttemptAt ?? this.lastAttemptAt,
     nextAttemptAt: clearNextAttemptAt
@@ -317,6 +340,11 @@ class MetadataUpdateEntry {
       json['candidate'] = candidate!.toJson();
     } else if (!extraJson.containsKey('candidate')) {
       json.remove('candidate');
+    }
+    if (candidates.isNotEmpty) {
+      json['candidates'] = [for (final c in candidates) c.toJson()];
+    } else if (!extraJson.containsKey('candidates')) {
+      json.remove('candidates');
     }
     if (lastAttemptAt != null) {
       json['lastAttemptAt'] = lastAttemptAt!.toIso8601String();
@@ -369,6 +397,18 @@ class MetadataUpdateEntry {
       extraJson['candidate'] = rawCandidate;
     }
 
+    final candidates = <AnimeSearchResult>[];
+    final rawCandidates = json['candidates'];
+    if (rawCandidates is List) {
+      for (final item in rawCandidates) {
+        if (item is Map<String, dynamic>) {
+          candidates.add(AnimeSearchResult.fromJson(item));
+        }
+      }
+    } else if (json.containsKey('candidates')) {
+      extraJson['candidates'] = rawCandidates;
+    }
+
     final rawRelevance = json['relevance'];
     var relevance = 0.0;
     if (rawRelevance is num) {
@@ -407,6 +447,7 @@ class MetadataUpdateEntry {
       animeId: rawId,
       status: status,
       candidate: candidate,
+      candidates: candidates,
       relevance: relevance,
       lastAttemptAt: utc('lastAttemptAt'),
       nextAttemptAt: utc('nextAttemptAt'),

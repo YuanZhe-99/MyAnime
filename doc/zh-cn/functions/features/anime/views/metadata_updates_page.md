@@ -31,7 +31,8 @@
 | `dispose` | 方法 | B | 注销服务回调。 |
 | [`_onServiceChanged`](#_onservicechanged) | 方法 | A | 随服务发布建议而重建列表。 |
 | [`_startScan`](#_startscan) | 方法 | A | 执行一次全库检查并报告结果。 |
-| `_openManualSearch` | 方法 | B | 把未匹配的记录交给编辑页的搜索。 |
+| `_openManualSearch` | 方法 | B | 将未匹配记录交由 `AnimeMatchPage` Step 1 自动发起检索。 |
+| `_openInEditor` | 方法 | B | 携带已缓存的多源合并候选直接打开 `AnimeMatchPage` Step 2，免二次搜索即可挑选字段、封面或配置资源。 |
 | [`_load`](#_load) | 方法 | A | 从存储与缓存重建建议列表。 |
 | [`_batchable`](#_batchable) | 方法 | A | 列出批量操作可以应用的建议。 |
 | `_apply` | 方法 | B | 应用一条已审阅的建议。 |

@@ -13,7 +13,7 @@
 | 声明 | 种类 | Tier | 用途 |
 |---|---|---|---|
 | `AnimeMatchStep` | 枚举 | B | 切换 Step 1（`search`）与 Step 2（`configure`）。 |
-| `AnimeMatchPage` | 组件 | A | 全屏统一检索、融合编辑与多源资源匹配页。 |
+| `AnimeMatchPage` | 组件 | A | 全屏统一检索、融合编辑与多源资源匹配页；支持接收来自 `MetadataUpdatesPage` 的 `initialCandidate` 直接进入 Step 2，免二次搜索。 |
 | `_ProviderDraft` | 类 | B | 维护单个资源适配器的多选绑定、对齐草稿与预览结果。 |
 | `_initData` | 方法 | B | 读取现有记录、上一季完结集数偏移建议与已保存绑定。 |
 | `_runMetadataSearch` | 方法 | A | 并行检索资料库并实时聚合同番候选。 |

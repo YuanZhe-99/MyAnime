@@ -543,6 +543,55 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'unified match page opens Step 2 directly when handed pre-fetched merged candidates',
+    (tester) async {
+      if (AppFlavor.isStore) return;
+      final merged = MergedAnimeCandidate([
+        AnimeSearchResult(
+          source: AnimeSearchSource.bangumi,
+          title: '冰之城墙 第二季',
+          titleJa: '氷の城壁 第2期',
+          episodes: 0,
+          sourceUrl: 'https://bgm.tv/subject/665390',
+        ),
+        AnimeSearchResult(
+          source: AnimeSearchSource.anilist,
+          title: 'The Ramparts of Ice Season 2',
+          titleJa: '氷の城壁 第2期',
+          episodes: 12,
+          sourceUrl: 'https://anilist.co/anime/999',
+        ),
+      ]);
+      final adapter = _MultiAdapter();
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: AnimeMatchPage(
+            initialStep: AnimeMatchStep.configure,
+            initialCandidate: merged,
+            sources: {
+              'animeGarden': (name: 'Anime Garden', create: () => adapter),
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Landed directly on Step 2 with both sources visible and zero search step.
+      expect(find.text('Create & match'), findsOneWidget);
+      expect(find.text('冰之城墙 第二季'), findsWidgets);
+      expect(find.text('The Ramparts of Ice Season 2'), findsOneWidget);
+      await tester.drag(
+        find.byKey(const ValueKey('matchMetadataPane')),
+        const Offset(0, -300),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('12 eps (AniList)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _MultiAdapter implements ResourceAdapter {

@@ -61,8 +61,8 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 | `_jobs` | → | A | `Anime` → `FetchJob` |
 | `_selectKind` | → | A | `FetchKind` → `Anime?` |
 | [`_refreshOne`](#_refreshone) | method | A | Refresh one record's cached metadata. |
-| [`_discoverOne`](#_discoverone) | method | A | Search for a match for one record. |
-| [`_isUnambiguous`](#_isunambiguous) | method | A | Whether the top hit clearly beats every rival *work*. |
+| [`_discoverOne`](#_discoverone) | method | A | Search for a match for one record using `AnimeSearchService.mergeResults` and persist multi-source `candidates`. |
+| `_synthesizeCandidate` | static method | B | Build one composite `AnimeSearchResult` from a merged cluster for quick diff and batch apply. |
 | `_bestOf` | method | B | Pick the refreshed result matching a record best. |
 | [`_recordFailure`](#_recordfailure) | method | A | Advance the backoff ladder. |
 | [`_flushPendingMeta`](#_flushpendingmeta) | method | A | Write buffered metadata to disk. |
@@ -71,6 +71,8 @@ Applying a *proposal* is the opposite case and does bump it — that is a user e
 | `_resolveCoverPath` | method | B | Turn an accepted cover into an `images/` path. |
 | [`_promotePrefetchedCover`](#_promoteprefetchedcover) | method | A | Copy a prefetched cover into `images/`. |
 | [`dismissProposal`](#dismissproposal) | method | A | Reject a proposal. |
+| `markResolved` | method | B | Clear any pending `proposed` or `needsManualPick` entry after the user saves in `AnimeMatchPage`. |
+| `refreshRelationsInBackground` | method | B | Best-effort non-blocking refresh of `externalMeta.relations` after saving so multi-season series auto-group promptly (preserves `modifiedAt`). |
 | `isScanning` | getter | B | Whether a manual scan is running. |
 | [`buildScanQueue`](#buildscanqueue) | method | A | Build the fixed work list for a manual scan. |
 | [`startManualScan`](#startmanualscan) | method | A | Run a user-triggered pass over the library now. |

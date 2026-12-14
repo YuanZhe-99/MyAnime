@@ -12,6 +12,7 @@ import '../models/anime.dart';
 import '../models/metadata_update.dart';
 import '../services/anime_storage.dart';
 import '../services/metadata_update_service.dart';
+import 'anime_match_page.dart';
 
 /// One reviewable proposal: the record, its cached entry, and the live diff.
 typedef _Proposal = ({
@@ -221,15 +222,38 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
     await _load();
   }
 
-  /// Purpose: Hand a record the service could not match to the manual search.
+  /// Purpose: Hand a record the service could not match to the unified search page.
   /// Inputs: `proposal`.
   /// Returns: None.
-  /// Side effects: Pushes the edit page, which opens the search dialog itself.
-  /// Notes: Internal helper used within this file only. Reuses the edit page's
-  /// existing search-and-apply path instead of adding a second way to write a
-  /// record from a search result.
+  /// Side effects: Pushes `/anime/edit/:id` with auto-search enabled, then reloads.
+  /// Notes: Internal helper used within this file only.
   Future<void> _openManualSearch(_Proposal proposal) async {
     await context.push<void>('/anime/edit/${proposal.anime.id}', extra: true);
+    if (mounted) await _load();
+  }
+
+  /// Purpose: Open a proposed update directly inside `AnimeMatchPage` Step 2 with its cached multi-source candidates.
+  /// Inputs: `proposal`.
+  /// Returns: Completion.
+  /// Side effects: Pushes `AnimeMatchPage` pre-seeded with `mergedCandidate`, then reloads on return.
+  /// Notes: Lets the user compare covers, pick per-source fields or configure resource alignment without re-searching.
+  Future<void> _openInEditor(_Proposal proposal) async {
+    final merged = proposal.entry.mergedCandidate;
+    if (merged == null ||
+        proposal.entry.status == MetadataUpdateStatus.needsManualPick) {
+      await _openManualSearch(proposal);
+      return;
+    }
+    await Navigator.of(context).push<Object?>(
+      MaterialPageRoute<Object?>(
+        builder: (_) => AnimeMatchPage(
+          animeId: proposal.anime.id,
+          initialStep: AnimeMatchStep.configure,
+          initialTab: 0,
+          initialCandidate: merged,
+        ),
+      ),
+    );
     if (mounted) await _load();
   }
 
@@ -683,45 +707,53 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildThumbnail(proposal),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        proposal.anime.displayTitle,
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        [
-                          if (candidate != null)
-                            l10n.metaUpdatesFrom(candidate.source),
-                          // Only meaningful when a candidate is actually being
-                          // offered. On a manual-pick card the title can still
-                          // score 100% while a rival *work* scores nearly the
-                          // same, so showing it beside "no match was clear
-                          // enough" reads as a contradiction.
-                          if (!manual)
-                            l10n.metaUpdatesMatch(
-                              (proposal.entry.relevance * 100).round().clamp(
-                                0,
-                                100,
-                              ),
-                            ),
-                        ].join(' · '),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+            InkWell(
+              borderRadius: BorderRadius.circular(10),
+              onTap: _working
+                  ? null
+                  : () => manual
+                        ? _openManualSearch(proposal)
+                        : _openInEditor(proposal),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildThumbnail(proposal),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          proposal.anime.displayTitle,
+                          style: theme.textTheme.titleSmall,
                         ),
-                      ),
-                    ],
+                        const SizedBox(height: 2),
+                        Text(
+                          [
+                            if (candidate != null)
+                              l10n.metaUpdatesFrom(candidate.source),
+                            // Only meaningful when a candidate is actually being
+                            // offered. On a manual-pick card the title can still
+                            // score 100% while a rival *work* scores nearly the
+                            // same, so showing it beside "no match was clear
+                            // enough" reads as a contradiction.
+                            if (!manual)
+                              l10n.metaUpdatesMatch(
+                                (proposal.entry.relevance * 100).round().clamp(
+                                  0,
+                                  100,
+                                ),
+                              ),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             if (manual) ...[
               const SizedBox(height: 10),
@@ -755,6 +787,17 @@ class _MetadataUpdatesPageState extends State<MetadataUpdatesPage> {
                         : () => _openManualSearch(proposal),
                     icon: const Icon(Icons.travel_explore, size: 18),
                     label: Text(l10n.metaUpdatesManualSearch),
+                  )
+                else
+                  TextButton.icon(
+                    key: ValueKey('metaUpdateEdit-${proposal.anime.id}'),
+                    onPressed: _working ? null : () => _openInEditor(proposal),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: Text(
+                      Localizations.localeOf(context).languageCode == 'zh'
+                          ? '编辑'
+                          : 'Edit',
+                    ),
                   ),
                 TextButton(
                   onPressed: _working ? null : () => _dismiss(proposal),

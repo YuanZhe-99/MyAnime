@@ -637,6 +637,7 @@ class MetadataUpdateService {
           ? MetadataUpdateStatus.upToDate
           : MetadataUpdateStatus.proposed,
       candidate: changes.isEmpty ? null : best,
+      candidates: changes.isEmpty ? const [] : results,
       clearCandidate: changes.isEmpty,
       relevance: changes.isEmpty ? 0 : 1,
     );
@@ -675,21 +676,38 @@ class MetadataUpdateService {
     }
 
     final variants = AnimeSearchService.queryVariants(anime.displayTitle);
-    final scored = [
-      for (final r in results)
-        (result: r, score: AnimeSearchService.relevance(r, variants)),
+    final clusters = AnimeSearchService.mergeResults(
+      results,
+      queryVariants: variants,
+    );
+    double clusterScore(MergedAnimeCandidate c) {
+      var best = 0.0;
+      for (final item in c.items) {
+        final s = AnimeSearchService.relevance(item, variants);
+        if (s > best) best = s;
+      }
+      return best;
+    }
+
+    final rankedClusters = [
+      for (final c in clusters) (cluster: c, score: clusterScore(c)),
     ]..sort((a, b) => b.score.compareTo(a.score));
 
-    final top = scored.first;
-    final confident = top.score >= _minConfidence && _isUnambiguous(scored);
-    final changes = diffCandidate(anime, top.result);
+    final topCluster = rankedClusters.first;
+    final unambiguous =
+        rankedClusters.length == 1 ||
+        topCluster.score - rankedClusters[1].score >= _confidenceMargin;
+    final synthesized = _synthesizeCandidate(topCluster.cluster);
+    final confident = topCluster.score >= _minConfidence && unambiguous;
+    final changes = diffCandidate(anime, synthesized);
 
     if (!confident) {
       _store = _store.withEntry(
         entry.copyWith(
           status: MetadataUpdateStatus.needsManualPick,
-          candidate: top.result,
-          relevance: top.score,
+          candidate: synthesized,
+          candidates: topCluster.cluster.items,
+          relevance: topCluster.score,
           lastAttemptAt: now,
         ),
       );
@@ -714,7 +732,7 @@ class MetadataUpdateService {
     String? coverPath;
     final wantsCover = changes.any((c) => c.field == MetadataField.coverImage);
     if (wantsCover && await AnimeStorage.getMetadataPrefetchCovers()) {
-      final url = top.result.coverImageUrl;
+      final url = synthesized.coverImageUrl;
       if (url != null) {
         coverPath = await MetadataCache.prefetchCover(anime.id, url);
       }
@@ -722,8 +740,9 @@ class MetadataUpdateService {
 
     entry = entry.copyWith(
       status: MetadataUpdateStatus.proposed,
-      candidate: top.result,
-      relevance: top.score,
+      candidate: synthesized,
+      candidates: topCluster.cluster.items,
+      relevance: topCluster.score,
       lastAttemptAt: now,
       failureCount: 0,
       clearNextAttemptAt: true,
@@ -734,26 +753,66 @@ class MetadataUpdateService {
     _notify();
   }
 
-  /// Purpose: Decide whether the top hit clearly beats every rival work.
-  /// Inputs: `scored` — results sorted by descending relevance.
-  /// Returns: `bool`.
+  /// Purpose: Build one composite `AnimeSearchResult` from a merged multi-source cluster for quick diff and batch apply.
+  /// Inputs: High-confidence `MergedAnimeCandidate`.
+  /// Returns: `AnimeSearchResult` combining primary fields with missing values backfilled from sibling sources.
   /// Side effects: None.
-  /// Notes: Internal helper used within this file only. The same show legitimately
-  /// appears once per source, so a near-tie only counts against the winner when
-  /// the runner-up shares no title with it — that is a different work competing,
-  /// not the same one seen twice.
-  bool _isUnambiguous(List<({AnimeSearchResult result, double score})> scored) {
-    final topTitles = scored.first.result.allTitles
-        .map((t) => t.toLowerCase())
-        .toSet();
-    for (final other in scored.skip(1)) {
-      if (scored.first.score - other.score >= _confidenceMargin) break;
-      final shares = other.result.allTitles.any(
-        (t) => topTitles.contains(t.toLowerCase()),
-      );
-      if (!shares) return false;
+  /// Notes: Full per-source items remain preserved in `MetadataUpdateEntry.candidates` for `AnimeMatchPage`.
+  static AnimeSearchResult _synthesizeCandidate(MergedAnimeCandidate cluster) {
+    if (cluster.items.length == 1) return cluster.primary;
+    final p = cluster.primary;
+    String? pickStr(String? Function(AnimeSearchResult) get) {
+      for (final item in cluster.items) {
+        final v = get(item)?.trim() ?? '';
+        if (v.isNotEmpty) return v;
+      }
+      return null;
     }
-    return true;
+
+    int? pickInt(int? Function(AnimeSearchResult) get) {
+      for (final item in cluster.items) {
+        final v = get(item);
+        if (v != null && v > 0) return v;
+      }
+      return null;
+    }
+
+    String? bestUrl;
+    for (final item in cluster.items) {
+      if (item.source == AnimeSearchSource.bangumi &&
+          (item.sourceUrl?.isNotEmpty ?? false)) {
+        bestUrl = item.sourceUrl;
+        break;
+      }
+      bestUrl ??= item.sourceUrl?.isNotEmpty == true ? item.sourceUrl : null;
+    }
+
+    return AnimeSearchResult(
+      source: cluster.sources.join(' · '),
+      sourceUrl: bestUrl ?? p.sourceUrl,
+      title: pickStr((r) => r.title),
+      titleJa: pickStr((r) => r.titleJa),
+      titleRomaji: pickStr((r) => r.titleRomaji),
+      titleEn: pickStr((r) => r.titleEn),
+      synonyms: {for (final item in cluster.items) ...item.synonyms}.toList(),
+      episodes: pickInt((r) => r.episodes) ?? p.episodes,
+      firstAirDate: cluster.firstAirDate,
+      airDayOfWeek: pickInt((r) => r.airDayOfWeek),
+      airTime: pickStr((r) => r.airTime),
+      endDate: cluster.items.map((r) => r.endDate).nonNulls.firstOrNull,
+      format: pickStr((r) => r.format),
+      status: pickStr((r) => r.status),
+      durationMinutes: pickInt((r) => r.durationMinutes),
+      genres: {for (final item in cluster.items) ...item.genres}.toList(),
+      studios: {for (final item in cluster.items) ...item.studios}.toList(),
+      score: p.score,
+      scoreMax: p.scoreMax,
+      scoreVotes: p.scoreVotes,
+      scoreRank: p.scoreRank,
+      coverImageUrl: cluster.coverImageUrl,
+      summary: pickStr((r) => r.summary),
+      relations: [for (final item in cluster.items) ...item.relations],
+    );
   }
 
   /// Purpose: Choose the refreshed result that best matches an anime.
@@ -954,6 +1013,55 @@ class MetadataUpdateService {
     );
     await MetadataCache.save(_store);
     _notify();
+  }
+
+  /// Purpose: Clear any pending proposal or manual-pick state after the user edits a record in `AnimeMatchPage`.
+  /// Inputs: `animeId`.
+  /// Returns: Completion.
+  /// Side effects: Deletes prefetched cover cache, updates local metadata store and notifies listeners.
+  /// Notes: Fixes stale `needsManualPick` cards remaining after manual selection.
+  Future<void> markResolved(String animeId) async {
+    await _ensureStoreLoaded();
+    final entry = _store.entryFor(animeId);
+    if (entry == null || !entry.isPending) return;
+    await MetadataCache.deleteCover(entry.coverCachePath);
+    _store = _store.withEntry(
+      entry.copyWith(
+        status: MetadataUpdateStatus.upToDate,
+        clearCandidate: true,
+        clearCoverCachePath: true,
+        relevance: 0,
+      ),
+    );
+    await MetadataCache.save(_store);
+    _notify();
+  }
+
+  /// Purpose: Silently backfill database relations for a newly saved record so multi-season series auto-grouping works promptly.
+  /// Inputs: Saved `Anime` record.
+  /// Returns: Completion.
+  /// Side effects: Non-blocking `refreshAll` and `AnimeStorage.patchExternalMeta` (preserves `modifiedAt`).
+  /// Notes: Full builds only. Swallows network errors and never touches backoff or proposals.
+  Future<void> refreshRelationsInBackground(Anime anime) async {
+    if (!AppFlavor.isFull) return;
+    if (anime.externalMeta?.relations.isNotEmpty == true) return;
+    final urls = refreshableUrls(anime);
+    if (urls.isEmpty) return;
+    try {
+      final results = await AnimeSearchService.refreshAll(urls);
+      if (results.isEmpty) return;
+      final now = DateTime.now().toUtc();
+      var merged = anime.externalMeta ?? const AnimeExternalMeta();
+      for (final result in results) {
+        merged = merged.mergedWith(
+          AnimeSearchService.toExternalMeta(result, fetchedAt: now),
+          refreshedAt: now,
+        );
+      }
+      await AnimeStorage.patchExternalMeta({anime.id: merged});
+    } catch (_) {
+      // Best-effort background backfill; regular refresh scheduler retries later.
+    }
   }
 
   // ── Manual scan ──

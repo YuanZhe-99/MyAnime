@@ -835,4 +835,56 @@ void main() {
       );
     });
   });
+
+  group('multi-source proposal candidates', () {
+    test(
+      'candidates round-trip through JSON and clearCandidate removes both',
+      () {
+        final bgm = result(
+          source: AnimeSearchSource.bangumi,
+          sourceUrl: 'https://bgm.tv/subject/665390',
+          title: '冰之城墙 第二季',
+          episodes: 0,
+        );
+        final ani = result(
+          source: AnimeSearchSource.anilist,
+          sourceUrl: 'https://anilist.co/anime/999',
+          title: 'The Ramparts of Ice Season 2',
+          episodes: 12,
+        );
+        final entry = MetadataUpdateEntry(
+          animeId: 'ice-s2',
+          status: MetadataUpdateStatus.proposed,
+          candidate: bgm,
+          candidates: [bgm, ani],
+          relevance: 0.96,
+        );
+        final restored = MetadataUpdateEntry.fromJson(
+          jsonDecode(jsonEncode(entry.toJson())) as Map<String, dynamic>,
+        )!;
+        expect(restored.candidates.length, 2);
+        expect(restored.allCandidates.length, 2);
+        expect(restored.mergedCandidate?.sources, [
+          AnimeSearchSource.bangumi,
+          AnimeSearchSource.anilist,
+        ]);
+        expect(restored.mergedCandidate?.episodes, 12);
+
+        // Legacy single-candidate entries still expose a 1-item mergedCandidate.
+        final legacy = MetadataUpdateEntry(
+          animeId: 'old',
+          status: MetadataUpdateStatus.proposed,
+          candidate: bgm,
+        );
+        expect(legacy.allCandidates.single.source, AnimeSearchSource.bangumi);
+        expect(legacy.mergedCandidate?.items.length, 1);
+
+        // Clearing candidate clears both single and multi-source candidates.
+        final cleared = restored.copyWith(clearCandidate: true);
+        expect(cleared.candidate, isNull);
+        expect(cleared.candidates, isEmpty);
+        expect(cleared.mergedCandidate, isNull);
+      },
+    );
+  });
 }

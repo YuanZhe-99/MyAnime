@@ -32,7 +32,9 @@ rebuildable download cache. See [`../../../../data-formats.md`](../../../../data
 |---|---|---|---|
 | [`parseMetadataUpdatePolicy`](#parsemetadataupdatepolicy) | function | A | Parse the persisted network policy, falling back rather than throwing. |
 | `MetadataFieldChange` | constructor | B | Create a field change record. |
-| `MetadataUpdateEntry` | constructor | B | Create a cache entry. |
+| `MetadataUpdateEntry` | constructor | B | Create a cache entry (single `candidate` + optional multi-source `candidates`). |
+| `MetadataUpdateEntry.allCandidates` | getter | B | Return cached multi-source results or fall back to single `candidate`. |
+| `MetadataUpdateEntry.mergedCandidate` | getter | B | Wrap `allCandidates` in a `MergedAnimeCandidate` for `AnimeMatchPage` Step 2. |
 | [`MetadataUpdateEntry.isPending`](#ispending) | getter | A | Whether this entry is waiting on the user. |
 | [`MetadataUpdateEntry.isDue`](#isdue) | method | A | Whether the backoff gate currently allows another attempt. |
 | [`MetadataUpdateEntry.copyWith`](#entrycopywith) | method | A | Create a modified copy, with explicit clear flags. |

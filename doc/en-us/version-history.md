@@ -1,5 +1,9 @@
 # Version history
 
+## 2.0.2 · Update Review & Series Integration (2026-12-13)
+
+Connected background metadata updates and multi-season series auto-grouping directly to the unified `AnimeMatchPage` workflow: `MetadataUpdateService._discoverOne` now merges corroborated cross-source hits (`MetadataUpdateEntry.candidates` / `mergedCandidate`) via `AnimeSearchService.mergeResults`, `MetadataUpdatesPage` lets users open any proposed update straight into `AnimeMatchPage` Step 2 without re-searching, saving an edited record clears pending `proposed` and `needsManualPick` entries (`markResolved`), and newly saved records silently backfill `externalMeta.relations` without advancing `modifiedAt` (`refreshRelationsInBackground`).
+
 ## 2.0.1 · Unified Search, Matching, Watch & Auto Fetch (2026-12-13)
 
 MyApps-Resources owns five metadata adapters, high-confidence cross-source candidate merging (`MergedAnimeCandidate` / `MetadataClient.mergeResults`), provider-native resource search (`ResourceAdapter.search`), mixed continuous + explicit `SxxExx` episode parsing (`Release.parseEpisode` / `mapEpisodes`), Phase 2 magnet/media targets (`Release.magnetUri` / `ResourceAdapter.downloadTarget`), and automatic task ranking (`FetchPlanner`). MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting with a 30-minute per-anime cooldown and rolling limits of 12 per 15 minutes and 48 per 24 hours. Resource auto-fetch is opt-in and cache-only writes preserve `modifiedAt`.

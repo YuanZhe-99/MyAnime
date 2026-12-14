@@ -58,8 +58,8 @@
 | `_jobs` | → | A | `Anime` → `FetchJob` |
 | `_selectKind` | → | A | `FetchKind` → `Anime?` |
 | [`_refreshOne`](#_refreshone) | 方法 | A | 刷新一条记录的缓存元数据。 |
-| [`_discoverOne`](#_discoverone) | 方法 | A | 为一条记录搜索匹配。 |
-| [`_isUnambiguous`](#_isunambiguous) | 方法 | A | 冠军是否明确胜过每个对手**作品**。 |
+| [`_discoverOne`](#_discoverone) | 方法 | A | 通过 `AnimeSearchService.mergeResults` 为记录搜索并持久化多源合并候选（`candidates`）。 |
+| `_synthesizeCandidate` | 静态方法 | B | 将高置信度合并簇合成为单条代表 `AnimeSearchResult` 供快速对比与批量应用。 |
 | `_bestOf` | 方法 | B | 在刷新结果中挑出与记录最匹配的一个。 |
 | [`_recordFailure`](#_recordfailure) | 方法 | A | 推进退避阶梯。 |
 | [`_flushPendingMeta`](#_flushpendingmeta) | 方法 | A | 把缓冲的元数据写入磁盘。 |
@@ -68,6 +68,8 @@
 | `_resolveCoverPath` | 方法 | B | 把已接受的封面转换为 `images/` 路径。 |
 | [`_promotePrefetchedCover`](#_promoteprefetchedcover) | 方法 | A | 把预取封面复制进 `images/`。 |
 | [`dismissProposal`](#dismissproposal) | 方法 | A | 拒绝一条建议。 |
+| `markResolved` | 方法 | B | 用户在 `AnimeMatchPage` 保存后清除待处理的 `proposed` 或 `needsManualPick` 状态。 |
+| `refreshRelationsInBackground` | 方法 | B | 保存后非阻塞静默补拉 `externalMeta.relations`（不改 `modifiedAt`），加速多季度系列自动归入。 |
 | `isScanning` | getter | B | 是否有手动检索正在运行。 |
 | [`buildScanQueue`](#buildscanqueue) | 方法 | A | 为手动检索构造固定的工作清单。 |
 | [`startManualScan`](#startmanualscan) | 方法 | A | 立即执行一次用户触发的全库检查。 |

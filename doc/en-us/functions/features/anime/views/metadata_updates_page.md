@@ -36,7 +36,8 @@ for the service behind it.
 | `dispose` | method | B | Unregister the service callback. |
 | [`_onServiceChanged`](#_onservicechanged) | method | A | Rebuild as the service publishes proposals. |
 | [`_startScan`](#_startscan) | method | A | Run a check of the whole library and report the outcome. |
-| `_openManualSearch` | method | B | Hand an unmatched record to the edit page's search. |
+| `_openManualSearch` | method | B | Hand an unmatched record to `AnimeMatchPage` Step 1 with auto-search enabled. |
+| `_openInEditor` | method | B | Open a proposed update directly in `AnimeMatchPage` Step 2 with its cached merged candidates, without re-searching. |
 | [`_load`](#_load) | method | A | Rebuild the proposal list from storage and cache. |
 | [`_batchable`](#_batchable) | method | A | List the proposals a batch action may apply. |
 | `_apply` | method | B | Apply one reviewed proposal. |

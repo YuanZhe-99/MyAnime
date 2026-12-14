@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.0.2 · 可用更新与系列归入衔接（2026-12-13）
+
+将后台元数据可用更新与多季度系列自动归入直接接入全屏统一的 `AnimeMatchPage` 工作流：`MetadataUpdateService._discoverOne` 改为通过 `AnimeSearchService.mergeResults` 聚合多源同番候选（保存 `MetadataUpdateEntry.candidates` / `mergedCandidate`），`MetadataUpdatesPage` 支持点击任意可用更新直接带着缓存候选进入 `AnimeMatchPage` Step 2（免二次搜索），保存编辑后自动清除待处理的 `proposed` / `needsManualPick` 提案（`markResolved`），并在保存后静默非阻塞补拉 `externalMeta.relations`（不修改 `modifiedAt`，`refreshRelationsInBackground`）以加速多季度番剧自动归入系列。
+
 ## 2.0.1 · 统一检索、匹配、观看与自动补全（2026-12-13）
 
 MyApps-Resources 统一管理五个番剧资料适配器、高置信度跨源同番合并（`MergedAnimeCandidate` / `MetadataClient.mergeResults`）、资源站原生检索（`ResourceAdapter.search`）、连续编号与显式 `SxxExx` 混合集数解析（`Release.parseEpisode` / `mapEpisodes`）、第二阶段磁力/媒体目标契约（`Release.magnetUri` / `ResourceAdapter.downloadTarget`）以及自动任务排序（`FetchPlanner`）。MyAnime 负责联网策略、繁简转换、确认界面与持久化。前台自动任务按缺失字段和等待时间排序，单番冷却 30 分钟，滚动限额 15 分钟 12 项 / 24 小时 48 项；资源自动更新默认关闭，仅写缓存时保留 `modifiedAt`。

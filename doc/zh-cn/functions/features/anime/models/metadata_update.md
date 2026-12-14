@@ -30,7 +30,9 @@
 |---|---|---|---|
 | [`parseMetadataUpdatePolicy`](#parsemetadataupdatepolicy) | 函数 | A | 解析持久化的网络策略，失败时回退而非抛出。 |
 | `MetadataFieldChange` | 构造器 | B | 创建字段变更记录。 |
-| `MetadataUpdateEntry` | 构造器 | B | 创建缓存条目。 |
+| `MetadataUpdateEntry` | 构造器 | B | 创建缓存条目（单条 `candidate` 与可选多源 `candidates`）。 |
+| `MetadataUpdateEntry.allCandidates` | getter | B | 返回已缓存的多源结果，旧条目自动回退到单条 `candidate`。 |
+| `MetadataUpdateEntry.mergedCandidate` | getter | B | 将 `allCandidates` 包装为 `MergedAnimeCandidate`，供 `AnimeMatchPage` Step 2 直接打开。 |
 | [`MetadataUpdateEntry.isPending`](#ispending) | getter | A | 该条目是否正在等待用户。 |
 | [`MetadataUpdateEntry.isDue`](#isdue) | 方法 | A | 退避闸门当前是否允许再次尝试。 |
 | [`MetadataUpdateEntry.copyWith`](#entrycopywith) | 方法 | A | 创建修改后的副本，带显式清除标志。 |
