@@ -28,4 +28,4 @@ No Tier A declarations in this file — both members are Tier B (a trivial const
 `build` method that only lays out a `Scaffold`/`SelectableText` around the static
 `_licenseText` field). See the Declarations table above for the full member list.
 
-Includes llama.cpp MIT attribution and Apache-2.0 model provenance for explicitly downloaded Qwen3.5/Gemma 4 artifacts.
+Includes llama.cpp MIT attribution, Apache-2.0 model provenance for explicitly downloaded Qwen3.5/Gemma 4 artifacts, full-Android bundled aria2 (GPLv2+ with OpenSSL exception) + OpenSSL/zlib attribution, and Android `smbj` (Apache-2.0) attribution.

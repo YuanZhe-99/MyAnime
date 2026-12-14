@@ -24,6 +24,7 @@ import '../models/synced_media_sources.dart';
 import 'android_saf_filesystem.dart';
 import 'android_smb_filesystem.dart';
 import 'aria2_process_manager.dart';
+import 'desktop_aria2_installer.dart';
 import 'desktop_smb_connector.dart';
 import 'download_capability.dart';
 import 'download_config.dart';
@@ -54,9 +55,12 @@ class MyAnimeDownloadService extends ChangeNotifier {
   Directory? _stateDir;
   Directory? _stagingDir;
   Directory? _indexCacheDir;
+  Directory? _privateBinDir;
   String? _effectiveRootDisplay;
   bool _initialized = false;
   Future<void>? _initializing;
+  bool _installingAria2 = false;
+  double? _aria2InstallProgress;
   int _lastNotifiedActive = -1;
   int _lastNotifiedProgress = -2;
 
@@ -68,6 +72,25 @@ class MyAnimeDownloadService extends ChangeNotifier {
 
   /// Current aria2 / HTTP engine availability status.
   DownloadEngineStatus get engineStatus => _engineStatus;
+
+  /// Whether an app-private or package-manager desktop aria2c installation is currently running.
+  bool get isInstallingAria2 => _installingAria2;
+
+  /// Current download fraction (`0.0..1.0`, or null if indeterminate) while installing app-private aria2c.
+  double? get aria2InstallProgress => _aria2InstallProgress;
+
+  /// Path to the app-private desktop `aria2c` executable if installed inside MyAnime's directory.
+  String? get appPrivateAria2Path {
+    final binDir = _privateBinDir;
+    if (binDir == null || (!Platform.isWindows && !Platform.isMacOS)) {
+      return null;
+    }
+    final file = DesktopAria2Installer.privateBinaryFile(binDir);
+    return file.existsSync() ? file.path : null;
+  }
+
+  /// Whether an app-private `aria2c` executable is currently installed inside MyAnime's directory.
+  bool get hasAppPrivateAria2 => appPrivateAria2Path != null;
 
   /// Human-readable active storage root displayed in Settings and Downloads UI.
   String get effectiveRootDisplay => _effectiveRootDisplay ?? '';
@@ -160,6 +183,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   void debugConfigureForTesting({
     required DownloadManager manager,
     MediaLibraryHub? hub,
+    Directory? privateBinDir,
     DownloadSettings settings = const DownloadSettings(),
     DownloadEngineStatus engineStatus = const DownloadEngineStatus(
       mode: 'test-aria2',
@@ -171,6 +195,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _sub?.cancel();
     _manager = manager;
     _hub = hub;
+    _privateBinDir = privateBinDir;
     _settings = settings;
     _state = manager.snapshot;
     _engineStatus = engineStatus;
@@ -195,12 +220,15 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _manager = null;
     _hub = null;
     _configStore = null;
+    _privateBinDir = null;
     _settings = const DownloadSettings();
     _state = const DownloadManagerState();
     _engineStatus = const DownloadEngineStatus(mode: 'idle', available: false);
     _effectiveRootDisplay = null;
     _initialized = false;
     _initializing = null;
+    _installingAria2 = false;
+    _aria2InstallProgress = null;
     _lastNotifiedActive = -1;
     _lastNotifiedProgress = -2;
   }
@@ -223,6 +251,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
       final stateDir = Directory(p.join(base.path, 'state'));
       final stagingDir = Directory(p.join(base.path, 'staging'));
       final indexCacheDir = Directory(p.join(base.path, 'index_cache'));
+      final privateBinDir = Directory(p.join(base.path, 'bin'));
       await stateDir.create(recursive: true);
       await stagingDir.create(recursive: true);
       await indexCacheDir.create(recursive: true);
@@ -230,6 +259,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
       _stateDir = stateDir;
       _stagingDir = stagingDir;
       _indexCacheDir = indexCacheDir;
+      _privateBinDir = privateBinDir;
       _configStore = DownloadConfigStore(stateDir);
       _settings = await _configStore!.load();
 
@@ -815,6 +845,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     final client = await _aria2Process.start(
       stateDir: _stateDir!,
       stagingDir: _stagingDir!,
+      appPrivateBinDir: _privateBinDir,
       maxConcurrentDownloads: cfg.maxConcurrentDownloads,
       maxOverallDownloadLimitKbps: cfg.maxOverallDownloadLimitKbps,
       maxOverallUploadLimitKbps: cfg.maxOverallUploadLimitKbps,
@@ -845,6 +876,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   Future<void> _probeLocalAria2Availability(DownloadSettings cfg) async {
     final binary = await Aria2ProcessManager.discoverBinary(
       customPath: cfg.customAria2Path,
+      appPrivateBinDir: _privateBinDir,
     );
     if (binary != null) {
       _engineStatus = DownloadEngineStatus(
@@ -858,6 +890,96 @@ class MyAnimeDownloadService extends ChangeNotifier {
         available: false,
         detail: 'aria2c not found (HTTP direct downloads still work)',
       );
+    }
+  }
+
+  /// Purpose: Download and install a standalone SHA-256-verified `aria2c` binary inside MyAnime's app-private directory without altering the system environment.
+  /// Inputs: None.
+  /// Returns: Installed executable file path.
+  /// Side effects: Downloads archive into `<ApplicationSupportDirectory>/myapps_downloads/bin/`, connects local `aria2c`, and notifies listeners.
+  /// Notes: Windows and macOS `full` builds only; never modifies `PATH`, registry, or Homebrew.
+  Future<String> installAppPrivateAria2() async {
+    await ensureInitialized();
+    final binDir = _privateBinDir;
+    if (binDir == null) {
+      throw StateError('Download service is not initialized.');
+    }
+    if (_installingAria2) {
+      throw StateError('aria2c installation is already in progress.');
+    }
+    _installingAria2 = true;
+    _aria2InstallProgress = 0.0;
+    notifyListeners();
+    try {
+      await _aria2Process.stop();
+      final installed = await DesktopAria2Installer.installAppPrivate(
+        binDir: binDir,
+        onProgress: (fraction, _, _) {
+          _aria2InstallProgress = fraction;
+          notifyListeners();
+        },
+      );
+      // Clear stale custom path if it no longer exists so the new private binary is picked immediately.
+      var nextSettings = _settings.copyWith(
+        engineMode: DownloadEngineMode.managedLocal,
+      );
+      if (nextSettings.customAria2Path != null &&
+          !await File(nextSettings.customAria2Path!).exists()) {
+        nextSettings = nextSettings.copyWith(clearCustomAria2Path: true);
+      }
+      await updateSettings(nextSettings, reconnectEngine: true);
+      return installed.path;
+    } finally {
+      _installingAria2 = false;
+      _aria2InstallProgress = null;
+      notifyListeners();
+    }
+  }
+
+  /// Purpose: Remove the app-private desktop `aria2c` executable installed inside MyAnime's directory.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Stops managed `aria2c`, deletes binary in `<ApplicationSupportDirectory>/myapps_downloads/bin/`, and re-probes availability.
+  /// Notes: Does not touch any system-installed `aria2c`.
+  Future<void> removeAppPrivateAria2() async {
+    await ensureInitialized();
+    final binDir = _privateBinDir;
+    if (binDir == null) return;
+    await _aria2Process.stop();
+    await DesktopAria2Installer.uninstallAppPrivate(binDir);
+    _manager?.configure(aria2: null, isRemoteAria2: false);
+    if (_settings.engineMode == DownloadEngineMode.managedLocal) {
+      await _probeLocalAria2Availability(_settings);
+    }
+    notifyListeners();
+  }
+
+  /// Purpose: Run Windows `winget` directly to install `aria2.aria2` and immediately re-detect it.
+  /// Inputs: None.
+  /// Returns: Outcome record `({bool ok, String message})`.
+  /// Side effects: Runs `winget install` on Windows and reconnects local `aria2c` if installation succeeds.
+  /// Notes: On macOS sandbox, returns guidance to run `brew install aria2` in Terminal or use app-private install.
+  Future<({bool ok, String message})> installAria2ViaPackageManager() async {
+    await ensureInitialized();
+    if (_installingAria2) {
+      return (ok: false, message: 'aria2c installation is already in progress.');
+    }
+    _installingAria2 = true;
+    _aria2InstallProgress = null;
+    notifyListeners();
+    try {
+      final result = await DesktopAria2Installer.installViaPackageManager();
+      if (result.ok) {
+        await updateSettings(
+          _settings.copyWith(engineMode: DownloadEngineMode.managedLocal),
+          reconnectEngine: true,
+        );
+      }
+      return result;
+    } finally {
+      _installingAria2 = false;
+      _aria2InstallProgress = null;
+      notifyListeners();
     }
   }
 

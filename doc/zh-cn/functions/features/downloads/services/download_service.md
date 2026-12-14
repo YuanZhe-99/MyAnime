@@ -15,4 +15,5 @@
 | `MyAnimeDownloadService.buildPlayableMediaSource` | 方法 | A | 刷新同目录外挂字幕并构建仅驻留内存的 `AnimeMediaSource`（直连路径或 Android SAF 回环流）。 |
 | `MyAnimeDownloadService.logicalUrlFor` | 静态方法 | A | 生成不含路径的 `local://` 逻辑标识，避免本地路径泄露至同步的 `playback_progress.json`。 |
 | `MyAnimeDownloadService.openLocalEntryInPlayer` | 方法 | A | 在 `AnimePlayerPage` 启动离线播放（Windows ARM64 直接调用系统播放器）。 |
+| `MyAnimeDownloadService.installAppPrivateAria2` / `removeAppPrivateAria2` / `installAria2ViaPackageManager` | 方法 | A | 在 `<ApplicationSupportDirectory>/myapps_downloads/bin/` 中安装或移除程序内部独立 `aria2c`，或在 Windows 上直接调用 `winget` 安装并重新连接。 |
 | `MyAnimeDownloadService.onAppResumed` / `shutdown` | 方法 | B | 移动端回到前台时核对恢复任务，退出时保存会话并关闭本机 aria2。 |

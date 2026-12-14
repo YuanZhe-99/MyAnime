@@ -6,6 +6,7 @@ import 'package:myapps_downloads/myapps_downloads.dart';
 import 'package:path/path.dart' as p;
 
 import 'android_saf_filesystem.dart';
+import 'desktop_aria2_installer.dart';
 import 'download_capability.dart';
 
 /// Lifecycle manager for a local loopback-only `aria2c` daemon spawned on `full` builds.
@@ -29,12 +30,15 @@ class Aria2ProcessManager {
   /// Whether the managed process is currently running and reachable.
   bool get isRunning => _process != null && _client != null;
 
-  /// Purpose: Locate a bundled, user-configured, or system-installed `aria2c` binary.
-  /// Inputs: Optional `customPath` configured by the user.
+  /// Purpose: Locate an app-private, bundled, user-configured, or system-installed `aria2c` binary.
+  /// Inputs: Optional `customPath` configured by the user and optional `appPrivateBinDir` (`<ApplicationSupportDirectory>/myapps_downloads/bin`).
   /// Returns: Executable file path, or null when none is available on this device.
   /// Side effects: Probes filesystem paths or Android `nativeLibraryDir`.
   /// Notes: Never returns anything on `store` builds or iOS.
-  static Future<String?> discoverBinary({String? customPath}) async {
+  static Future<String?> discoverBinary({
+    String? customPath,
+    Directory? appPrivateBinDir,
+  }) async {
     if (!DownloadCapability.supportsLocalAria2Process) return null;
 
     if (customPath != null && customPath.trim().isNotEmpty) {
@@ -46,11 +50,33 @@ class Aria2ProcessManager {
       return AndroidDownloadsBridge.getNativeAria2Path();
     }
 
+    if (appPrivateBinDir != null && (Platform.isWindows || Platform.isMacOS)) {
+      final privateFile = DesktopAria2Installer.privateBinaryFile(
+        appPrivateBinDir,
+      );
+      if (await privateFile.exists()) return privateFile.path;
+    }
+
     if (Platform.isWindows) {
       final exeDir = p.dirname(Platform.resolvedExecutable);
+      final localAppData = Platform.environment['LOCALAPPDATA'];
+      final userProfile = Platform.environment['USERPROFILE'];
+      final programData =
+          Platform.environment['ProgramData'] ?? r'C:\ProgramData';
       for (final candidate in [
         p.join(exeDir, 'bin', 'aria2c.exe'),
         p.join(exeDir, 'aria2c.exe'),
+        if (localAppData != null && localAppData.isNotEmpty)
+          p.join(
+            localAppData,
+            'Microsoft',
+            'WinGet',
+            'Links',
+            'aria2c.exe',
+          ),
+        if (userProfile != null && userProfile.isNotEmpty)
+          p.join(userProfile, 'scoop', 'shims', 'aria2c.exe'),
+        p.join(programData, 'chocolatey', 'bin', 'aria2c.exe'),
       ]) {
         if (await File(candidate).exists()) return candidate;
       }
@@ -92,6 +118,7 @@ class Aria2ProcessManager {
   Future<Aria2RpcClient?> start({
     required Directory stateDir,
     required Directory stagingDir,
+    Directory? appPrivateBinDir,
     int maxConcurrentDownloads = 2,
     int maxOverallDownloadLimitKbps = 0,
     int maxOverallUploadLimitKbps = 0,
@@ -104,7 +131,10 @@ class Aria2ProcessManager {
     if (!DownloadCapability.supportsLocalAria2Process) return null;
     await stop();
 
-    final binary = await discoverBinary(customPath: customBinaryPath);
+    final binary = await discoverBinary(
+      customPath: customBinaryPath,
+      appPrivateBinDir: appPrivateBinDir,
+    );
     if (binary == null) return null;
 
     await stateDir.create(recursive: true);
@@ -116,6 +146,10 @@ class Aria2ProcessManager {
 
     final port = await _pickEphemeralLoopbackPort();
     final secret = _generateSecret();
+    final caBundlePath = Platform.isAndroid
+        ? await _prepareAndroidCaBundle(stateDir)
+        : null;
+    final dhtFilePath = p.join(stateDir.path, 'dht.dat');
     final cleanTrackers = trackers
         .map((t) => t.trim())
         .where((t) => t.isNotEmpty)
@@ -136,6 +170,7 @@ class Aria2ProcessManager {
       '--bt-save-metadata=true',
       '--bt-metadata-only=false',
       '--enable-dht=true',
+      '--dht-file-path=$dhtFilePath',
       '--enable-peer-exchange=true',
       '--seed-time=${seedTimeMinutes.clamp(0, 10080)}',
       if (seedRatio > 0) '--seed-ratio=${seedRatio.toStringAsFixed(2)}',
@@ -144,13 +179,18 @@ class Aria2ProcessManager {
       '--max-overall-upload-limit=${maxOverallUploadLimitKbps > 0 ? '${maxOverallUploadLimitKbps}K' : '0'}',
       '--max-concurrent-downloads=${maxConcurrentDownloads.clamp(1, 8)}',
       if (cleanTrackers.isNotEmpty) '--bt-tracker=$cleanTrackers',
+      if (caBundlePath != null) '--ca-certificate=$caBundlePath',
       '--file-allocation=none',
       '--console-log-level=warn',
       '--summary-interval=0',
     ];
 
     try {
-      final proc = await Process.start(binary, args);
+      final proc = await Process.start(
+        binary,
+        args,
+        environment: Platform.isAndroid ? {'HOME': stateDir.path} : null,
+      );
       // Drain stdout/stderr so OS pipe buffers never block aria2c.
       proc.stdout.drain<void>();
       proc.stderr.drain<void>();
@@ -260,6 +300,9 @@ class Aria2ProcessManager {
         await proc.exitCode.timeout(const Duration(seconds: 2));
       } catch (_) {
         proc.kill(ProcessSignal.sigterm);
+        try {
+          await proc.exitCode.timeout(const Duration(seconds: 1));
+        } catch (_) {}
       }
     }
   }
@@ -270,6 +313,84 @@ class Aria2ProcessManager {
     await sock.close();
     return port;
   }
+
+  static final RegExp _pemBlockPattern = RegExp(
+    r'-----BEGIN CERTIFICATE-----[\s\S]*?-----END CERTIFICATE-----',
+  );
+
+  /// Purpose: Extract PEM certificate blocks from an Android CA store file.
+  /// Inputs: Raw UTF-8 text of a system CA certificate file (which may include OpenSSL text headers).
+  /// Returns: List of trimmed PEM certificate blocks found in `content`.
+  /// Side effects: None.
+  /// Notes: Safe on binary or non-PEM inputs (returns empty list).
+  static List<String> extractPemCertificates(String content) {
+    return _pemBlockPattern
+        .allMatches(content)
+        .map((m) => m.group(0)!.trim())
+        .where((b) => b.isNotEmpty)
+        .toList(growable: false);
+  }
+
+  /// Purpose: Build or reuse a concatenated PEM CA bundle from Android's system certificate store for OpenSSL-linked `aria2c`.
+  /// Inputs: Writable app-private `stateDir` and optional `certDirPaths` override for testing.
+  /// Returns: Path to the PEM CA bundle, or null when no system certificates could be read.
+  /// Side effects: Reads Android system CA directories and writes `<stateDir>/android_cacerts.pem` atomically when missing or older than 7 days.
+  /// Notes: Checks Android 14+ `/apex/com.android.conscrypt/cacerts` first, then `/system/etc/security/cacerts`.
+  static Future<String?> prepareAndroidCaBundle(
+    Directory stateDir, {
+    List<String> certDirPaths = const [
+      '/apex/com.android.conscrypt/cacerts',
+      '/system/etc/security/cacerts',
+    ],
+  }) async {
+    final bundleFile = File(p.join(stateDir.path, 'android_cacerts.pem'));
+    try {
+      if (await bundleFile.exists()) {
+        final stat = await bundleFile.stat();
+        final age = DateTime.now().difference(stat.modified);
+        if (stat.size > 1024 && age < const Duration(days: 7)) {
+          return bundleFile.path;
+        }
+      }
+    } catch (_) {}
+
+    final buffer = StringBuffer();
+    var count = 0;
+    for (final dirPath in certDirPaths) {
+      final dir = Directory(dirPath);
+      if (!await dir.exists()) continue;
+      try {
+        await for (final entity in dir.list(followLinks: false)) {
+          if (entity is! File) continue;
+          try {
+            final text = await entity.readAsString();
+            for (final block in extractPemCertificates(text)) {
+              buffer.writeln(block);
+              count++;
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+      if (count > 0) break;
+    }
+
+    if (count == 0) {
+      return await bundleFile.exists() ? bundleFile.path : null;
+    }
+
+    try {
+      await stateDir.create(recursive: true);
+      final tmp = File('${bundleFile.path}.tmp');
+      await tmp.writeAsString(buffer.toString(), flush: true);
+      await tmp.rename(bundleFile.path);
+      return bundleFile.path;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<String?> _prepareAndroidCaBundle(Directory stateDir) =>
+      prepareAndroidCaBundle(stateDir);
 
   static String _generateSecret() {
     final rng = Random.secure();

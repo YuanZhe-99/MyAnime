@@ -14,9 +14,12 @@ in CI, so the default `GITHUB_TOKEN` is sufficient.
 
 ## Jobs
 
-- Android APK full flavor and AAB store flavor. Both are release builds, so they run R8 with the
-  ML Kit and SMB (`smbj`/`mbassador`) keep rules in `android/app/proguard-rules.pro`. The store AAB
-  is then checked by `tool/check_store_no_aria2.sh`.
+- Android APK full flavor and AAB store flavor. Before building, the job restores (or builds via
+  `tool/build_android_aria2.sh`, cached with `actions/cache@v6`) 16 KB page-aligned `libaria2c.so`
+  binaries for `arm64-v8a`, `armeabi-v7a`, and `x86_64` under `android/app/src/full/jniLibs/`. Both
+  APK and AAB are release builds, so they run R8 with the ML Kit and SMB (`smbj`/`mbassador`) keep
+  rules in `android/app/proguard-rules.pro`. The full APK is checked by
+  `tool/check_full_has_aria2.sh`, and the store AAB is checked by `tool/check_store_no_aria2.sh`.
 - Windows x64 full installer on `windows-latest`.
 - Windows ARM64 full installer on `windows-11-arm`, built with the Flutter stable tag cloned from git.
 - iOS full sideload IPA without codesign. After `flutter build ios`, the step "Check
@@ -100,12 +103,19 @@ produces no diff. Regenerate only when bumping OpenCC — refresh the two dictio
 `https://raw.githubusercontent.com/BYVoid/OpenCC/<commit>/data/dictionary/`, then run
 `dart run tool/gen_chinese_convert.dart --commit <sha>` — and commit the data file.
 
-`tool/check_weak_link.sh <path/to/App.app>` (1.6.0) is the one script CI runs. It walks every
+`tool/check_weak_link.sh <path/to/App.app>` (1.6.0) runs in Apple CI jobs. It walks every
 Mach-O file in the bundle with `otool -l` and fails if any binary links FoundationModels with
 `LC_LOAD_DYLIB` instead of `LC_LOAD_WEAK_DYLIB`, or if no binary links it at all (the
 `myapps_ai_platform` plugin did not make it into the build). A strong link would stop the app
 launching on iOS 18 and macOS 15 and earlier. It needs macOS (`otool`); quote the path. See
 [`on-device-ai.md`](on-device-ai.md).
+
+`tool/build_android_aria2.sh` builds SHA-256-verified, PIE, 16 KB page-aligned Android
+`libaria2c.so` binaries (`arm64-v8a`, `armeabi-v7a`, `x86_64`, API 26) from official `aria2`
+1.37.0, OpenSSL 3.5 LTS (`no-shared no-module`), and zlib 1.3.1 into `android/app/src/full/jniLibs/`.
+In Android CI, `tool/check_full_has_aria2.sh` verifies the `full` APK contains all three ABIs with
+16 KB LOAD alignment on 64-bit targets, and `tool/check_store_no_aria2.sh` verifies the `store` AAB
+contains no aria2 binaries.
 
 Prefer focused tests for production behavior, and keep tool scripts out of release-critical paths
 unless the user asks for them.

@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.1 · Android 内嵌 aria2c 与桌面程序内部独立安装（2026-12-14）
+
+通过 `tool/build_android_aria2.sh` 为 Android `full` 构建直接内嵌静态链接、PIE 且 16 KB 页对齐的 `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、`x86_64`，API 26；基于官方 `aria2` 1.37.0 + OpenSSL 3.5.10 `no-shared no-module` 静态内建 legacy 提供器 + zlib 1.3.1 交叉编译，CI 缓存并通过 `tool/check_full_has_aria2.sh` 校验，`store` AAB 仍由 Gradle 与 `tool/check_store_no_aria2.sh` 严格排除）。`Aria2ProcessManager` 在 Android 运行时自动从系统 CA 存储聚合生成 `<stateDir>/android_cacerts.pem`（传入 `--ca-certificate` 完成 HTTPS 证书校验）并配置可写的 `dht.dat` 与 `HOME`。为 Windows 与 macOS `full` 构建新增 `DesktopAria2Installer`，在下载设置中同时提供一键程序内部独立安装（经 SHA-256 校验、存放于 `<ApplicationSupportDirectory>/myapps_downloads/bin/`，原生支持 `win32-x64`、`win32-arm64`、`darwin-arm64`、`darwin-x64`，不修改系统 `PATH`、注册表或 Homebrew 且可随时移除）与 `winget` / `brew` 安装选项，同时扩展 Windows 包管理器自动发现（WinGet、Scoop、Chocolatey）并更新开源许可署名与双语文档。
+
 ## 2.1.0 · 第二阶段下载、多媒体库随库索引 DB 与 SMB 支持（2026-12-14）
 
 基于 `MyApps-Downloads` v1.0.0（`packages/myapps_downloads`）在 Windows、macOS 与 Android 的 `full` 构建中推出第二阶段（iOS 暂不支持；`store` 构建完全排除下载功能并通过 Gradle 与 CI `tool/check_store_no_aria2.sh` 校验排除原生 `aria2c`）。新增私有暂存与可配置 `年份/季度/番剧/集数` 目录整理（含实时路径预览）、`aria2` JSON-RPC 2.0 管理（磁力 `followedBy` GID 追踪、崩溃/重启恢复、下载/上传限速、BT 共享做种策略、节点上限与默认 GitHub `ngosang/trackerslist` Tracker 一键更新）以及纯 Dart HTTP(S) 断点续传、自动外挂字幕发现对接 `AnimeMediaSource.externalSubtitles` 与手动复制文件增量自动配对整理。新增多媒体库支持（主本地目录 + 额外本地目录 + 多个 SMB/NAS 共享）与随媒体库根目录存储的便携索引 DB（`.myanime_index.json`，配本机镜像缓存，支持跨设备零扫描秒级识别与增量跳过未变更文件）、通过可选第 5 模块 `media_sources.json` 同步无密码 SMB 共享配置（SMB 密码仅存本机；任务、路径、会话、随库 DB 与媒体文件均排除在同步、备份与 ZIP 导出之外；同步播放进度仅使用无路径 `local://` 标识），补齐平台桥接（Android SAF + `smbj` SMB2/3 `BCSecurityProvider` + 回环 Range 流 + `DownloadForegroundService`、macOS 安全作用域书签 + `NetFS` 挂载、Windows UNC SMB + ARM64 系统播放器回退），并将 **下载任务**（`/downloads`）与 **媒体库与整理**（`/media-library`）拆分为 **管理** 大模块的独立子页面（顶栏直达纯配置 **下载与本地整理设置**）。

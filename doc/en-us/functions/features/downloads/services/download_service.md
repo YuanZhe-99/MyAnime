@@ -15,4 +15,5 @@ Application singleton (`MyAnimeDownloadService`) bridging `myapps_downloads`'s `
 | `MyAnimeDownloadService.buildPlayableMediaSource` | method | A | Refresh sidecar subtitles and build session-only `AnimeMediaSource` (direct path or Android SAF loopback stream). |
 | `MyAnimeDownloadService.logicalUrlFor` | static method | A | Produce path-free `local://` identifier so local paths never leak into synced `playback_progress.json`. |
 | `MyAnimeDownloadService.openLocalEntryInPlayer` | method | A | Launch offline playback in `AnimePlayerPage` (or system player on Windows ARM64). |
+| `MyAnimeDownloadService.installAppPrivateAria2` / `removeAppPrivateAria2` / `installAria2ViaPackageManager` | methods | A | Install or remove app-private desktop `aria2c` under `<ApplicationSupportDirectory>/myapps_downloads/bin/`, or run Windows `winget` installation and reconnect. |
 | `MyAnimeDownloadService.onAppResumed` / `shutdown` | methods | B | Reconcile tasks on mobile foreground resume and save/stop local aria2 on exit. |

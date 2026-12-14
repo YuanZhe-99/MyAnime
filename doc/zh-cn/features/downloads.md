@@ -6,11 +6,11 @@
 
 | 平台 / 构建风味 | 支持状态 | 说明 |
 |---|---|---|
-| Windows（`full`） | 支持 | 通过原生选择器指定整理目录；x64 使用 `media_kit` 播放，ARM64 直接调用系统播放器打开本地视频，不进入 WebView。 |
-| macOS（`full`） | 支持 | 通过安全作用域书签持久化用户选定目录（`com.apple.security.files.user-selected.read-write` 与 `bookmarks.app-scope`）。 |
-| Android（`full`） | 支持 | 通过系统 SAF 目录选择器（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）持久化授权，使用本机回环 Range 流供 `media_kit` 播放，并由 `DownloadForegroundService`（`dataSync`）维持后台下载。 |
+| Windows（`full`） | 支持 | 通过原生选择器指定整理目录；x64 使用 `media_kit` 播放，ARM64 直接调用系统播放器打开本地视频，不进入 WebView。自动检测 `aria2c`（程序内部 `myapps_downloads/bin`、`PATH`、WinGet、Scoop、Chocolatey 或自定义路径），下载设置支持一键程序内部安装（不改变系统环境）或直接运行 `winget` 安装。 |
+| macOS（`full`） | 支持 | 通过安全作用域书签持久化用户选定目录（`com.apple.security.files.user-selected.read-write` 与 `bookmarks.app-scope`）。自动检测程序内部 `myapps_downloads/bin`、Homebrew/`PATH` 或自定义 `aria2c`，支持一键在应用沙盒容器内安装（不改变系统环境）以及 `brew install aria2` 指引。 |
+| Android（`full`） | 支持 | 通过 `tool/build_android_aria2.sh` 将静态链接且 16 KB 页对齐的 `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、`x86_64`）直接内嵌进 APK；使用系统 SAF 目录选择器（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）持久化授权、本机回环 Range 流供 `media_kit` 播放，并由 `DownloadForegroundService`（`dataSync`）维持后台下载。 |
 | iOS（`full` 与 `store`） | 暂不支持 | 由 `DownloadCapability.isSupported` 关闭；不提供 iOS 下载界面或原生二进制。 |
-| 所有 `store` 构建 | 排除 | 运行时通过 `AppFlavor.isFull` 屏蔽，构建期由 `android/app/build.gradle.kts` 排除 `**/libaria2c.so` 并由 `tool/check_store_no_aria2.sh` 校验商店 AAB。 |
+| 所有 `store` 构建 | 排除 | 运行时通过 `AppFlavor.isFull` 屏蔽，构建期由 `android/app/build.gradle.kts` 排除 `**/libaria2c.so`，并由 `tool/check_full_has_aria2.sh` 校验 `full` APK、`tool/check_store_no_aria2.sh` 校验 `store` AAB。 |
 
 ## 两阶段暂存与整理
 
@@ -33,7 +33,7 @@
 
 ## 下载引擎与崩溃恢复
 
-- **托管本机 `aria2c`：** 自动查找随包内置二进制（`bin/aria2c.exe`、`Contents/Helpers/aria2c` 或 `full` 构建的 `nativeLibraryDir/libaria2c.so`）、用户自定义路径或系统 `PATH`。按需惰性启动，严格绑定 `127.0.0.1` 随机端口与每次会话随机 RPC 密钥，并持久化 `aria2.session`。支持本机下载/上传限速（`maxOverallDownloadLimitKbps` / `maxOverallUploadLimitKbps`）、BT 共享做种策略（`seedTimeMinutes` / `seedRatio`）、单任务节点上限（`btMaxPeers`），以及默认订阅 GitHub 开源 `ngosang/trackerslist`（`trackers_best.txt` 并支持自定义追加）的一键 Tracker 更新，运行时通过 `aria2.changeGlobalOption` 实时生效。
+- **托管本机 `aria2c`：** Android `full` 构建直接内嵌 PIE 且 16 KB 页对齐的 `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、`x86_64`，由官方 `aria2` 1.37.0 + OpenSSL 3.5 LTS `no-shared no-module` 静态内建 legacy 提供器 + zlib 1.3.1 编译），启动时自动导出 Android 系统 CA 证书到 `<stateDir>/android_cacerts.pem`（`--ca-certificate`）并将 `dht.dat` 存于应用可写状态目录。Windows 与 macOS `full` 构建支持优先查找程序内部 `<ApplicationSupportDirectory>/myapps_downloads/bin/` 独立安装的二进制（通过 `DesktopAria2Installer` 一键从 `motrixapp/aria2` 下载并校验 SHA-256，不修改系统 `PATH`/注册表/Homebrew 且可随时移除），同时查找随包路径（`bin/aria2c.exe`、`Contents/Helpers/aria2c`）、WinGet/Scoop/Chocolatey/Homebrew 安装路径、用户自定义路径或系统 `PATH`，并在 Windows 上提供一键 `winget` 安装、在 macOS 上提供 `brew install aria2` 终端指引。按需惰性启动，严格绑定 `127.0.0.1` 随机端口与每次会话随机 RPC 密钥，并持久化 `aria2.session`。支持本机下载/上传限速（`maxOverallDownloadLimitKbps` / `maxOverallUploadLimitKbps`）、BT 共享做种策略（`seedTimeMinutes` / `seedRatio`）、单任务节点上限（`btMaxPeers`），以及默认订阅 GitHub 开源 `ngosang/trackerslist`（`trackers_best.txt` 并支持自定义追加）的一键 Tracker 更新，运行时通过 `aria2.changeGlobalOption` 实时生效。
 - **远程 `aria2` RPC：** 支持连接用户 PC/NAS 上的 aria2 JSON-RPC 服务（地址与可选密钥仅保存在本机 `downloads_config.json`）。
 - **HTTP(S) 直链：** 未配置 aria2 时，由纯 Dart `HttpDownloadBackend` 基于 `.part` 与 HTTP `Range` 断点续传直链下载。
 - **磁力 `followedBy` 与重启恢复：** `DownloadManager` 会追踪 aria2 磁力元数据阶段向实际载荷 GID 的 `followedBy` 跳转。应用重启或移动端回到前台（`AppLifecycleListener`）时自动与 aria2 核对状态，对丢失 GID 的未完成任务在原暂存目录续传，并完成中断的整理任务。

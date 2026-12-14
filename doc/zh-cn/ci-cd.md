@@ -12,8 +12,11 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
 
 ## 任务
 
-- Android full 风味的 APK 和 store 风味的 AAB。两者都是 release 构建，因此会带着 `android/app/proguard-rules.pro`
-  中的 ML Kit 与 SMB（`smbj`/`mbassador`）保留规则运行 R8。store AAB 随后经由 `tool/check_store_no_aria2.sh` 校验。
+- Android full 风味的 APK 和 store 风味的 AAB。构建前先通过 `actions/cache@v6` 恢复（未命中时运行
+  `tool/build_android_aria2.sh` 编译）置于 `android/app/src/full/jniLibs/` 的 16 KB 页对齐 `libaria2c.so`
+  （`arm64-v8a`、`armeabi-v7a`、`x86_64`）。APK 与 AAB 都是 release 构建，因此会带着 `android/app/proguard-rules.pro`
+  中的 ML Kit 与 SMB（`smbj`/`mbassador`）保留规则运行 R8。随后 `tool/check_full_has_aria2.sh` 校验 full APK，
+  `tool/check_store_no_aria2.sh` 校验 store AAB。
 - 在 `windows-latest` 上构建 Windows x64 full 安装包。
 - 在 `windows-11-arm` 上构建 Windows ARM64 full 安装包，使用从 git 克隆的 Flutter stable 标签。
 - 不带签名的 iOS full 侧载 IPA。`flutter build ios` 之后，步骤「Check FoundationModels is weakly linked (iOS)」
@@ -74,10 +77,16 @@ git submodule update --init
 任何差异。只在升级 OpenCC 时重新生成——从 `https://raw.githubusercontent.com/BYVoid/OpenCC/<commit>/data/dictionary/`
 刷新两个字典文件，然后运行 `dart run tool/gen_chinese_convert.dart --commit <sha>`——并提交数据文件。
 
-`tool/check_weak_link.sh <path/to/App.app>`（1.6.0）是 CI 唯一运行的脚本。它用 `otool -l` 遍历应用包中的每个
+`tool/check_weak_link.sh <path/to/App.app>`（1.6.0）在 Apple CI 任务中运行。它用 `otool -l` 遍历应用包中的每个
 Mach-O 文件，只要有任何二进制以 `LC_LOAD_DYLIB` 而不是 `LC_LOAD_WEAK_DYLIB` 链接 FoundationModels，或者没有
 任何二进制链接它（`myapps_ai_platform` 插件没有进入构建），就失败。强链接会让应用无法在 iOS 18 和 macOS 15
 及更早版本上启动。它需要 macOS（`otool`）；路径要加引号。见 [`on-device-ai.md`](on-device-ai.md)。
+
+`tool/build_android_aria2.sh` 从官方 `aria2` 1.37.0、OpenSSL 3.5 LTS（`no-shared no-module`）与 zlib 1.3.1
+源码包（均做 SHA-256 校验）交叉编译 PIE 且 16 KB 页对齐的 Android `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、
+`x86_64`，API 26）到 `android/app/src/full/jniLibs/`。Android CI 随后由 `tool/check_full_has_aria2.sh`
+校验 `full` APK 包含全部三个 ABI 且 64 位满足 16 KB LOAD 对齐，由 `tool/check_store_no_aria2.sh` 校验
+`store` AAB 不含任何 aria2 二进制。
 
 生产行为优先用聚焦测试，除非用户要求，否则把工具脚本留在发布关键路径之外。
 

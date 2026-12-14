@@ -3,10 +3,13 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:myapps_downloads/myapps_downloads.dart';
 import 'package:myapps_ui/myapps_ui.dart' show MyAppsSettingsSection;
+import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 
+import '../services/desktop_aria2_installer.dart';
 import '../services/desktop_smb_connector.dart';
 import '../services/download_capability.dart';
 import '../services/download_config.dart';
@@ -163,6 +166,261 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
       _tr(
         '已清理 ${res.stagingRemoved} 个临时目录，移除 ${res.missingPruned} 条失效记录',
         'Cleaned ${res.stagingRemoved} temp dirs and pruned ${res.missingPruned} missing entries',
+      ),
+    );
+  }
+
+  /// Purpose: Copy a desktop aria2c installation command to the clipboard and show confirmation.
+  /// Inputs: `command` string for the active desktop OS (`winget` or `brew`).
+  /// Returns: Completion.
+  /// Side effects: Writes to system clipboard and displays a snackbar.
+  /// Notes: None.
+  Future<void> _copyAria2Command(String command) async {
+    await Clipboard.setData(ClipboardData(text: command));
+    if (!mounted) return;
+    _showSnack(_tr('已复制命令：$command', 'Copied command: $command'));
+  }
+
+  /// Purpose: Open the official aria2 GitHub Releases page in an external browser.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Launches external browser via `url_launcher`.
+  /// Notes: Used by the desktop aria2 installation guide on Windows and macOS.
+  Future<void> _openAria2DownloadPage() async {
+    final launched = await launchUrl(
+      DesktopAria2Installer.releasesPageUri,
+      mode: LaunchMode.externalApplication,
+    );
+    if (!launched && mounted) {
+      _showSnack(
+        _tr(
+          '无法打开浏览器，请手动访问：${DesktopAria2Installer.releasesPageUri}',
+          'Could not open browser. Visit: ${DesktopAria2Installer.releasesPageUri}',
+        ),
+      );
+    }
+  }
+
+  /// Purpose: Download and install a standalone SHA-256-verified `aria2c` inside MyAnime's app-private directory.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Invokes `MyAnimeDownloadService.installAppPrivateAria2` and reports status in a snackbar.
+  /// Notes: Never alters system `PATH`, registry, or Homebrew.
+  Future<void> _installAppPrivateAria2() async {
+    try {
+      await _service.installAppPrivateAria2();
+      if (!mounted) return;
+      _showSnack(
+        _tr(
+          '已安装独立 aria2c 到 MyAnime 程序目录（未修改系统环境）',
+          'Installed app-private aria2c inside MyAnime (no system changes)',
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(_tr('安装失败：$e', 'Install failed: $e'));
+    }
+  }
+
+  /// Purpose: Remove the app-private desktop `aria2c` binary from MyAnime's directory.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Deletes binary in `myapps_downloads/bin` and refreshes engine status.
+  /// Notes: Never touches system-installed `aria2c`.
+  Future<void> _removeAppPrivateAria2() async {
+    try {
+      await _service.removeAppPrivateAria2();
+      if (!mounted) return;
+      _showSnack(
+        _tr('已移除 MyAnime 内部 aria2c', 'Removed app-private aria2c'),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      _showSnack(_tr('移除失败：$e', 'Removal failed: $e'));
+    }
+  }
+
+  /// Purpose: Install system-wide `aria2` via Windows `winget` directly from the Settings page.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Runs `winget install` via `MyAnimeDownloadService` and shows outcome feedback.
+  /// Notes: Windows only; macOS sandboxed builds show Terminal instructions instead.
+  Future<void> _installAria2ViaWinget() async {
+    final result = await _service.installAria2ViaPackageManager();
+    if (!mounted) return;
+    if (result.ok) {
+      _showSnack(
+        _tr('已通过 winget 安装 aria2c', 'Installed aria2c via winget'),
+      );
+    } else {
+      _showSnack(
+        _tr(
+          'winget 安装未完成：${result.message}',
+          'winget install failed: ${result.message}',
+        ),
+      );
+    }
+  }
+
+  /// Purpose: Build an inline guided install/download card for Windows and macOS when local `aria2c` is missing.
+  /// Inputs: Current `ThemeData` and `DownloadSettings`.
+  /// Returns: Styled `Widget` card offering both app-private isolated install and `winget` / `brew` options.
+  /// Side effects: None until user interacts with action buttons.
+  /// Notes: Hidden on Android (`full` bundles `libaria2c.so` directly inside the APK).
+  Widget _buildDesktopAria2Guide(ThemeData theme, DownloadSettings settings) {
+    final scheme = theme.colorScheme;
+    final isWindows = Platform.isWindows;
+    final installing = _service.isInstallingAria2;
+    final progress = _service.aria2InstallProgress;
+    final installCmd = DesktopAria2Installer.packageManagerCommand();
+    final pkgHint = isWindows
+        ? _tr(
+            '方式 2 · 通过 winget 安装到系统（可直接一键运行或复制到终端执行）：',
+            'Option 2 · Install system-wide via winget (run directly or copy to Terminal):',
+          )
+        : _tr(
+            '方式 2 · 通过 Homebrew 安装到系统（macOS 应用沙盒限制应用内直接调用 brew，请在终端执行后点击「重新检测」）：',
+            'Option 2 · Install via Homebrew (macOS App Sandbox blocks running brew from inside the app — run in Terminal, then tap Re-detect):',
+          );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+      child: Container(
+        key: const ValueKey('desktopAria2GuideCard'),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.download_for_offline_outlined,
+                  size: 18,
+                  color: scheme.primary,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _tr(
+                      '获取本机 aria2c（用于磁力 / BT 下载）',
+                      'Get local aria2c (for magnet / BT downloads)',
+                    ),
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: scheme.primary,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _tr(
+                '方式 1 · 程序内部安装（推荐）：将独立的 aria2c 下载到 MyAnime 应用目录内，不修改系统 PATH / 注册表 / Homebrew，可随时移除。',
+                'Option 1 · Install inside MyAnime (recommended): Downloads a standalone SHA-256-verified aria2c into MyAnime\'s app directory with zero system environment changes. Removable anytime.',
+              ),
+              style: theme.textTheme.bodySmall,
+            ),
+            const SizedBox(height: 8),
+            if (installing) ...[
+              LinearProgressIndicator(value: progress),
+              const SizedBox(height: 6),
+              Text(
+                progress != null
+                    ? _tr(
+                        '正在下载并校验 aria2c (${(progress * 100).round()}%)...',
+                        'Downloading & verifying aria2c (${(progress * 100).round()}%)...',
+                      )
+                    : _tr('正在安装 aria2c...', 'Installing aria2c...'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.primary,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                FilledButton.icon(
+                  key: const ValueKey('installAppPrivateAria2Button'),
+                  onPressed: (_saving || installing)
+                      ? null
+                      : _installAppPrivateAria2,
+                  icon: const Icon(Icons.inventory_2_outlined, size: 16),
+                  label: Text(
+                    _tr('安装到 MyAnime 目录', 'Install inside MyAnime'),
+                  ),
+                ),
+                if (isWindows)
+                  FilledButton.tonalIcon(
+                    key: const ValueKey('installWingetAria2Button'),
+                    onPressed: (_saving || installing)
+                        ? null
+                        : _installAria2ViaWinget,
+                    icon: const Icon(Icons.terminal_outlined, size: 16),
+                    label: Text(_tr('通过 winget 安装', 'Install via winget')),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(pkgHint, style: theme.textTheme.bodySmall),
+            const SizedBox(height: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: scheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SelectableText(
+                      installCmd,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: _tr('复制命令', 'Copy command'),
+                    icon: const Icon(Icons.copy_outlined, size: 18),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => _copyAria2Command(installCmd),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: _openAria2DownloadPage,
+                  icon: const Icon(Icons.open_in_new, size: 16),
+                  label: Text(_tr('前往 GitHub 下载', 'Download on GitHub')),
+                ),
+                OutlinedButton.icon(
+                  onPressed: (_saving || installing)
+                      ? null
+                      : () => _update(settings, reconnectEngine: true),
+                  icon: const Icon(Icons.refresh, size: 16),
+                  label: Text(_tr('重新检测', 'Re-detect')),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -339,10 +597,16 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
     );
 
     final engineHeadline = switch (engine.mode) {
-      'managedLocal' when engine.available => _tr(
-        '本机 aria2c 已就绪 (v${engine.version ?? ''})',
-        'Local aria2c ready (v${engine.version ?? ''})',
-      ),
+      'managedLocal' when engine.available =>
+        engine.version != null && engine.version!.isNotEmpty
+            ? _tr(
+                '本机 aria2c 已就绪 (v${engine.version})',
+                'Local aria2c ready (v${engine.version})',
+              )
+            : _tr(
+                '本机 aria2c 已就绪（按需启动）',
+                'Local aria2c ready (starts on demand)',
+              ),
       'remoteRpc' when engine.available => _tr(
         '远程 aria2 RPC 已连接 (v${engine.version ?? ''})',
         'Remote aria2 RPC connected (v${engine.version ?? ''})',
@@ -784,6 +1048,53 @@ class _DownloadSettingsPageState extends State<DownloadSettingsPage> {
                 ),
               ),
               if (settings.engineMode == DownloadEngineMode.managedLocal) ...[
+                if (!Platform.isAndroid && !engine.available)
+                  _buildDesktopAria2Guide(theme, settings),
+                if (!Platform.isAndroid &&
+                    (_service.hasAppPrivateAria2 || engine.available))
+                  ListTile(
+                    key: const ValueKey('appPrivateAria2Tile'),
+                    leading: const Icon(Icons.inventory_2_outlined),
+                    title: Text(
+                      _tr(
+                        '程序内部 aria2c（不改变系统环境）',
+                        'App-private aria2c (isolated in MyAnime)',
+                      ),
+                    ),
+                    subtitle: Text(
+                      _service.appPrivateAria2Path ??
+                          _tr(
+                            '未安装（当前使用系统或自定义 aria2c）',
+                            'Not installed (using system or custom aria2c)',
+                          ),
+                    ),
+                    trailing: _service.hasAppPrivateAria2
+                        ? TextButton(
+                            key: const ValueKey('removeAppPrivateAria2Button'),
+                            onPressed: (_saving || _service.isInstallingAria2)
+                                ? null
+                                : _removeAppPrivateAria2,
+                            child: Text(_tr('移除', 'Remove')),
+                          )
+                        : FilledButton.tonal(
+                            key: const ValueKey(
+                              'installAppPrivateAria2TileButton',
+                            ),
+                            onPressed: (_saving || _service.isInstallingAria2)
+                                ? null
+                                : _installAppPrivateAria2,
+                            child: Text(_tr('安装到程序目录', 'Install privately')),
+                          ),
+                  ),
+                if (!Platform.isAndroid &&
+                    engine.available &&
+                    _service.isInstallingAria2)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    child: LinearProgressIndicator(
+                      value: _service.aria2InstallProgress,
+                    ),
+                  ),
                 if (!Platform.isAndroid)
                   ListTile(
                     leading: const Icon(Icons.terminal_outlined),

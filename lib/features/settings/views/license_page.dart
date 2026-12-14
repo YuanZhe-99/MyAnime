@@ -91,5 +91,17 @@ Third-party components
 Simplified/Traditional Chinese conversion tables are derived from OpenCC
 (https://github.com/BYVoid/OpenCC), Copyright (c) Carbo Kuo and contributors,
 licensed under the Apache License, Version 2.0. You may obtain a copy of the
-License at http://www.apache.org/licenses/LICENSE-2.0.''';
+License at http://www.apache.org/licenses/LICENSE-2.0.
+
+Full Android builds bundle aria2 (https://github.com/aria2/aria2), Copyright
+(C) Tatsuhiro Tsujikawa, licensed under GNU GPL version 2 or later with the
+OpenSSL exception, statically linked with OpenSSL (https://www.openssl.org/,
+Apache-2.0) and zlib (https://zlib.net/, zlib License). Optional desktop
+app-private aria2c installations download SHA-256-verified standalone builds
+from motrixapp/aria2 (https://github.com/motrixapp/aria2, GNU GPL version 2 or
+later with the OpenSSL exception).
+
+Android SMB2/SMB3 media library access uses smbj
+(https://github.com/hierynomus/smbj), licensed under the Apache License,
+Version 2.0.''';
 }

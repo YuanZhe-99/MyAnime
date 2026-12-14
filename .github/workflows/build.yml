@@ -49,8 +49,22 @@ jobs:
           printf 'storeFile=upload-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
             "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/key.properties
 
+      - name: Restore cached Android aria2c binaries (full)
+        id: cache-android-aria2
+        uses: actions/cache@v6
+        with:
+          path: android/app/src/full/jniLibs
+          key: android-aria2-v1-${{ hashFiles('tool/build_android_aria2.sh') }}
+
+      - name: Build Android aria2c binaries (full)
+        if: steps.cache-android-aria2.outputs.cache-hit != 'true'
+        run: bash tool/build_android_aria2.sh
+
       - name: Build APK (full)
         run: flutter build apk --release --dart-define=FLAVOR=full
+
+      - name: Verify full APK bundles 16KB-aligned libaria2c.so
+        run: bash tool/check_full_has_aria2.sh build/app/outputs/flutter-apk/app-release.apk
 
       - name: Build AAB (store)
         run: flutter build appbundle --release --dart-define=FLAVOR=store
