@@ -67,8 +67,10 @@
   `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2`。两者都能在当前工具链（AGP 9.1.1、KGP 2.2.20、
   `builtInKotlin=false`）上构建。
 - **R8 保留规则：** release 构建类型加上 `proguardFiles("proguard-rules.pro")`。`android/app/proguard-rules.pro`
-  保留 `com.google.mlkit.**`、`com.google.android.gms.internal.mlkit_**` 和 `kotlinx.coroutines.**`；缺少它们时，
-  release 构建会在运行时失败，看起来像是设备不受支持，而 debug 构建一切正常。
+  保留 `com.google.mlkit.**`、`com.google.android.gms.internal.mlkit_**` 和 `kotlinx.coroutines.**`（缺少它们时，
+  release 构建会在运行时失败，看起来像是设备不受支持，而 debug 构建一切正常），并保留 `com.hierynomus.**`、
+  `net.engio.mbassy.**` 与 `*Annotation*`，同时为 `org.bouncycastle.**` 以及 `mbassador` 未使用的 `ElFilter`
+  所引用的可选 Java EE `javax.el.**` 添加 `-dontwarn`。
 - `AndroidManifest.xml` 在 `<queries>` 中有 `<package android:name="com.google.android.aicore"/>`，使 AICore 版本
   在 API 30 及以上可见。
 - `GenAiChannel`（`packages/myapps_ai/packages/myapps_ai_platform/android/src/main/kotlin/com/yuanzhe/myapps_ai/GenAiChannel.kt`）在

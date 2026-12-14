@@ -97,8 +97,11 @@ reuses the shared search service.
   Both build on the current toolchain (AGP 9.1.1, KGP 2.2.20, `builtInKotlin=false`).
 - **R8 keep rules:** the release build type adds `proguardFiles("proguard-rules.pro")`.
   `android/app/proguard-rules.pro` keeps `com.google.mlkit.**`,
-  `com.google.android.gms.internal.mlkit_**` and `kotlinx.coroutines.**`; without them a release
-  build fails at run time in a way that looks like an unsupported device, while debug builds work.
+  `com.google.android.gms.internal.mlkit_**` and `kotlinx.coroutines.**` (without them a release
+  build fails at run time in a way that looks like an unsupported device, while debug builds work),
+  and keeps `com.hierynomus.**`, `net.engio.mbassy.**` and `*Annotation*` while suppressing R8
+  warnings for `org.bouncycastle.**` and optional Java EE `javax.el.**` references from
+  `mbassador`'s unused `ElFilter`.
 - `AndroidManifest.xml` has `<package android:name="com.google.android.aicore"/>` in `<queries>`, so
   the AICore version is visible on API 30 and later.
 - `GenAiChannel` (`packages/myapps_ai/packages/myapps_ai_platform/android/src/main/kotlin/com/yuanzhe/myapps_ai/GenAiChannel.kt`) is attached in

@@ -13,7 +13,7 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
 ## 任务
 
 - Android full 风味的 APK 和 store 风味的 AAB。两者都是 release 构建，因此会带着 `android/app/proguard-rules.pro`
-  中的 ML Kit 保留规则运行 R8。
+  中的 ML Kit 与 SMB（`smbj`/`mbassador`）保留规则运行 R8。store AAB 随后经由 `tool/check_store_no_aria2.sh` 校验。
 - 在 `windows-latest` 上构建 Windows x64 full 安装包。
 - 在 `windows-11-arm` 上构建 Windows ARM64 full 安装包，使用从 git 克隆的 Flutter stable 标签。
 - 不带签名的 iOS full 侧载 IPA。`flutter build ios` 之后，步骤「Check FoundationModels is weakly linked (iOS)」

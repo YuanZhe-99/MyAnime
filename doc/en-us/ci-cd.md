@@ -15,7 +15,8 @@ in CI, so the default `GITHUB_TOKEN` is sufficient.
 ## Jobs
 
 - Android APK full flavor and AAB store flavor. Both are release builds, so they run R8 with the
-  ML Kit keep rules in `android/app/proguard-rules.pro`.
+  ML Kit and SMB (`smbj`/`mbassador`) keep rules in `android/app/proguard-rules.pro`. The store AAB
+  is then checked by `tool/check_store_no_aria2.sh`.
 - Windows x64 full installer on `windows-latest`.
 - Windows ARM64 full installer on `windows-11-arm`, built with the Flutter stable tag cloned from git.
 - iOS full sideload IPA without codesign. After `flutter build ios`, the step "Check

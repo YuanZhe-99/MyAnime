@@ -78,10 +78,9 @@ android {
             } else {
                 signingConfigs.getByName("debug")
             }
-            // Additive to the rules the libraries and AGP contribute. The file
-            // exists only for ML Kit GenAI, which R8 otherwise shrinks into a
-            // runtime failure that looks like an unsupported device. See the
-            // comments in proguard-rules.pro.
+            // Additive to the rules the libraries and AGP contribute. Covers ML Kit
+            // GenAI and Phase 2 smbj/mbassador reflection & optional javax.el rules;
+            // see the comments in proguard-rules.pro.
             proguardFiles("proguard-rules.pro")
         }
     }
