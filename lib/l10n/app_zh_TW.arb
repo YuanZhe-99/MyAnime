@@ -835,5 +835,6 @@
   "settingsWidgetsDesc": "分別設定各小工具的字級，並附預覽",
   "settingsWidgetLarge": "大型小工具",
   "settingsWidgetStrip": "橫條小工具",
-  "aiSettingsEntryDesc": "AI 來源、模型與技術細節"
+  "aiSettingsEntryDesc": "AI 來源、模型與技術細節",
+  "episodeOpenExternal": "使用外部播放器開啟"
 }

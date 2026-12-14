@@ -22,6 +22,8 @@ import '../features/anime/models/anime.dart';
 import '../features/anime/models/playback_progress.dart';
 import '../features/anime/services/anime_storage.dart';
 import '../features/anime/services/playback_progress_merge.dart';
+import '../features/downloads/models/synced_media_sources.dart';
+import '../features/downloads/services/media_sources_merge.dart';
 import '../features/profile/models/profile_data.dart';
 import '../features/profile/services/profile_merge.dart';
 import '../features/recommendations/models/recommendation_data.dart';
@@ -102,6 +104,12 @@ const profileFileName = 'profile.json';
 
 /// Backup bundle module key for that file (1.7.0; I2).
 const profileModuleId = 'profile';
+
+/// Local and remote name of synced non-secret SMB media source definitions (Phase 2).
+const mediaSourcesFileName = 'media_sources.json';
+
+/// Backup bundle module key for synced SMB media source definitions.
+const mediaSourcesModuleId = 'mediaSources';
 
 /// Default remote WebDAV directory for MyAnime.
 const animeDefaultRemotePath = '/MyAnime';
@@ -363,17 +371,47 @@ DataModule buildProfileModule() => DataModule(
       ),
 );
 
+/// Purpose: Validate a `media_sources.json` payload before it is written.
+/// Inputs: [json] raw module content.
+/// Returns: None; throws when the payload is not a JSON object.
+/// Side effects: None.
+/// Notes: Carries only password-free SMB server profiles; local paths and media indexes never enter this module.
+void validateMediaSourcesJson(String json) {
+  SyncedMediaSourcesData.fromJson(jsonDecode(json));
+}
+
+/// Purpose: Describe `media_sources.json` to the shared sync/backup/ZIP engines.
+/// Inputs: None.
+/// Returns: The media-sources [DataModule].
+/// Side effects: None.
+/// Notes: Conflict-free LWW per SMB source id; created only when the user configures an SMB share.
+DataModule buildMediaSourcesModule() => DataModule(
+  fileName: mediaSourcesFileName,
+  moduleId: mediaSourcesModuleId,
+  validate: validateMediaSourcesJson,
+  merge:
+      ({
+        required String localJson,
+        required String remoteJson,
+        required String? baseJson,
+        required bool autoResolve,
+      }) => ModuleMergeOutcome(
+        mergedJson: mergeMediaSourcesJson(localJson, remoteJson, baseJson),
+      ),
+);
+
 /// Purpose: Provide MyAnime's ordered module registry.
 /// Inputs: None.
 /// Returns: A registry holding the anime module, then the recommendations
 /// module, then the playback progress module (1.6.5), then the profile
-/// module (1.7.0).
+/// module (1.7.0), then synced non-secret SMB media sources.
 /// Side effects: None.
 /// Notes: Built once; the shared engines treat registry order as significant
-/// (request order, progress indices), so anime stays first.
+/// (request order, progress indices), so existing modules keep their exact order.
 final ModuleRegistry animeModuleRegistry = ModuleRegistry([
   buildAnimeModule(),
   buildRecommendationsModule(),
   buildPlaybackProgressModule(),
   buildProfileModule(),
+  buildMediaSourcesModule(),
 ]);

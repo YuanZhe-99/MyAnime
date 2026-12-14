@@ -1,0 +1,11 @@
+# lib/features/downloads/services/android_smb_filesystem.dart
+
+Android `DownloadFilesystem` backed by Kotlin `SmbManager.kt` (`smbj` SMB2/SMB3) and `SmbStreamServer.kt` (loopback `127.0.0.1` HTTP Range streaming for `media_kit`).
+
+## Declarations
+
+| Declaration | Kind | Tier | Purpose |
+|---|---|---|---|
+| `AndroidSmbFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, `readSidecarFile`, `writeSidecarFile`, `importLocalFile`, `moveFile`, `copyOut`, `deleteFile`) over Android `smbj`. |
+| `AndroidSmbFilesystem.testConnection` | method | B | Verify SMB share authentication and folder reachability. |
+| `AndroidSmbFilesystem.registerStream` | method | A | Obtain an ephemeral loopback HTTP Range URL streaming an SMB video to `media_kit`. |

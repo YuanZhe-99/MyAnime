@@ -10,6 +10,9 @@ import '../features/anime/views/home_page.dart';
 import '../features/anime/views/management_page.dart';
 import '../features/anime/views/metadata_updates_page.dart';
 import '../features/anime/views/statistics_page.dart';
+import '../features/downloads/services/download_capability.dart';
+import '../features/downloads/views/download_tasks_page.dart';
+import '../features/downloads/views/media_library_page.dart';
 import '../features/kana/views/kana_page.dart';
 import '../features/recommendations/views/recommendation_trash_page.dart';
 import '../features/recommendations/views/recommendations_page.dart';
@@ -117,6 +120,21 @@ final appRouter = GoRouter(
     GoRoute(
       path: '/duplicate-check',
       builder: (context, state) => const DuplicateCheckPage(),
+    ),
+    GoRoute(
+      path: '/downloads',
+      redirect: (context, state) =>
+          DownloadCapability.isSupported ? null : '/home',
+      builder: (context, state) => const DownloadTasksPage(),
+    ),
+    GoRoute(
+      path: '/media-library',
+      redirect: (context, state) =>
+          DownloadCapability.isSupported ? null : '/home',
+      builder: (context, state) {
+        final tab = int.tryParse(state.uri.queryParameters['tab'] ?? '') ?? 0;
+        return MediaLibraryPage(initialTab: tab);
+      },
     ),
   ],
 );

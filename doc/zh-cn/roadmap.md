@@ -18,9 +18,11 @@ Android 16（Pixel 9a 模拟器）已验证自动查询、手动绑定、分集�
 
 首页和详情页通过根路由共用 `openAnimeWatch`。full 版提供极简观看页（紧凑来源与有效 HTTP(S) 自定义链接标签、全宽等宽列集数网格并在超过 24 集时支持折叠/展开、折叠屏较窄左栏，以及通过 `ResourceAdapter.downloadTarget` 复制规范化磁力链接），并将番剧绑定、同源多选、自定义 `watchUrl` 清空（`AnimeEpisodeService.editWatchPage`）与交互式 `Get / Real` 集数对齐滑块（`EpisodeOffsetAligner`，支持根据上一季完结集数自动推算偏移）收拢至全屏统一的 `AnimeMatchPage`。`AnimeMatchPage` 通过 `MetadataClient.mergeResults` 将高置信度跨源同番合并为单条候选，并将逐项一致/差异挑选、封面画廊与自定义手填和多资源源绑定融合在同一双页签（折叠屏双栏）工作流中。连续编号与显式带季号（`SxxExx`）混合资源可同时准确归集。store 版屏蔽全部在线搜索与资源适配器，仅打开有效的自定义链接并跳过已停服的 `anime1.me` 及其子域名。
 
-## 第二阶段 · MyApps-Downloads · 后续版本
+## 第二阶段 · MyApps-Downloads
 
 - [x] 第二阶段前置磁力接口：`Release.magnetUri` 与 `ResourceAdapter.downloadTarget` 暴露规范化无私有 tracker 的 BEP-9 磁力链接（及未来 HTTP 媒体直链），不把敏感参数写入同步缓存。
 - [x] 第二阶段前置播放器字幕接口：`AnimeMediaSource.externalSubtitles`、`AnimeSubtitleTrack`、`MediaKitAnimePlayer`、`AnimePlayerControls` 与 `AnimePlayerPage` 已就绪内嵌 MKV/MP4 字幕轨切换与 `.ass`/`.ssa`/`.srt`/`.vtt` 外挂字幕加载。
+- [x] 核心 `MyApps-Downloads` 包（`packages/myapps_downloads`）：支持磁力 `followedBy` GID 追踪与重启恢复的 aria2 JSON-RPC 2.0 客户端、纯 Dart HTTP(S) 断点续传下载器、可配置 `年份/季度/番剧/集数` 目录整理模板（`QuarterFormat` × `EpisodeLayout`）、自动外挂字幕发现、手动复制文件自动配对整理（`matchLocalMediaFiles`）、随媒体库存储的便携增量索引 DB（`.myanime_index.json`）、多媒体库中枢（`MediaLibraryHub`）、导出与受管副本清理。
+- [x] 平台集成（Windows、macOS、Android `full` 构建；iOS 暂不支持，`store` 排除）：多媒体库支持（主本地目录 + 额外本地目录 + 多个 SMB/NAS 共享，非敏感配置经 `media_sources.json` 同步、密码仅存本机）、macOS 安全作用域书签与 NetFS SMB 挂载、Windows UNC SMB 与 ARM64 本地视频系统播放器回退、Android SAF（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）、Android `smbj` SMB2/SMB3 与回环 HTTP Range 流（`SafStreamServer` / `SmbStreamServer`）及 `DownloadForegroundService`、不含路径的 `local://` 同步进度键，以及 Gradle `libaria2c.so` store 排除和 `tool/check_store_no_aria2.sh` 校验。
 
-测试 aria2 任务恢复、下载完成后的播放与自动发现外挂字幕、导出和受管副本清理。同步、备份和 ZIP 导出均排除任务、路径、会话和媒体。分别验证移动端生命周期与 Windows ARM64 播放。store 构建排除原生下载二进制文件。
+详见 [`features/downloads.md`](features/downloads.md)。macOS 原生书签运行验证与真实多设备 WebDAV 同步在本 Windows 环境下仍待验证。

@@ -36,6 +36,8 @@ import '../../anime/services/anime_storage.dart';
 import '../../anime/services/metadata_update_service.dart';
 import '../../anime/services/resource_refresh.dart';
 import '../../categories/widgets/categorize_now_tile.dart';
+import '../../downloads/services/download_capability.dart';
+import '../../downloads/views/download_settings_page.dart';
 import '../../profile/views/profile_header.dart';
 import 'backup_page.dart';
 import 'home_widget_settings_page.dart';
@@ -50,6 +52,7 @@ import 'privacy_policy_page.dart';
 enum _SettingsDetail {
   widgets,
   ai,
+  downloads,
   webdav,
   backup,
   duplicates,
@@ -167,6 +170,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: AppLocalizations.of(context)!.aiUseOnDevice,
         child: _aiSettingsBody(),
       ),
+      _SettingsDetail.downloads => DownloadSettingsPage(embedded: _twoPane),
       _SettingsDetail.webdav => const WebDAVConfigPage(),
       _SettingsDetail.backup => const BackupPage(),
       _SettingsDetail.duplicates => const DuplicateCheckPage(),
@@ -1184,6 +1188,24 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   setState(() => _metaPrefetchCovers = v);
                   await AnimeStorage.setMetadataPrefetchCovers(v);
                 },
+              ),
+            if (DownloadCapability.isSupported)
+              ListTile(
+                key: const ValueKey('settingsDownloadsTile'),
+                leading: const Icon(Icons.download_for_offline_outlined),
+                title: Text(
+                  Localizations.localeOf(context).languageCode == 'zh'
+                      ? '下载与本地整理'
+                      : 'Downloads & Organization',
+                ),
+                subtitle: Text(
+                  Localizations.localeOf(context).languageCode == 'zh'
+                      ? '保存目录、年份/季度/番剧/集数规则、aria2 与扫描配对'
+                      : 'Download folder, organization layout, aria2 and scan/match',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                selected: _twoPane && _detail == _SettingsDetail.downloads,
+                onTap: () => _open(_SettingsDetail.downloads),
               ),
             const Divider(height: 1, indent: 16, endIndent: 16),
           ],

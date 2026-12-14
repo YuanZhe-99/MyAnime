@@ -107,6 +107,25 @@ lib/
     categories/               # automatic categories (1.6.0)
       services/category_service.dart
       widgets/categorize_now_tile.dart
+    downloads/                # device-local Phase 2 downloads, multi-library DBs & synced SMB profiles
+      models/
+        synced_media_sources.dart
+      services/
+        android_saf_filesystem.dart
+        android_smb_filesystem.dart
+        aria2_process_manager.dart
+        desktop_smb_connector.dart
+        download_capability.dart
+        download_config.dart
+        download_service.dart
+        macos_downloads_bridge.dart
+        media_sources_merge.dart
+        media_sources_store.dart
+      views/
+        download_settings_page.dart
+        download_tasks_page.dart
+        downloads_page.dart
+        media_library_page.dart
     kana/views/kana_page.dart
     profile/                  # synced display name and avatar (1.7.0)
       models/profile_data.dart

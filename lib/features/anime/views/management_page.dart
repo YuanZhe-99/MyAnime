@@ -16,6 +16,8 @@ import '../../../shared/services/image_service.dart';
 import '../../../shared/widgets/delete_confirm.dart';
 import '../../ai/services/ai_insights_cache.dart';
 import '../../categories/services/category_service.dart';
+import '../../downloads/services/download_capability.dart';
+import '../../downloads/services/download_service.dart';
 import '../models/anime.dart';
 import '../models/anime_category.dart';
 import '../services/anime_storage.dart';
@@ -84,6 +86,9 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
     super.initState();
     AutoSyncService.instance.addOnLocalDataChanged(_load);
     MetadataUpdateService.instance.addListener(_onMetadataUpdatesChanged);
+    if (DownloadCapability.isSupported) {
+      MyAnimeDownloadService.instance.addListener(_onDownloadsChanged);
+    }
     _load();
     final now = DateTime.now();
     final currentQ = _Quarter(now.year, ((now.month - 1) ~/ 3) + 1);
@@ -103,8 +108,20 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
   void dispose() {
     AutoSyncService.instance.removeOnLocalDataChanged(_load);
     MetadataUpdateService.instance.removeListener(_onMetadataUpdatesChanged);
+    if (DownloadCapability.isSupported) {
+      MyAnimeDownloadService.instance.removeListener(_onDownloadsChanged);
+    }
     _pageController.dispose();
     super.dispose();
+  }
+
+  /// Purpose: Refresh Management AppBar download badge when active tasks change.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Rebuilds ManagementPage when mounted.
+  /// Notes: Subscribed only when `DownloadCapability.isSupported`.
+  void _onDownloadsChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Purpose: Refresh the available-updates badge when the queue changes.
@@ -490,6 +507,31 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
                 child: const Icon(Icons.cloud_download_outlined),
               ),
             ),
+          if (DownloadCapability.isSupported) ...[
+            IconButton(
+              key: const ValueKey('manageDownloadsButton'),
+              tooltip: Localizations.localeOf(context).languageCode == 'zh'
+                  ? '下载任务'
+                  : 'Downloads',
+              onPressed: () => context.push('/downloads'),
+              icon: Badge(
+                isLabelVisible:
+                    MyAnimeDownloadService.instance.state.activeTaskCount > 0,
+                label: Text(
+                  '${MyAnimeDownloadService.instance.state.activeTaskCount}',
+                ),
+                child: const Icon(Icons.download_outlined),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('manageMediaLibraryButton'),
+              tooltip: Localizations.localeOf(context).languageCode == 'zh'
+                  ? '媒体库与整理'
+                  : 'Media library',
+              onPressed: () => context.push('/media-library'),
+              icon: const Icon(Icons.video_library_outlined),
+            ),
+          ],
           IconButton(
             tooltip: settings.manageViewMode == ManageViewMode.series
                 ? l10n.manageViewQuarter

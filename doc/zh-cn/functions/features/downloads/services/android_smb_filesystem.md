@@ -1,0 +1,11 @@
+# lib/features/downloads/services/android_smb_filesystem.dart
+
+基于 Android Kotlin `SmbManager.kt`（`smbj` SMB2/SMB3）与 `SmbStreamServer.kt`（供 `media_kit` 使用的 `127.0.0.1` 回环 HTTP Range 流）的 `DownloadFilesystem` 实现。
+
+## 声明
+
+| 声明 | 种类 | 层级 | 用途 |
+|---|---|---|---|
+| `AndroidSmbFilesystem` | class | A | 基于 Android `smbj` 实现 `DownloadFilesystem`（`listFilesRecursive`、`readSidecarFile`、`writeSidecarFile`、`importLocalFile`、`moveFile`、`copyOut`、`deleteFile`）。 |
+| `AndroidSmbFilesystem.testConnection` | 方法 | B | 验证 SMB 共享认证与子目录连通性。 |
+| `AndroidSmbFilesystem.registerStream` | 方法 | A | 获取流式播放 SMB 视频的临时回环 HTTP Range 地址。 |

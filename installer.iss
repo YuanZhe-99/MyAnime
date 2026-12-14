@@ -1,7 +1,7 @@
 [Setup]
 AppId={{C3D4E5F6-A7B8-9012-CDEF-123456789ABC}
 AppName=MyAnime!!!!!
-AppVersion=2.0.2
+AppVersion=2.1.0
 AppPublisher=yuanzhe
 AppPublisherURL=https://github.com/yuanzhe
 DefaultDirName={autopf}\MyAnime!!!!!
@@ -13,11 +13,11 @@ OutputBaseFilename=MyAnime_{#SetupSetting("AppVersion")}_arm64_Setup
 #else
 OutputBaseFilename=MyAnime_{#SetupSetting("AppVersion")}_Setup
 #endif
-VersionInfoVersion=2.0.2.0
+VersionInfoVersion=2.1.0.0
 VersionInfoCompany=yuanzhe
 VersionInfoDescription=MyAnime!!!!! Installer
 VersionInfoProductName=MyAnime!!!!!
-VersionInfoProductVersion=2.0.2
+VersionInfoProductVersion=2.1.0
 Compression=lzma2
 SolidCompression=yes
 #ifdef ARM64

@@ -1,0 +1,18 @@
+# lib/features/downloads/services/download_service.dart
+
+应用级单例（`MyAnimeDownloadService`），将 `myapps_downloads` 的 `DownloadManager` 桥接到各平台存储（Windows、macOS 书签、Android SAF）、惰性本机/远程 `aria2` 生命周期、Android 前台服务通知、手动复制扫描整理与离线播放。见 [`../../../../features/downloads.md`](../../../../features/downloads.md)。
+
+## 声明
+
+| 声明 | 种类 | 层级 | 用途 |
+|---|---|---|---|
+| `MyAnimeDownloadService.ensureInitialized` | 方法 | A | 初始化本机状态与暂存目录、恢复书签/SAF 权限、恢复中断任务并探测 aria2。 |
+| `MyAnimeDownloadService.updateSettings` | 方法 | A | 持久化 `DownloadSettings` 并重新绑定文件系统、目录模板或 aria2 连接。 |
+| `MyAnimeDownloadService.pickDownloadDirectory` / `resetDownloadDirectory` | 方法 | A | 通过原生选择器、macOS 书签或 Android SAF 选择或重置下载整理根目录。 |
+| `MyAnimeDownloadService.hintFromAnime` / `candidateFromAnime` | 静态方法 | B | 将 `Anime` 记录投影为 `DownloadAnimeHint` 与 `AnimeMatchCandidate`。 |
+| `MyAnimeDownloadService.enqueueRelease` / `enqueueManualUri` | 方法 | A | 按需惰性启动 aria2 并加入资源下载或手动磁力/HTTP 任务。 |
+| `MyAnimeDownloadService.scanForLocalMedia` / `applyOrganizeProposals` | 方法 | A | 扫描下载目录或外部文件夹，自动配对手动复制的视频与字幕，执行整理移动或就地关联。 |
+| `MyAnimeDownloadService.buildPlayableMediaSource` | 方法 | A | 刷新同目录外挂字幕并构建仅驻留内存的 `AnimeMediaSource`（直连路径或 Android SAF 回环流）。 |
+| `MyAnimeDownloadService.logicalUrlFor` | 静态方法 | A | 生成不含路径的 `local://` 逻辑标识，避免本地路径泄露至同步的 `playback_progress.json`。 |
+| `MyAnimeDownloadService.openLocalEntryInPlayer` | 方法 | A | 在 `AnimePlayerPage` 启动离线播放（Windows ARM64 直接调用系统播放器）。 |
+| `MyAnimeDownloadService.onAppResumed` / `shutdown` | 方法 | B | 移动端回到前台时核对恢复任务，退出时保存会话并关闭本机 aria2。 |

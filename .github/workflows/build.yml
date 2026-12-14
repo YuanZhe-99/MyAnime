@@ -55,6 +55,9 @@ jobs:
       - name: Build AAB (store)
         run: flutter build appbundle --release --dart-define=FLAVOR=store
 
+      - name: Verify store AAB excludes native download binaries
+        run: bash tool/check_store_no_aria2.sh build/app/outputs/bundle/release/app-release.aab
+
       - uses: actions/upload-artifact@v7
         with:
           name: android-apk-full

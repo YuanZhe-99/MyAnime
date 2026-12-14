@@ -230,13 +230,14 @@ void main() {
     });
 
     test(
-      'the registry lists anime, recommendations, playback, then profile',
+      'the registry lists anime, recommendations, playback, profile, then media sources',
       () {
         expect(animeModuleRegistry.modules.map((m) => m.fileName), [
           animeDataFileName,
           recommendationsFileName,
           playbackProgressFileName,
           profileFileName,
+          mediaSourcesFileName,
         ]);
         expect(recommendationsFileName, RecommendationStore.fileName);
       },

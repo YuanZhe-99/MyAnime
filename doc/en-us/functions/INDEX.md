@@ -200,6 +200,28 @@ with no declarations of the documented kinds, hence its `0 | 0` row.
 Automatic categories (1.6.0, M4). See
 [../features/categories-and-recommendations.md](../features/categories-and-recommendations.md).
 
+## features/downloads/
+
+| Source file | Page | Declarations | Tier A count |
+|---|---|---|---|
+| `lib/features/downloads/models/synced_media_sources.dart` | [features/downloads/models/synced_media_sources.md](features/downloads/models/synced_media_sources.md) | 2 | 2 |
+| `lib/features/downloads/services/android_saf_filesystem.dart` | [features/downloads/services/android_saf_filesystem.md](features/downloads/services/android_saf_filesystem.md) | 6 | 3 |
+| `lib/features/downloads/services/android_smb_filesystem.dart` | [features/downloads/services/android_smb_filesystem.md](features/downloads/services/android_smb_filesystem.md) | 3 | 2 |
+| `lib/features/downloads/services/aria2_process_manager.dart` | [features/downloads/services/aria2_process_manager.md](features/downloads/services/aria2_process_manager.md) | 4 | 3 |
+| `lib/features/downloads/services/desktop_smb_connector.dart` | [features/downloads/services/desktop_smb_connector.md](features/downloads/services/desktop_smb_connector.md) | 2 | 1 |
+| `lib/features/downloads/services/download_capability.dart` | [features/downloads/services/download_capability.md](features/downloads/services/download_capability.md) | 4 | 1 |
+| `lib/features/downloads/services/download_config.dart` | [features/downloads/services/download_config.md](features/downloads/services/download_config.md) | 5 | 1 |
+| `lib/features/downloads/services/download_service.dart` | [features/downloads/services/download_service.md](features/downloads/services/download_service.md) | 10 | 8 |
+| `lib/features/downloads/services/macos_downloads_bridge.dart` | [features/downloads/services/macos_downloads_bridge.md](features/downloads/services/macos_downloads_bridge.md) | 3 | 2 |
+| `lib/features/downloads/services/media_sources_merge.dart` | [features/downloads/services/media_sources_merge.md](features/downloads/services/media_sources_merge.md) | 3 | 2 |
+| `lib/features/downloads/services/media_sources_store.dart` | [features/downloads/services/media_sources_store.md](features/downloads/services/media_sources_store.md) | 3 | 1 |
+| `lib/features/downloads/views/download_settings_page.dart` | [features/downloads/views/download_settings_page.md](features/downloads/views/download_settings_page.md) | 4 | 1 |
+| `lib/features/downloads/views/download_tasks_page.dart` | [features/downloads/views/download_tasks_page.md](features/downloads/views/download_tasks_page.md) | 3 | 1 |
+| `lib/features/downloads/views/downloads_page.dart` | [features/downloads/views/downloads_page.md](features/downloads/views/downloads_page.md) | 1 | 0 |
+| `lib/features/downloads/views/media_library_page.dart` | [features/downloads/views/media_library_page.md](features/downloads/views/media_library_page.md) | 4 | 2 |
+
+Phase 2 device-local downloads, organization and manual-copy matching (Windows/macOS/Android `full` builds only; iOS and `store` excluded). See [../features/downloads.md](../features/downloads.md).
+
 ## features/kana/
 
 | Source file | Page | Declarations | Tier A count |

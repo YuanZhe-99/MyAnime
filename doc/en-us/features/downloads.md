@@ -1,0 +1,64 @@
+# Downloads, Local Media & Auto-Organization
+
+Phase 2 introduces device-local episode downloads, configurable directory organization, offline playback with automatic sidecar subtitle discovery, and manual-copy auto-matching. The pure-Dart engine lives in the shared `MyApps-Downloads` submodule (`packages/myapps_downloads`); MyAnime adds platform bridges, Watch integration, and management UI.
+
+## Platform and build-flavor scope
+
+| Platform / Flavor | Support | Notes |
+|---|---|---|
+| Windows (`full`) | Supported | User-selected folder via native picker; x64 uses `media_kit`, ARM64 opens local files in the system media player instead of WebView. |
+| macOS (`full`) | Supported | User-selected folder persisted via security-scoped bookmarks (`com.apple.security.files.user-selected.read-write` and `bookmarks.app-scope`). |
+| Android (`full`) | Supported | System SAF folder picker (`ACTION_OPEN_DOCUMENT_TREE`, hinting `Movies/`) with persistable permissions, loopback Range streaming for `media_kit`, and `DownloadForegroundService` (`dataSync`). |
+| iOS (`full` & `store`) | Deferred | Gated off by `DownloadCapability.isSupported`; no iOS download UI or binaries ship. |
+| Any `store` build | Excluded | Gated off at runtime (`AppFlavor.isFull`) and verified at build time (`android/app/build.gradle.kts` excludes `**/libaria2c.so` and `tool/check_store_no_aria2.sh` inspects the store AAB). |
+
+## Two-stage staging and organization
+
+Downloads always run in two stages so half-finished `.aria2`/`.part` files never pollute the organized library:
+
+1. **Private staging:** Active downloads write under `<ApplicationSupportDirectory>/myapps_downloads/staging/<taskId>/`.
+2. **Finalize and organize:** When a download finishes, `DownloadManager` scans staging, ignores control/promo artifacts (`.aria2`, `.part`, `.torrent`, `PV`, `NCOP`, `NCED`), pairs sidecar subtitles (`.ass`, `.ssa`, `.srt`, `.vtt`, `.sub`), and moves each video plus its subtitles into the configured library root (zero-copy rename on the same POSIX volume, or verified copy-and-delete across volumes and Android SAF).
+
+### Configurable directory layout
+
+Users can pick both the year/quarter format and the episode layout in **Settings › Downloads & Organization**, with a live path preview:
+
+| Setting | Options | Example |
+|---|---|---|
+| `quarterFormat` | `yearSlashQ`, `yearQ`, `yearSlashMonth`, `none` | `2026/Q1`, `2026Q1`, `2026/01`, or omitted |
+| `episodeLayout` | `episodeFolder`, `flatPrefixed`, `flatOriginal` | `E03/[Sub] Ep03.mkv`, `E03 - [Sub] Ep03.mkv`, or `[Sub] Ep03.mkv` |
+| `includeSeasonSubfolder` | `true` / `false` | Adds `Season 2` subfolder for multi-season entries |
+
+Undated records fall back to `Unsorted`. Segment sanitization strips OS-illegal characters and prefixes Windows reserved device names (`CON`, `NUL`, etc.).
+
+## Download engines and crash recovery
+
+- **Managed local `aria2c`:** Discovers a bundled binary (`bin/aria2c.exe`, `Contents/Helpers/aria2c`, or full-flavor `nativeLibraryDir/libaria2c.so`), a user-configured path, or `PATH`. Starts lazily on demand, bound strictly to `127.0.0.1` on an ephemeral port with a random per-session RPC secret and persistent `aria2.session`. Supports device-local download/upload speed limits (`maxOverallDownloadLimitKbps` / `maxOverallUploadLimitKbps`), BT sharing/seeding presets (`seedTimeMinutes` / `seedRatio`), per-task peer cap (`btMaxPeers`), and one-tap open-source tracker list updates defaulting to GitHub `ngosang/trackerslist` (`trackers_best.txt`, plus optional custom trackers), pushed live via `aria2.changeGlobalOption`.
+- **Remote `aria2` RPC:** Connects to a user's PC/NAS aria2 JSON-RPC endpoint (URL and optional secret stored strictly locally in `downloads_config.json`).
+- **Direct HTTP(S):** Pure-Dart `HttpDownloadBackend` with `.part` HTTP `Range` resume when no aria2 daemon is present.
+- **Magnet `followedBy` and restart recovery:** `DownloadManager` follows aria2 magnet metadata GIDs (`followedBy`) to the actual payload GID. On restart or mobile resume (`AppLifecycleListener`), it reconciles persisted tasks against live aria2 state, re-submitting lost tasks into their original staging folders and finishing any interrupted organization.
+
+## Manual-copy auto-matching and organization
+
+Users who download episodes externally and copy them into the download root (or an external desktop folder) can open **Manage › Media Library › Organize** (`/media-library`) and tap **Incremental scan**:
+
+- Download Tasks (`/downloads`, `DownloadTasksPage`) and Media Library (`/media-library`, `MediaLibraryPage`) live as dedicated sub-pages under the **Manage** tab, while **Settings › Downloads & Organization** (`DownloadSettingsPage`) holds configuration only. Both sub-pages expose direct AppBar shortcuts to each other and to `DownloadSettingsPage`.
+
+- `matchLocalMediaFiles` parses episode/season markers, strips release noise (`1080p`, `HEVC`, CRC32, fansub tags), scores filename and parent-folder tokens against every anime's title, Japanese title, `externalMeta` aliases, season ordinal, and saved resource offset, and automatically pairs sibling sidecar subtitles.
+- Every match is previewed with confidence (`Matched`, `Review`, `Unmatched`) and inline anime/episode override before any file moves.
+- Users choose either **Organize & Move** (moves videos + subtitles into the configured template and aligns prefixed subtitle filenames) or **Link in place** (registers files for offline playback without moving them).
+
+## Offline playback, subtitles, and sync isolation
+
+- Episodes with local or SMB copies display an indicator badge on the Watch (`ResourcePicker`) episode grid and a **Local Ready / SMB** playback card that works across all enabled libraries.
+- Right before playback, `MyAnimeDownloadService.buildPlayableMediaSource` refreshes sibling sidecar subtitles and populates `AnimeMediaSource.externalSubtitles`. On Android SAF and Android SMB, `SafStreamServer` and `SmbStreamServer` serve videos over loopback-only (`127.0.0.1`) HTTP Range URLs while tiny subtitle files are copied into a session cache. On Windows and macOS, SMB shares play directly via authenticated UNC paths or NetFS mounts.
+- Synced playback progress uses a synthetic path-free logical identifier (`local://episode/<animeId>/<episode>` or `local://entry/<entryId>`), so local filesystem paths, SAF URIs, and stream tokens never enter `playback_progress.json`, WebDAV sync, backups, or ZIP exports.
+
+## Multi-library portable DB and synced SMB profiles
+
+- **Multi-library support (`MediaLibraryHub`):** Users can mount a primary local folder, additional local drives/SAF folders, and multiple SMB/NAS shares simultaneously. One writable library (local or SMB) acts as the default target for new downloads, while all enabled libraries feed Watch and the Library tab (ordered with local offline copies ahead of SMB shares).
+- **Portable per-library index DB (`.myanime_index.json`):** Each library stores its own incremental index right inside its root directory (`<LibraryRoot>/.myanime_index.json`, written atomically via temp-then-rename to avoid SMB SQLite lock corruption), mirrored to a device-local cache under `<ApplicationSupportDirectory>/myapps_downloads/index_cache/`.
+  - Opening MyAnime on another device connected to the same SMB share reads `.myanime_index.json` in one file read with zero folder scanning.
+  - Incremental scanning compares `(relativePath, sizeBytes, modifiedAtMs)` fingerprints to skip unchanged files and only match new/changed videos.
+  - Read-only NAS shares degrade gracefully to the device-local mirror cache without failing writes.
+- **Synced SMB profiles (`media_sources.json`):** Registered as the optional fifth conflict-free LWW sync module in `lib/app/data_modules.dart` (created only when an SMB library is saved). Syncs only non-secret SMB share definitions (`host`, `port`, `share`, `basePath`, `username`, `domain`, `layout`, `readOnly`); SMB passwords stay strictly device-local in `downloads_config.json`, and all tasks, local paths, sessions, portable DBs, and media remain excluded from sync, backups, and ZIP exports.

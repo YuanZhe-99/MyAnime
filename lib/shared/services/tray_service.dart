@@ -6,6 +6,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../features/anime/services/anime_storage.dart';
+import '../../features/downloads/services/download_service.dart';
 import '../../l10n/app_localizations.dart';
 
 class TrayService with TrayListener, WindowListener {
@@ -99,7 +100,9 @@ class TrayService with TrayListener, WindowListener {
   /// Notes: None.
   Future<void> setMinimizeToTray(bool value) async {
     _minimizeToTray = value;
-    await AnimeStorage.updateConfig((config) => config['minimizeToTray'] = value);
+    await AnimeStorage.updateConfig(
+      (config) => config['minimizeToTray'] = value,
+    );
   }
 
   /// Purpose: Update close to tray with the provided value.
@@ -176,7 +179,9 @@ class TrayService with TrayListener, WindowListener {
       windowManager.hide();
       _setDockIconVisible(false);
     } else {
-      windowManager.destroy();
+      MyAnimeDownloadService.instance.shutdown().whenComplete(() {
+        windowManager.destroy();
+      });
     }
   }
 

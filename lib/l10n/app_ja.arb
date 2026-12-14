@@ -839,5 +839,6 @@
   "settingsWidgetsDesc": "ウィジェットごとの文字サイズとプレビュー",
   "settingsWidgetLarge": "大きいウィジェット",
   "settingsWidgetStrip": "横長ウィジェット",
-  "aiSettingsEntryDesc": "AIソース・モデル・技術情報"
+  "aiSettingsEntryDesc": "AIソース・モデル・技術情報",
+  "episodeOpenExternal": "外部プレーヤーで開く"
 }

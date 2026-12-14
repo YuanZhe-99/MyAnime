@@ -17,7 +17,7 @@ Since 1.6.5 native playback draws [`anime_player_controls.dart`](anime_player_co
 | `_release` | B | Save progress, then release the native player before replacing it. |
 | `_start` | B | Try bounded native playback for the current episode. |
 | `_applyResume` | B | Seek once to the stored resume point (1.6.5). |
-| `_fallback` | B | Move once from native playback to the same episode's website. |
+| `_fallback` | B | Move once from native playback to the same episode's website; for `local://` offline media skips WebView and exposes `onOpenExternal`. |
 | `dispose` | B | Stop playback when the route leaves the widget tree. |
 | `build` | B | Render native controls or the website plus explicit escape actions. |
 

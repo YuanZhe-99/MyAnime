@@ -4648,6 +4648,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'AI source, models and technical details'**
   String get aiSettingsEntryDesc;
+
+  /// Player action opening a local video file in the operating system's default media player.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in external player'**
+  String get episodeOpenExternal;
 }
 
 class _AppLocalizationsDelegate

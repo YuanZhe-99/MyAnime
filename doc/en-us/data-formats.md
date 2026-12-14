@@ -572,3 +572,9 @@ Each source implements `ResourceAdapter` and registers a factory in `resourceSou
 ## 2.0.1 · Auto Fetch
 
 `autoFetchResources` in `storage_config.json` defaults to false. In `metadata_updates.json`, `autoFetch.jobs` tracks waiting, attempt time, reservations and failure counts per task. `autoFetch.recent` holds the last 24 hours of automatic tasks. Both files are device-local.
+
+## Phase 2 · Device-Local Downloads, Portable Library DBs & Synced SMB Profiles
+
+Download tasks, device-local configs/passwords, staging folders, and portable per-library indexes (`downloads_config.json`, `downloads_state.json`, `downloads_library.json`, `aria2.session`, `index_cache/`, and `<LibraryRoot>/.myanime_index.json`) live outside `AnimeStorage.getAppDir()` and never enter WebDAV sync, backups, or ZIP exports. Synced `playback_progress.json` records local/SMB episodes under path-free `local://` logical identifiers only.
+
+`media_sources.json` is the optional fifth module registered in `lib/app/data_modules.dart` (`mediaSources`), created only when an SMB library is configured. It syncs password-free SMB server profiles (`id`, `name`, `smb.{host,port,share,basePath,username,domain}`, `layout`, `readOnly`, `enabled`, `updatedAt`) with conflict-free per-id LWW merge (`mergeMediaSourcesJson`). SMB passwords stay strictly device-local in `downloads_config.json`. See [`features/downloads.md`](features/downloads.md).

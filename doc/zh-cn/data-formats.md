@@ -441,3 +441,9 @@ full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查
 ## 2.0.1 · Auto Fetch
 
 `storage_config.json` 的 `autoFetchResources` 默认为 false。`metadata_updates.json` 的 `autoFetch.jobs` 保存每个任务的等待起点、尝试时间、预留状态和失败次数，`autoFetch.recent` 保存最近 24 小时的自动任务。两者仅保留在本机。
+
+## 第二阶段 · 本机下载、随库索引 DB 与同步 SMB 配置
+
+下载任务、本机配置与密码、暂存目录以及随媒体库存储的便携索引（`downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`aria2.session`、`index_cache/` 与 `<LibraryRoot>/.myanime_index.json`）均位于 `AnimeStorage.getAppDir()` 之外，绝不进入 WebDAV 同步、备份或 ZIP 导出。同步的 `playback_progress.json` 对本地/SMB 播放仅记录不含路径的 `local://` 逻辑标识。
+
+`media_sources.json` 是在 `lib/app/data_modules.dart` 注册的可选第 5 个同步模块（`mediaSources`），仅在配置 SMB 媒体库时创建。它仅同步无密码的 SMB 共享定义（`id`、`name`、`smb.{host,port,share,basePath,username,domain}`、`layout`、`readOnly`、`enabled`、`updatedAt`），采用按 ID 无冲突 LWW 合并（`mergeMediaSourcesJson`）。SMB 密码严格保存在本机 `downloads_config.json`。见 [`features/downloads.md`](features/downloads.md)。

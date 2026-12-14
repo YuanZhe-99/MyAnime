@@ -1,13 +1,19 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:myapps_downloads/myapps_downloads.dart';
 import 'package:myapps_resources/myapps_resources.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/flavor.dart';
 import '../../../shared/utils/detail_layout.dart';
 import '../../../shared/utils/season_label.dart';
+import '../../downloads/services/download_capability.dart';
+import '../../downloads/services/download_service.dart';
+import '../../downloads/views/downloads_page.dart';
 import '../models/anime.dart';
 import '../services/anime_episode_service.dart';
 import '../services/anime_storage.dart';
@@ -100,7 +106,20 @@ class _PickerState extends State<ResourcePicker> {
   void initState() {
     super.initState();
     if (!AppFlavor.isFull) return;
+    if (DownloadCapability.isSupported) {
+      MyAnimeDownloadService.instance.addListener(_onDownloadsChanged);
+      unawaited(MyAnimeDownloadService.instance.ensureInitialized());
+    }
     openSource(source);
+  }
+
+  /// Purpose: Refresh Watch badges and download buttons when download state changes.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Rebuilds UI when mounted.
+  /// Notes: Subscribed only when `DownloadCapability.isSupported`.
+  void _onDownloadsChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Purpose: Start a fresh session for the selected adapter.
@@ -152,8 +171,104 @@ class _PickerState extends State<ResourcePicker> {
   /// Notes: Pending callbacks guard mounted state.
   @override
   void dispose() {
+    if (DownloadCapability.isSupported) {
+      MyAnimeDownloadService.instance.removeListener(_onDownloadsChanged);
+    }
     if (AppFlavor.isFull) api.close();
     super.dispose();
+  }
+
+  /// Purpose: Enqueue one release target via `MyAnimeDownloadService` and display confirmation feedback.
+  /// Inputs: Release item, stable key, validated target and optional episode number.
+  /// Returns: Completion.
+  /// Side effects: Starts a magnet/HTTP download task and shows a snackbar linking to `DownloadsPage`.
+  /// Notes: Only reachable when `DownloadCapability.isSupported`.
+  Future<void> _enqueueDownload(
+    Release release,
+    String releaseKey,
+    ResourceTarget target,
+  ) async {
+    try {
+      final ep = selected > 0 ? selected : null;
+      final task = await MyAnimeDownloadService.instance.enqueueRelease(
+        anime: a,
+        release: release,
+        target: target,
+        episode: ep,
+        releaseKey: releaseKey,
+        provider: source,
+      );
+      if (!mounted) return;
+      final failedMsg = task.status == DownloadTaskStatus.failed
+          ? (task.error ?? tr('下载引擎不可用', 'Download engine unavailable'))
+          : null;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            duration: const Duration(seconds: 3),
+            content: Text(failedMsg ?? tr('已加入下载队列', 'Added to downloads')),
+            action: SnackBarAction(
+              label: tr('查看', 'View'),
+              onPressed: () => Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
+              ),
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  /// Purpose: Let the user pick a local video file and pair/import it into the selected episode.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Copies file (plus sibling sidecar subtitles) into the organized library.
+  /// Notes: Only reachable when `DownloadCapability.isSupported`.
+  Future<void> _importLocalEpisode() async {
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const [
+        'mkv',
+        'mp4',
+        'webm',
+        'm4v',
+        'avi',
+        'ts',
+        'mov',
+      ],
+    );
+    final path = picked?.files.firstOrNull?.path;
+    if (path == null || path.isEmpty) return;
+    try {
+      final entry = await MyAnimeDownloadService.instance
+          .importLocalFileForAnime(
+            anime: a,
+            filePath: path,
+            episode: selected > 0 ? selected : null,
+            isExtra: selected == 0,
+            moveSource: false,
+          );
+      if (!mounted || entry == null) return;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              tr('已导入本地视频并自动整理', 'Imported and organized local episode'),
+            ),
+          ),
+        );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text('$e')));
+    }
   }
 
   /// Purpose: Merge edits into the latest stored anime record.
@@ -434,6 +549,7 @@ class _PickerState extends State<ResourcePicker> {
     ThemeData theme,
     Map<int, List<Release>> groups,
     List<int> episodes,
+    Set<int> localEpisodes,
   ) {
     final scheme = theme.colorScheme;
     final reviewCount = groups[-1]?.length ?? 0;
@@ -514,7 +630,12 @@ class _PickerState extends State<ResourcePicker> {
                                   theme,
                                   episode: shown[r * cols + c],
                                   isSelected: selected == shown[r * cols + c],
-                                  hasSources: groups.containsKey(
+                                  hasSources:
+                                      groups.containsKey(shown[r * cols + c]) ||
+                                      localEpisodes.contains(
+                                        shown[r * cols + c],
+                                      ),
+                                  hasLocal: localEpisodes.contains(
                                     shown[r * cols + c],
                                   ),
                                   isWatched:
@@ -610,6 +731,7 @@ class _PickerState extends State<ResourcePicker> {
     required int episode,
     required bool isSelected,
     required bool hasSources,
+    required bool hasLocal,
     required bool isWatched,
     required VoidCallback onTap,
   }) {
@@ -649,14 +771,33 @@ class _PickerState extends State<ResourcePicker> {
                 mainAxisSize: MainAxisSize.min,
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text(
-                    '$episode',
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: fg,
-                      fontWeight: isSelected || hasSources
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$episode',
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: fg,
+                          fontWeight: isSelected || hasSources
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                      if (hasLocal) ...[
+                        const SizedBox(width: 2),
+                        Container(
+                          width: 5,
+                          height: 5,
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? scheme.onPrimary
+                                : scheme.tertiary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                   if (isWatched) ...[
                     const SizedBox(height: 2),
@@ -795,6 +936,16 @@ class _PickerState extends State<ResourcePicker> {
                       ),
                     ),
                   ),
+                  if (DownloadCapability.isSupported &&
+                      download != null &&
+                      (download.kind == ResourceTargetKind.magnet ||
+                          download.kind == ResourceTargetKind.httpMedia))
+                    _buildReleaseDownloadButton(
+                      theme,
+                      release: release,
+                      releaseKey: releaseKey,
+                      download: download,
+                    ),
                   if (download != null &&
                       download.kind == ResourceTargetKind.magnet)
                     IconButton(
@@ -881,6 +1032,225 @@ class _PickerState extends State<ResourcePicker> {
         ),
       ),
     );
+  }
+
+  /// Purpose: Build an inline download / progress / play action for one release card.
+  /// Inputs: Theme, release item, stable key and resolved `ResourceTarget`.
+  /// Returns: Compact icon button reflecting live download state.
+  /// Side effects: Starts, resumes, opens queue, or launches offline playback.
+  /// Notes: Only rendered when `DownloadCapability.isSupported`.
+  Widget _buildReleaseDownloadButton(
+    ThemeData theme, {
+    required Release release,
+    required String releaseKey,
+    required ResourceTarget download,
+  }) {
+    final scheme = theme.colorScheme;
+    final dlService = MyAnimeDownloadService.instance;
+    final task = dlService.state.findTask(
+      releaseKey: releaseKey,
+      uri: download.uri.toString(),
+    );
+    final completedEntry =
+        task != null && task.status == DownloadTaskStatus.completed
+        ? dlService.state.library.where((e) => e.taskId == task.id).firstOrNull
+        : null;
+
+    if (completedEntry != null) {
+      return IconButton(
+        tooltip: tr('离线播放', 'Play offline'),
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.play_circle_filled, size: 20, color: scheme.primary),
+        onPressed: () => dlService.openLocalEntryInPlayer(
+          context,
+          entry: completedEntry,
+          anime: a,
+          playlistEntries: dlService.entriesForAnime(a.id),
+        ),
+      );
+    }
+
+    if (task != null && task.isActive) {
+      return IconButton(
+        tooltip: tr('下载中（点击查看）', 'Downloading (view queue)'),
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        padding: EdgeInsets.zero,
+        icon: SizedBox(
+          width: 17,
+          height: 17,
+          child: CircularProgressIndicator(
+            value: task.progress,
+            strokeWidth: 2.2,
+          ),
+        ),
+        onPressed: () => Navigator.of(
+          context,
+          rootNavigator: true,
+        ).push(MaterialPageRoute<void>(builder: (_) => const DownloadsPage())),
+      );
+    }
+
+    if (task != null && task.status == DownloadTaskStatus.paused) {
+      return IconButton(
+        tooltip: tr('继续下载', 'Resume download'),
+        visualDensity: VisualDensity.compact,
+        constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+        padding: EdgeInsets.zero,
+        icon: Icon(Icons.play_arrow_rounded, size: 20, color: scheme.primary),
+        onPressed: () => dlService.resume(task.id),
+      );
+    }
+
+    return IconButton(
+      key: ValueKey('downloadRelease-$releaseKey'),
+      tooltip: tr('下载本集', 'Download episode'),
+      visualDensity: VisualDensity.compact,
+      constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+      padding: EdgeInsets.zero,
+      icon: Icon(Icons.download_outlined, size: 19, color: scheme.primary),
+      onPressed: () => _enqueueDownload(release, releaseKey, download),
+    );
+  }
+
+  /// Purpose: Build clean offline-ready local playback cards for the selected episode.
+  /// Inputs: Theme, selected episode local entries and full anime playlist entries.
+  /// Returns: List of tonal playback cards.
+  /// Side effects: Tapping Play opens `AnimePlayerPage` with auto-discovered sidecar subtitles.
+  /// Notes: Works completely offline even when no online resource provider is bound.
+  List<Widget> _buildLocalReadyCards(
+    ThemeData theme,
+    List<LocalLibraryEntry> selectedEntries,
+    List<LocalLibraryEntry> allAnimeEntries,
+  ) {
+    if (selectedEntries.isEmpty) return const [];
+    final scheme = theme.colorScheme;
+    final dlService = MyAnimeDownloadService.instance;
+    return [
+      for (final entry in selectedEntries)
+        Builder(
+          builder: (context) {
+            final lib = dlService.hub?.libraryById(entry.libraryId);
+            final isSmb = lib?.profile.kind == MediaLibraryKind.smb;
+            final sourceTag = isSmb
+                ? (entry.libraryName.isNotEmpty
+                      ? '${entry.libraryName} (SMB)'
+                      : 'SMB')
+                : (entry.libraryName.isNotEmpty &&
+                          entry.libraryId != 'local_default'
+                      ? entry.libraryName
+                      : tr('本地就绪', 'Ready offline'));
+            return Card(
+              key: ValueKey('localReady-${entry.id}'),
+              margin: const EdgeInsets.only(bottom: 10),
+              elevation: 0,
+              color: scheme.secondaryContainer.withValues(alpha: 0.55),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+                side: BorderSide(color: scheme.primary.withValues(alpha: 0.35)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                child: Row(
+                  children: [
+                    Icon(
+                      isSmb ? Icons.dns_outlined : Icons.offline_pin_rounded,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            entry.media.fileName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              sourceTag,
+                              if (entry.media.sizeBytes > 0)
+                                '${(entry.media.sizeBytes / 1048576).toStringAsFixed(1)} MB',
+                              if (entry.media.subtitles.isNotEmpty)
+                                tr(
+                                  '${entry.media.subtitles.length} 外挂字幕',
+                                  '${entry.media.subtitles.length} sidecar subs',
+                                ),
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    FilledButton.icon(
+                      key: ValueKey('playLocal-${entry.id}'),
+                      style: FilledButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: () => dlService.openLocalEntryInPlayer(
+                        context,
+                        entry: entry,
+                        anime: a,
+                        playlistEntries: allAnimeEntries,
+                      ),
+                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
+                      label: Text(tr('播放', 'Play')),
+                    ),
+                    PopupMenuButton<String>(
+                      iconSize: 20,
+                      onSelected: (act) async {
+                        if (act == 'reveal') {
+                          await dlService.revealOrShareEntry(entry);
+                        } else if (act == 'unlink') {
+                          await dlService.deleteLibraryEntry(
+                            entry.id,
+                            entry: entry,
+                            deleteFiles: false,
+                          );
+                        } else if (act == 'delete') {
+                          await dlService.deleteLibraryEntry(
+                            entry.id,
+                            entry: entry,
+                            deleteFiles: true,
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'reveal',
+                          child: Text(tr('打开位置 / 分享', 'Reveal / Share')),
+                        ),
+                        PopupMenuItem(
+                          value: 'unlink',
+                          child: Text(tr('仅取消关联', 'Unlink only')),
+                        ),
+                        if (entry.managedCopy &&
+                            !(lib?.profile.readOnly ?? false))
+                          PopupMenuItem(
+                            value: 'delete',
+                            child: Text(tr('删除本地副本', 'Delete local copy')),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+    ];
   }
 
   /// Purpose: Build a compact rounded metadata or action tag in the Watch header.
@@ -1009,15 +1379,32 @@ class _PickerState extends State<ResourcePicker> {
       tr('画质', 'Quality'),
       tr('编码', 'Codec'),
     ];
+    final dlService = MyAnimeDownloadService.instance;
+    final localAnimeEntries = DownloadCapability.isSupported
+        ? dlService.entriesForAnime(a.id)
+        : const <LocalLibraryEntry>[];
+    final localEpisodes = <int>{
+      for (final e in localAnimeEntries)
+        if (e.isExtra) 0 else if (e.episode != null) e.episode!,
+    };
+    final selectedLocalEntries = DownloadCapability.isSupported
+        ? dlService.entriesForEpisode(a.id, selected)
+        : const <LocalLibraryEntry>[];
+    final activeDownloadsCount = DownloadCapability.isSupported
+        ? dlService.state.activeTaskCount
+        : 0;
+
     final episodes = <int>{
       if (a.endEpisode != null && a.endEpisode! - a.startEpisode < 500)
         for (var i = a.startEpisode; i <= a.endEpisode!; i++) i,
       ...groups.keys,
+      ...localEpisodes,
       selected,
     }.toList()..sort();
 
     final watchPage = AnimeEpisodeService.watchPage(a.watchUrl);
     final hasQuery = activeBindings.isNotEmpty;
+    final hasAnyContent = hasQuery || localAnimeEntries.isNotEmpty;
     final sourceBadge = activeBindings.length > 1
         ? '${widget.sources[source]!.name} (${activeBindings.length})'
         : widget.sources[source]!.name;
@@ -1178,6 +1565,14 @@ class _PickerState extends State<ResourcePicker> {
                   icon: const Icon(Icons.tune_rounded, size: 18),
                   label: Text(tr('去匹配与配置', 'Match & configure')),
                 ),
+                if (DownloadCapability.isSupported) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: _importLocalEpisode,
+                    icon: const Icon(Icons.video_file_outlined, size: 18),
+                    label: Text(tr('导入本地视频文件', 'Import local video')),
+                  ),
+                ],
                 if (choices.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   for (final c in choices.take(4))
@@ -1204,13 +1599,14 @@ class _PickerState extends State<ResourcePicker> {
           ),
         ),
       ],
-      if (hasQuery) ...[
+      if (hasAnyContent) ...[
         const SizedBox(height: 12),
-        _buildEpisodeSelector(theme, groups, episodes),
+        _buildEpisodeSelector(theme, groups, episodes, localEpisodes),
       ],
     ];
 
     final results = <Widget>[
+      ..._buildLocalReadyCards(theme, selectedLocalEntries, localAnimeEntries),
       if (hasQuery) ...[
         Row(
           children: [
@@ -1373,6 +1769,19 @@ class _PickerState extends State<ResourcePicker> {
                       },
               ),
         actions: [
+          if (DownloadCapability.isSupported)
+            IconButton(
+              key: const ValueKey('watchDownloadsButton'),
+              onPressed: () => Navigator.of(context, rootNavigator: true).push(
+                MaterialPageRoute<void>(builder: (_) => const DownloadsPage()),
+              ),
+              tooltip: tr('下载与本地库', 'Downloads & local library'),
+              icon: Badge(
+                isLabelVisible: activeDownloadsCount > 0,
+                label: Text('$activeDownloadsCount'),
+                child: const Icon(Icons.download_outlined),
+              ),
+            ),
           IconButton(
             key: const ValueKey('watchMatchSettings'),
             onPressed: busy ? null : () => openConfigure(),
@@ -1391,7 +1800,8 @@ class _PickerState extends State<ResourcePicker> {
           builder: (context, box) {
             final screen = MediaQuery.sizeOf(context);
             const padding = EdgeInsets.all(14);
-            if (!hasQuery || !useDetailTwoPane(box.maxWidth, screen.height)) {
+            if (!hasAnyContent ||
+                !useDetailTwoPane(box.maxWidth, screen.height)) {
               return ListView(
                 padding: padding,
                 children: [

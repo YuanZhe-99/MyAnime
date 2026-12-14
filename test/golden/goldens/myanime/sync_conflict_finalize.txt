@@ -22,14 +22,16 @@
   authorization: <basic-auth>
 === [6] GET /dav/files/u/MyAnime/profile.json -> 404
   authorization: <basic-auth>
-=== [7] GET /dav/files/u/MyAnime/.lock -> 200
+=== [7] GET /dav/files/u/MyAnime/media_sources.json -> 404
   authorization: <basic-auth>
-=== [8] DELETE /dav/files/u/MyAnime/.lock -> 204
+=== [8] GET /dav/files/u/MyAnime/.lock -> 200
+  authorization: <basic-auth>
+=== [9] DELETE /dav/files/u/MyAnime/.lock -> 204
   authorization: <basic-auth>
   if-match: "<etag>"
-=== [9] GET /dav/files/u/MyAnime/.lock -> 404
+=== [10] GET /dav/files/u/MyAnime/.lock -> 404
   authorization: <basic-auth>
-=== [10] PUT /dav/files/u/MyAnime/.lock -> 201
+=== [11] PUT /dav/files/u/MyAnime/.lock -> 201
   authorization: <basic-auth>
   content-type: application/octet-stream
   if-none-match: *
@@ -41,11 +43,11 @@
       "updatedAt": "<timestamp>",
       "ttlSeconds": 60
     }
-=== [11] GET /dav/files/u/MyAnime/anime_data.json -> 200
+=== [12] GET /dav/files/u/MyAnime/anime_data.json -> 200
   authorization: <basic-auth>
-=== [12] GET /dav/files/u/MyAnime/.lock -> 200
+=== [13] GET /dav/files/u/MyAnime/.lock -> 200
   authorization: <basic-auth>
-=== [13] PUT /dav/files/u/MyAnime/.lock -> 204
+=== [14] PUT /dav/files/u/MyAnime/.lock -> 204
   authorization: <basic-auth>
   content-type: application/octet-stream
   if-match: "<etag>"
@@ -57,7 +59,7 @@
       "updatedAt": "<timestamp>",
       "ttlSeconds": 60
     }
-=== [14] PUT /dav/files/u/MyAnime/anime_data.json -> 204
+=== [15] PUT /dav/files/u/MyAnime/anime_data.json -> 204
   authorization: <basic-auth>
   content-type: application/octet-stream
   body:
@@ -74,8 +76,8 @@
         }
       ]
     }
-=== [15] GET /dav/files/u/MyAnime/.lock -> 200
+=== [16] GET /dav/files/u/MyAnime/.lock -> 200
   authorization: <basic-auth>
-=== [16] DELETE /dav/files/u/MyAnime/.lock -> 204
+=== [17] DELETE /dav/files/u/MyAnime/.lock -> 204
   authorization: <basic-auth>
   if-match: "<etag>"

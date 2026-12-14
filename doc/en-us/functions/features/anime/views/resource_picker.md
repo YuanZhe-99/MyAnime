@@ -12,8 +12,9 @@ Clean unified Watch screen for full builds. Home and details open it through `op
 | `load` | Optional quick bind / pagination → future | Fetches and deduplicates releases via `ResourceRefresh.fetchMerged`. |
 | `correct` | Release key → future | Persists or resets a per-release episode override. |
 | `openPage` | Validated URI → future | Opens public web link externally. |
-| `_buildEpisodeSelector` | Theme, groups, episodes → widget | Renders a full-width equal-column episode grid; collapses series over 24 episodes with an explicit expand/collapse control. |
-| `_buildReleaseCard` | Theme, release, key, prefs → widget | Displays full-width title, non-placeholder tags, Copy Magnet (`api.downloadTarget`), preference star and episode override. |
-| `build` | Context → widget | Uses a compact header with source badge and optional custom HTTP(S) watch chip (ignoring retired `anime1.me`), and a narrower left pane (`30%`, clamped `220..280`) when `useDetailTwoPane` holds. Store builds return `SizedBox.shrink()`. |
+| `_buildEpisodeSelector` | Theme, groups, episodes, localEpisodes → widget | Renders a full-width equal-column episode grid with offline-ready dots for local episodes; collapses series over 24 episodes with an explicit expand/collapse control. |
+| `_buildLocalReadyCards` | Theme, selectedEntries, allAnimeEntries → widgets | Displays offline playback cards with sidecar subtitle counts, Reveal/Share, and Unlink/Delete actions. |
+| `_buildReleaseCard` | Theme, release, key, prefs → widget | Displays full-width title, non-placeholder tags, inline Phase 2 Download/Progress/Play button (`_buildReleaseDownloadButton`), Copy Magnet (`api.downloadTarget`), preference star and episode override. |
+| `build` | Context → widget | Uses a compact header with source badge and optional custom HTTP(S) watch chip (ignoring retired `anime1.me`), AppBar Downloads badge when `DownloadCapability.isSupported`, offline episode grid even without online bindings, and a narrower left pane (`30%`, clamped `220..280`) when `useDetailTwoPane` holds. Store builds return `SizedBox.shrink()`. |
 
 Configuration, multi-select bindings, custom Watch URL editing and the `Get / Real` alignment slider live in [`AnimeMatchPage`](anime_match_page.md), reached from the AppBar tune button (`⚙`), keeping the Watch surface focused on picking episodes and sources.

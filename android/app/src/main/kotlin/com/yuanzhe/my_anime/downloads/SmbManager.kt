@@ -1,0 +1,436 @@
+package com.yuanzhe.my_anime.downloads
+
+import com.hierynomus.msdtyp.AccessMask
+import com.hierynomus.msfscc.FileAttributes
+import com.hierynomus.mssmb2.SMB2CreateDisposition
+import com.hierynomus.mssmb2.SMB2Dialect
+import com.hierynomus.mssmb2.SMB2ShareAccess
+import com.hierynomus.security.bc.BCSecurityProvider
+import com.hierynomus.smbj.SMBClient
+import com.hierynomus.smbj.SmbConfig
+import com.hierynomus.smbj.auth.AuthenticationContext
+import com.hierynomus.smbj.share.DiskShare
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.EnumSet
+import java.util.concurrent.TimeUnit
+
+/**
+ * SMB2/SMB3 connection parameters passed per call from Flutter (passwords live in
+ * memory/device-local storage only and are never logged).
+ */
+data class SmbTarget(
+    val host: String,
+    val port: Int,
+    val share: String,
+    val basePath: String,
+    val username: String?,
+    val password: String?,
+    val domain: String?
+) {
+    fun normalizedBase(): String = basePath
+        .replace('\\', '/')
+        .split('/')
+        .filter { it.isNotEmpty() && it != "." && it != ".." }
+        .joinToString("\\")
+
+    fun resolveSmbPath(relativePath: String): String {
+        val parts = relativePath
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotEmpty() && it != "." }
+        if (parts.any { it == ".." }) {
+            throw IllegalArgumentException("Invalid SMB relative path: $relativePath")
+        }
+        val base = normalizedBase()
+        val rel = parts.joinToString("\\")
+        return when {
+            base.isEmpty() -> rel
+            rel.isEmpty() -> base
+            else -> "$base\\$rel"
+        }
+    }
+
+    val isAnonymousOrGuest: Boolean
+        get() = username?.trim().isNullOrEmpty()
+
+    fun authContext(): AuthenticationContext {
+        val user = username?.trim().orEmpty()
+        return if (user.isEmpty()) {
+            AuthenticationContext.guest()
+        } else {
+            AuthenticationContext(
+                user,
+                (password ?: "").toCharArray(),
+                domain?.trim().orEmpty()
+            )
+        }
+    }
+}
+
+/**
+ * Pure-JVM SMB2/SMB3 helper backed by `smbj`, implementing all `DownloadFilesystem`
+ * operations plus `.myanime_index.json` portable DB reads/writes.
+ */
+class SmbManager {
+    private val authConfig = SmbConfig.builder()
+        .withSecurityProvider(BCSecurityProvider())
+        .withTimeout(15, TimeUnit.SECONDS)
+        .withSoTimeout(30, TimeUnit.SECONDS)
+        .withMultiProtocolNegotiate(true)
+        .withDialects(
+            SMB2Dialect.SMB_3_1_1,
+            SMB2Dialect.SMB_3_0_2,
+            SMB2Dialect.SMB_3_0,
+            SMB2Dialect.SMB_2_1,
+            SMB2Dialect.SMB_2_0_2
+        )
+        .build()
+
+    // Guest/anonymous sessions lack an SMB3 session base key; negotiate SMB2 to avoid null KDF key crashes.
+    private val guestConfig = SmbConfig.builder()
+        .withSecurityProvider(BCSecurityProvider())
+        .withTimeout(15, TimeUnit.SECONDS)
+        .withSoTimeout(30, TimeUnit.SECONDS)
+        .withMultiProtocolNegotiate(true)
+        .withDialects(SMB2Dialect.SMB_2_1, SMB2Dialect.SMB_2_0_2)
+        .build()
+
+    private val authClient = SMBClient(authConfig)
+    private val guestClient = SMBClient(guestConfig)
+
+    /**
+     * Purpose: Close the underlying SMBClient instances on teardown.
+     * Inputs: None.
+     * Returns: None.
+     * Side effects: Closes pooled SMB connections.
+     * Notes: None.
+     */
+    fun close() {
+        try {
+            authClient.close()
+        } catch (_: Throwable) {
+        }
+        try {
+            guestClient.close()
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun <T> withShare(target: SmbTarget, block: (DiskShare) -> T): T {
+        val client = if (target.isAnonymousOrGuest) guestClient else authClient
+        client.connect(target.host, target.port).use { conn ->
+            conn.authenticate(target.authContext()).use { session ->
+                val share = session.connectShare(target.share) as? DiskShare
+                    ?: throw IllegalStateException("Share is not a DiskShare: ${target.share}")
+                share.use { diskShare ->
+                    return block(diskShare)
+                }
+            }
+        }
+    }
+
+    /**
+     * Purpose: Verify SMB connectivity, authentication, and base folder reachability.
+     * Inputs: `target`.
+     * Returns: Human-readable server summary string.
+     * Side effects: Connects and disconnects cleanly.
+     * Notes: Throws on auth/network failure.
+     */
+    fun testConnection(target: SmbTarget): String = withShare(target) { share ->
+        val base = target.normalizedBase()
+        if (base.isNotEmpty() && !share.folderExists(base)) {
+            throw IllegalStateException("Subfolder not found on share: $base")
+        }
+        val list = share.list(base)
+        "Connected (${list.size} items)"
+    }
+
+    /**
+     * Purpose: Recursively list non-hidden regular files under the SMB share (or a subfolder).
+     * Inputs: `target` and optional `underRelativeDir`.
+     * Returns: List of maps `{relativePath, sizeBytes, modifiedAtMs}`.
+     * Side effects: Queries SMB directory metadata.
+     * Notes: Ignores dot-prefixed entries (`.myanime_index.json`, `.DS_Store`, etc.).
+     */
+    fun listFilesRecursive(
+        target: SmbTarget,
+        underRelativeDir: String?
+    ): List<Map<String, Any>> = withShare(target) { share ->
+        val startRel = underRelativeDir
+            ?.replace('\\', '/')
+            ?.split('/')
+            ?.filter { it.isNotEmpty() && it != "." && it != ".." }
+            ?.joinToString("/")
+            .orEmpty()
+        val results = mutableListOf<Map<String, Any>>()
+
+        fun walk(relDir: String) {
+            val smbDir = target.resolveSmbPath(relDir)
+            if (smbDir.isNotEmpty() && !share.folderExists(smbDir)) return
+            for (info in share.list(smbDir)) {
+                val name = info.fileName ?: continue
+                if (name == "." || name == ".." || name.startsWith(".")) continue
+                val childRel = if (relDir.isEmpty()) name else "$relDir/$name"
+                val isDir = (info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L
+                if (isDir) {
+                    walk(childRel)
+                } else {
+                    results.add(
+                        mapOf(
+                            "relativePath" to childRel,
+                            "sizeBytes" to info.endOfFile,
+                            "modifiedAtMs" to info.lastWriteTime.toEpochMillis()
+                        )
+                    )
+                }
+            }
+        }
+
+        walk(startRel)
+        results
+    }
+
+    fun exists(target: SmbTarget, relativePath: String): Boolean = withShare(target) { share ->
+        share.fileExists(target.resolveSmbPath(relativePath))
+    }
+
+    fun fileSize(target: SmbTarget, relativePath: String): Long = withShare(target) { share ->
+        val path = target.resolveSmbPath(relativePath)
+        if (!share.fileExists(path)) return@withShare 0L
+        share.getFileInformation(path).standardInformation.endOfFile
+    }
+
+    /**
+     * Purpose: Read a small UTF-8 sidecar file (e.g. `.myanime_index.json`) from the SMB root.
+     * Inputs: `target` and root `fileName`.
+     * Returns: UTF-8 string or null if absent.
+     * Side effects: Reads one file over SMB.
+     * Notes: Rejects path separators in `fileName`.
+     */
+    fun readSidecarFile(target: SmbTarget, fileName: String): String? = withShare(target) { share ->
+        validateSidecarName(fileName)
+        val path = target.resolveSmbPath(fileName)
+        if (!share.fileExists(path)) return@withShare null
+        share.openFile(
+            path,
+            EnumSet.of(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null
+        ).use { file ->
+            val baos = ByteArrayOutputStream()
+            file.inputStream.use { input ->
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    baos.write(buf, 0, n)
+                }
+            }
+            baos.toString(StandardCharsets.UTF_8.name())
+        }
+    }
+
+    /**
+     * Purpose: Atomically write a small UTF-8 sidecar file (`.myanime_index.json`) in the SMB root.
+     * Inputs: `target`, root `fileName` and UTF-8 `content`.
+     * Returns: `true` if written, `false` if share is read-only or write failed.
+     * Side effects: Writes temp file and replaces target over SMB.
+     * Notes: Never throws so read-only NAS shares fall back cleanly to local mirror cache.
+     */
+    fun writeSidecarFile(target: SmbTarget, fileName: String, content: String): Boolean {
+        return try {
+            validateSidecarName(fileName)
+            withShare(target) { share ->
+                val base = target.normalizedBase()
+                if (base.isNotEmpty()) ensureDirs(share, base)
+                val destPath = target.resolveSmbPath(fileName)
+                val tmpPath = target.resolveSmbPath("$fileName.${System.currentTimeMillis()}.tmp")
+                val bytes = content.toByteArray(StandardCharsets.UTF_8)
+                share.openFile(
+                    tmpPath,
+                    EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
+                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                    SMB2ShareAccess.ALL,
+                    SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                    null
+                ).use { tmpFile ->
+                    tmpFile.outputStream.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    }
+                    tmpFile.rename(destPath, true)
+                }
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    fun importLocalFile(
+        target: SmbTarget,
+        localSourcePath: String,
+        targetRelativeDir: String,
+        targetFileName: String,
+        moveSource: Boolean
+    ): String = withShare(target) { share ->
+        val srcFile = File(localSourcePath)
+        if (!srcFile.exists()) {
+            throw IllegalStateException("Local source file missing: $localSourcePath")
+        }
+        val cleanDir = targetRelativeDir
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+            .joinToString("/")
+        val smbDir = target.resolveSmbPath(cleanDir)
+        if (smbDir.isNotEmpty()) ensureDirs(share, smbDir)
+
+        val existing = share.list(smbDir).mapNotNull { it.fileName }.toSet()
+        val uniqueName = resolveUniqueName(targetFileName, existing)
+        val finalRel = if (cleanDir.isEmpty()) uniqueName else "$cleanDir/$uniqueName"
+        val smbDest = target.resolveSmbPath(finalRel)
+
+        share.openFile(
+            smbDest,
+            EnumSet.of(AccessMask.GENERIC_WRITE),
+            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OVERWRITE_IF,
+            null
+        ).use { destFile ->
+            destFile.outputStream.use { out ->
+                srcFile.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                }
+            }
+        }
+
+        if (moveSource) srcFile.delete()
+        finalRel
+    }
+
+    fun moveFile(
+        target: SmbTarget,
+        fromRelativePath: String,
+        toRelativeDir: String,
+        toFileName: String
+    ): String = withShare(target) { share ->
+        val cleanFrom = fromRelativePath
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+            .joinToString("/")
+        val cleanDir = toRelativeDir
+            .replace('\\', '/')
+            .split('/')
+            .filter { it.isNotEmpty() && it != "." && it != ".." }
+            .joinToString("/")
+        val desiredRel = if (cleanDir.isEmpty()) toFileName else "$cleanDir/$toFileName"
+        if (cleanFrom.equals(desiredRel, ignoreCase = true)) return@withShare cleanFrom
+
+        val smbFrom = target.resolveSmbPath(cleanFrom)
+        val smbToDir = target.resolveSmbPath(cleanDir)
+        if (smbToDir.isNotEmpty()) ensureDirs(share, smbToDir)
+        val existing = share.list(smbToDir).mapNotNull { it.fileName }.toSet()
+        val uniqueName = resolveUniqueName(toFileName, existing)
+        val finalRel = if (cleanDir.isEmpty()) uniqueName else "$cleanDir/$uniqueName"
+        val smbDest = target.resolveSmbPath(finalRel)
+
+        share.openFile(
+            smbFrom,
+            EnumSet.of(AccessMask.DELETE, AccessMask.GENERIC_WRITE),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null
+        ).use { file ->
+            file.rename(smbDest, false)
+        }
+        finalRel
+    }
+
+    fun copyOut(
+        target: SmbTarget,
+        relativePath: String,
+        destinationLocalPath: String
+    ) = withShare(target) { share ->
+        val smbPath = target.resolveSmbPath(relativePath)
+        val destFile = File(destinationLocalPath)
+        destFile.parentFile?.mkdirs()
+        share.openFile(
+            smbPath,
+            EnumSet.of(AccessMask.GENERIC_READ),
+            null,
+            SMB2ShareAccess.ALL,
+            SMB2CreateDisposition.FILE_OPEN,
+            null
+        ).use { file ->
+            file.inputStream.use { input ->
+                destFile.outputStream().use { out ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                    }
+                    out.flush()
+                }
+            }
+        }
+    }
+
+    fun deleteFile(target: SmbTarget, relativePath: String): Boolean = withShare(target) { share ->
+        val smbPath = target.resolveSmbPath(relativePath)
+        if (!share.fileExists(smbPath)) return@withShare false
+        share.rm(smbPath)
+        true
+    }
+
+    private fun ensureDirs(share: DiskShare, smbDirPath: String) {
+        val parts = smbDirPath.split('\\').filter { it.isNotEmpty() }
+        var cur = ""
+        for (part in parts) {
+            cur = if (cur.isEmpty()) part else "$cur\\$part"
+            if (!share.folderExists(cur)) {
+                share.mkdir(cur)
+            }
+        }
+    }
+
+    private fun validateSidecarName(fileName: String) {
+        if (fileName.isEmpty() ||
+            fileName.contains('/') ||
+            fileName.contains('\\') ||
+            fileName == "." ||
+            fileName == ".."
+        ) {
+            throw IllegalArgumentException("Invalid sidecar name: $fileName")
+        }
+    }
+
+    private fun resolveUniqueName(desired: String, existing: Set<String>): String {
+        val lower = existing.map { it.lowercase() }.toSet()
+        if (!lower.contains(desired.lowercase())) return desired
+        val dot = desired.lastIndexOf('.')
+        val hasExt = dot > 0 && dot < desired.length - 1
+        val stem = if (hasExt) desired.substring(0, dot) else desired
+        val ext = if (hasExt) desired.substring(dot) else ""
+        var i = 2
+        while (true) {
+            val cand = "$stem ($i)$ext"
+            if (!lower.contains(cand.lowercase())) return cand
+            i++
+        }
+    }
+}

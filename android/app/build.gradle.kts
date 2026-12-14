@@ -1,3 +1,4 @@
+import java.util.Base64
 import java.util.Properties
 
 plugins {
@@ -15,6 +16,24 @@ val keystoreProperties = Properties()
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(keystorePropertiesFile.inputStream())
 }
+
+// Inspect Flutter `--dart-define` values so store builds never package native download binaries.
+val dartDefineFlavor: String = run {
+    val raw = project.findProperty("dart-defines") as String? ?: return@run "full"
+    val decoded = raw.split(",").mapNotNull { entry ->
+        try {
+            String(Base64.getDecoder().decode(entry))
+        } catch (_: Throwable) {
+            null
+        }
+    }
+    decoded.firstOrNull { it.startsWith("FLAVOR=") }?.substringAfter("=") ?: "full"
+}
+val isStoreFlavor = dartDefineFlavor.equals("store", ignoreCase = true)
+val fullJniLibsDir = file("src/full/jniLibs")
+val hasFullAria2Binary = !isStoreFlavor &&
+    fullJniLibsDir.exists() &&
+    fullJniLibsDir.walkTopDown().any { it.isFile && it.name == "libaria2c.so" }
 
 android {
     namespace = "com.yuanzhe.my_anime"
@@ -66,6 +85,35 @@ android {
             proguardFiles("proguard-rules.pro")
         }
     }
+
+    sourceSets {
+        getByName("main") {
+            if (hasFullAria2Binary) {
+                jniLibs.srcDir(fullJniLibsDir)
+            }
+        }
+    }
+
+    packaging {
+        resources {
+            excludes += setOf(
+                "META-INF/DEPENDENCIES",
+                "META-INF/INDEX.LIST",
+                "META-INF/BCKEY.DSA",
+                "META-INF/BCKEY.SF",
+                "META-INF/LICENSE.md",
+                "META-INF/NOTICE.md"
+            )
+        }
+        jniLibs {
+            if (isStoreFlavor) {
+                excludes += "**/libaria2c.so"
+            } else if (hasFullAria2Binary) {
+                // Android 10+ requires extracted native libraries to execute `libaria2c.so`.
+                useLegacyPackaging = true
+            }
+        }
+    }
 }
 
 flutter {
@@ -74,6 +122,9 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Pure-JVM SMB2/SMB3 client for Phase 2 NAS media libraries (zero native download binary).
+    implementation("com.hierynomus:smbj:0.13.0")
+    implementation("org.slf4j:slf4j-nop:1.7.36")
 
     // On-device generative AI through Android AICore (Gemini Nano), used
     // only when the user turns on "Use on-device AI". A beta API with no

@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.0 · 第二阶段下载、多媒体库随库索引 DB 与 SMB 支持（2026-12-14）
+
+基于 `MyApps-Downloads` v1.0.0（`packages/myapps_downloads`）在 Windows、macOS 与 Android 的 `full` 构建中推出第二阶段（iOS 暂不支持；`store` 构建完全排除下载功能并通过 Gradle 与 CI `tool/check_store_no_aria2.sh` 校验排除原生 `aria2c`）。新增私有暂存与可配置 `年份/季度/番剧/集数` 目录整理（含实时路径预览）、`aria2` JSON-RPC 2.0 管理（磁力 `followedBy` GID 追踪、崩溃/重启恢复、下载/上传限速、BT 共享做种策略、节点上限与默认 GitHub `ngosang/trackerslist` Tracker 一键更新）以及纯 Dart HTTP(S) 断点续传、自动外挂字幕发现对接 `AnimeMediaSource.externalSubtitles` 与手动复制文件增量自动配对整理。新增多媒体库支持（主本地目录 + 额外本地目录 + 多个 SMB/NAS 共享）与随媒体库根目录存储的便携索引 DB（`.myanime_index.json`，配本机镜像缓存，支持跨设备零扫描秒级识别与增量跳过未变更文件）、通过可选第 5 模块 `media_sources.json` 同步无密码 SMB 共享配置（SMB 密码仅存本机；任务、路径、会话、随库 DB 与媒体文件均排除在同步、备份与 ZIP 导出之外；同步播放进度仅使用无路径 `local://` 标识），补齐平台桥接（Android SAF + `smbj` SMB2/3 `BCSecurityProvider` + 回环 Range 流 + `DownloadForegroundService`、macOS 安全作用域书签 + `NetFS` 挂载、Windows UNC SMB + ARM64 系统播放器回退），并将 **下载任务**（`/downloads`）与 **媒体库与整理**（`/media-library`）拆分为 **管理** 大模块的独立子页面（顶栏直达纯配置 **下载与本地整理设置**）。
+
 ## 2.0.2 · 可用更新与系列归入衔接（2026-12-13）
 
 将后台元数据可用更新与多季度系列自动归入直接接入全屏统一的 `AnimeMatchPage` 工作流：`MetadataUpdateService._discoverOne` 改为通过 `AnimeSearchService.mergeResults` 聚合多源同番候选（保存 `MetadataUpdateEntry.candidates` / `mergedCandidate`），`MetadataUpdatesPage` 支持点击任意可用更新直接带着缓存候选进入 `AnimeMatchPage` Step 2（免二次搜索），保存编辑后自动清除待处理的 `proposed` / `needsManualPick` 提案（`markResolved`），并在保存后静默非阻塞补拉 `externalMeta.relations`（不修改 `modifiedAt`，`refreshRelationsInBackground`）以加速多季度番剧自动归入系列。

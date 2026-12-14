@@ -22,3 +22,9 @@
 #    kept whole rather than method by method.
 -keep class kotlinx.coroutines.** { *; }
 -dontwarn kotlinx.coroutines.**
+
+# 3. Phase 2 SMB2/SMB3 client (smbj + BouncyCastle JCE providers) uses reflection for ASN.1/SPNEGO.
+-keep class com.hierynomus.** { *; }
+-dontwarn com.hierynomus.**
+-dontwarn org.bouncycastle.**
+-dontwarn net.engio.mbassador.**

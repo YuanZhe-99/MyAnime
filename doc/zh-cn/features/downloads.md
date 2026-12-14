@@ -1,0 +1,64 @@
+# 下载、本地媒体与自动整理
+
+第二阶段引入了本机剧集下载、可配置目录整理、带自动外挂字幕发现的离线播放，以及手动复制文件的自动配对整理。纯 Dart 核心引擎位于共享子模块 `MyApps-Downloads`（`packages/myapps_downloads`）；MyAnime 负责平台桥接、观看页接入与管理界面。
+
+## 平台与构建风味范围
+
+| 平台 / 构建风味 | 支持状态 | 说明 |
+|---|---|---|
+| Windows（`full`） | 支持 | 通过原生选择器指定整理目录；x64 使用 `media_kit` 播放，ARM64 直接调用系统播放器打开本地视频，不进入 WebView。 |
+| macOS（`full`） | 支持 | 通过安全作用域书签持久化用户选定目录（`com.apple.security.files.user-selected.read-write` 与 `bookmarks.app-scope`）。 |
+| Android（`full`） | 支持 | 通过系统 SAF 目录选择器（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）持久化授权，使用本机回环 Range 流供 `media_kit` 播放，并由 `DownloadForegroundService`（`dataSync`）维持后台下载。 |
+| iOS（`full` 与 `store`） | 暂不支持 | 由 `DownloadCapability.isSupported` 关闭；不提供 iOS 下载界面或原生二进制。 |
+| 所有 `store` 构建 | 排除 | 运行时通过 `AppFlavor.isFull` 屏蔽，构建期由 `android/app/build.gradle.kts` 排除 `**/libaria2c.so` 并由 `tool/check_store_no_aria2.sh` 校验商店 AAB。 |
+
+## 两阶段暂存与整理
+
+下载始终采用两阶段流程，避免未完成的 `.aria2`/`.part` 半成品污染整理好的番剧目录：
+
+1. **私有暂存区：** 进行中的下载写入 `<ApplicationSupportDirectory>/myapps_downloads/staging/<taskId>/`。
+2. **完成整理：** 下载完成后，`DownloadManager` 扫描暂存目录，过滤控制/宣传文件（`.aria2`、`.part`、`.torrent`、`PV`、`NCOP`、`NCED`），配对外挂字幕（`.ass`、`.ssa`、`.srt`、`.vtt`、`.sub`），并将视频与字幕移入已配置的媒体根目录（同卷 POSIX 为零拷贝原子重命名，跨卷或 Android SAF 则校验大小后复制并清理暂存）。
+
+### 可配置目录整理规则
+
+可在 **设置 › 下载与本地整理** 中自由组合年份/季度格式与集数布局，并实时查看路径预览：
+
+| 设置项 | 可选项 | 示例 |
+|---|---|---|
+| `quarterFormat` | `yearSlashQ`、`yearQ`、`yearSlashMonth`、`none` | `2026/Q1`、`2026Q1`、`2026/01` 或省略 |
+| `episodeLayout` | `episodeFolder`、`flatPrefixed`、`flatOriginal` | `E03/[Sub] Ep03.mkv`、`E03 - [Sub] Ep03.mkv` 或 `[Sub] Ep03.mkv` |
+| `includeSeasonSubfolder` | `true` / `false` | 多季作品自动建立 `Season 2` 子目录 |
+
+缺少首播日期的番剧落入 `Unsorted`。路径清洗会移除跨平台非法字符，并规避 Windows 保留设备名（`CON`、`NUL` 等）。
+
+## 下载引擎与崩溃恢复
+
+- **托管本机 `aria2c`：** 自动查找随包内置二进制（`bin/aria2c.exe`、`Contents/Helpers/aria2c` 或 `full` 构建的 `nativeLibraryDir/libaria2c.so`）、用户自定义路径或系统 `PATH`。按需惰性启动，严格绑定 `127.0.0.1` 随机端口与每次会话随机 RPC 密钥，并持久化 `aria2.session`。支持本机下载/上传限速（`maxOverallDownloadLimitKbps` / `maxOverallUploadLimitKbps`）、BT 共享做种策略（`seedTimeMinutes` / `seedRatio`）、单任务节点上限（`btMaxPeers`），以及默认订阅 GitHub 开源 `ngosang/trackerslist`（`trackers_best.txt` 并支持自定义追加）的一键 Tracker 更新，运行时通过 `aria2.changeGlobalOption` 实时生效。
+- **远程 `aria2` RPC：** 支持连接用户 PC/NAS 上的 aria2 JSON-RPC 服务（地址与可选密钥仅保存在本机 `downloads_config.json`）。
+- **HTTP(S) 直链：** 未配置 aria2 时，由纯 Dart `HttpDownloadBackend` 基于 `.part` 与 HTTP `Range` 断点续传直链下载。
+- **磁力 `followedBy` 与重启恢复：** `DownloadManager` 会追踪 aria2 磁力元数据阶段向实际载荷 GID 的 `followedBy` 跳转。应用重启或移动端回到前台（`AppLifecycleListener`）时自动与 aria2 核对状态，对丢失 GID 的未完成任务在原暂存目录续传，并完成中断的整理任务。
+
+## 手动复制文件的自动配对与整理
+
+自行下载番剧并复制到下载根目录（或桌面端外部目录）后，可前往 **管理 › 媒体库与整理 › 扫描整理**（`/media-library`）点击 **增量扫描**：
+
+- **下载任务**（`/downloads`，`DownloadTasksPage`）与 **媒体库与整理**（`/media-library`，`MediaLibraryPage`）拆分为归属 **管理** 大模块的独立子页面；**设置 › 下载与本地整理**（`DownloadSettingsPage`）仅保留纯配置项。两个子页面顶栏均可互相跳转并直达 `DownloadSettingsPage`。
+
+- `matchLocalMediaFiles` 解析集数与季度标记，去除封装噪音（`1080p`、`HEVC`、CRC32、字幕组标签），结合文件名与上级目录名对番剧标题、日文标题、`externalMeta` 别名、季序与已保存资源偏移打分，并自动配对同目录或 `Subs/` 下的外挂字幕。
+- 每条结果在移动任何文件前均展示置信度（`高置信`、`待确认`、`未匹配`）及目标路径预览，支持单行手动修正番剧与集数。
+- 可选择 **整理并移动**（移动视频与字幕并保持前缀对齐）或 **仅关联不移动**（就地索引，不改动原文件位置）。
+
+## 离线播放、字幕与同步隔离
+
+- 拥有本地或 SMB 副本的集数在观看页（`ResourcePicker`）集数网格中显示标识圆点，并在集数面板顶部展示 **本地就绪 / SMB** 播放卡片，跨全部已启用媒体库即时播放。
+- 播放前 `MyAnimeDownloadService.buildPlayableMediaSource` 会重新扫描同目录外挂字幕并填入 `AnimeMediaSource.externalSubtitles`。Android SAF 与 Android SMB 模式下，`SafStreamServer` 和 `SmbStreamServer` 通过仅限回环的 `127.0.0.1` HTTP Range 地址流式输出视频，同时将小型字幕复制到临时会话缓存；Windows 与 macOS 则分别通过 UNC 认证路径与 NetFS 挂载直接播放 SMB。
+- 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。
+
+## 多媒体库随库索引 DB 与 SMB 配置同步
+
+- **多媒体库支持（`MediaLibraryHub`）：** 支持同时挂载主本地目录、额外本地硬盘/SAF 目录以及多个 SMB/NAS 共享。可任选一个可写库（本地或 SMB）作为新下载的默认落盘目标，所有已启用媒体库共同汇总到观看页与媒体库页（本地离线副本排在 SMB 之前）。
+- **随媒体库存储的便携索引 DB（`.myanime_index.json`）：** 每个媒体库都在自身根目录保存增量索引（`<LibraryRoot>/.myanime_index.json`，采用临时文件原子替换避免 SMB 上 SQLite 锁损坏），并在本机 `<ApplicationSupportDirectory>/myapps_downloads/index_cache/` 保留镜像缓存。
+  - 另一台设备挂载同一 SMB 共享时，只需读取一次 `.myanime_index.json` 即可秒级识别全部已整理剧集，无需重扫文件夹。
+  - 增量扫描对比 `(relativePath, sizeBytes, modifiedAtMs)` 指纹，直接跳过未变更文件，仅对新增或变更视频执行配对。
+  - 只读 NAS 共享自动回退为仅更新本机镜像缓存，不会报错。
+- **SMB 配置同步（`media_sources.json`）：** 在 `lib/app/data_modules.dart` 中注册为可选的第 5 个无冲突 LWW 同步模块（仅在添加 SMB 媒体库时创建）。只同步非敏感共享定义（`host`、`port`、`share`、`basePath`、`username`、`domain`、`layout`、`readOnly`）；SMB 密码仅保存在本机 `downloads_config.json`，任务、本地路径、会话、随库 DB 与媒体文件均不参与同步、备份或 ZIP 导出。

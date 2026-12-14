@@ -750,6 +750,13 @@ packages:
       relative: true
     source: path
     version: "1.2.0"
+  myapps_downloads:
+    dependency: "direct main"
+    description:
+      path: "packages/myapps_downloads"
+      relative: true
+    source: path
+    version: "1.0.0"
   myapps_profile:
     dependency: "direct main"
     description:

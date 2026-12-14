@@ -286,6 +286,14 @@ three, under the same `.lock`, with its own `.sync_base/profile.json`.
 - Every profile save calls `AutoSyncService.notifySaved`, so the debounced sync runs shortly after an
   edit; after a sync or restore rewrites local data the profile provider reloads.
 
+## The media sources file
+
+Phase 2 registers an optional fifth module, `media_sources.json` (`mediaSources`), created only when the user configures an SMB/NAS media library (see [`features/downloads.md`](features/downloads.md)). It runs under the same `.lock` with its own `.sync_base/media_sources.json`.
+
+- **Conflict-free merge.** Entries are keyed by SMB library `id` and merged with `mergeKeyedSet` (later UTC `updatedAt` wins; a removal against `.sync_base/media_sources.json` stays removed; unknown keys survive).
+- **Non-secret only.** Only SMB share coordinates, display names, usernames, read-only flags, and organization layouts sync. SMB passwords stay strictly device-local in `downloads_config.json`; local folders, download tasks, sessions, media files, and per-library portable index DBs (`.myanime_index.json`) never enter `media_sources.json`.
+- **Cost and compatibility.** Adds one `GET media_sources.json` per sync (a 404 when no SMB share is configured); older builds ignore it. `sync_first` and `sync_conflict_finalize` goldens were re-recorded with only that single request added.
+
 ## Episode corrections (1.6.4)
 
 `Anime.episodeMapping` is source-bound user data and follows the existing anime-record sync and conflict flow. Saving a correction updates `modifiedAt`; refreshing `externalMeta.episodeCatalog` does not. Neither operation changes the WebDAV layout or enables automatic conflict resolution. Unknown nested directory, page and correction fields survive record preservation. Derived episode links are recomputed after sync from the current source, season information and corrections; temporary playback credentials and WebView profiles never enter the synced record.

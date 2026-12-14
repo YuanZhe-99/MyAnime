@@ -142,3 +142,10 @@ macOS 实现使用已发布的 1.2.0-beta.3 源码副本，并应用上游 PR [#
 media_kit 1.2.6／media_kit_video 2.0.1 提供原生播放；自 1.6.5 起应用在 media_kit 的 `Video` 之上绘制自己的控件，并保留其唤醒锁、后台暂停和全屏行为；flutter_inappwebview 6.2.0-beta.3 提供回退。Windows 构建需要 NuGet，运行需要 WebView2。上游 media_kit_libs_windows_video 1.0.11 仅包含 x64 libmpv/ANGLE。本地 MIT 授权副本保留上游 x64 校验值，在 ARM64 构建注册占位插件；media_kit_video 使用其上游无媒体库实现。ARM64 在媒体解析前直接选择网页播放器。其他原生初始化或解码失败也回退。缺少 WebView 支持时提供用户主动点击的浏览器入口。沿用 CI 的 MSVC 协程兼容宏（`build.yml` 中的 `CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS`）。使用 MSVC 14.51 的本地 Windows 构建需要在 `CL` 环境变量中设置同一个宏；若先前失败的构建留下了占用插件 PDB 的编译器进程，还要加上 `/FS`：`$env:CL = '/FS /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'`。
 
 WebView 固定为 6.2.0-beta.3：稳定版 6.1.5 使用了本项目 AGP 9.1.1 已删除的 Android ProGuard API；[上游版本已修复 AGP 9 兼容性](https://pub.dev/packages/flutter_inappwebview/versions/6.2.0-beta.3/changelog)。在完成设备播放验收前，预发布依赖仍属于平台验收风险。
+
+## 第二阶段下载与平台存储
+
+- **Windows（`full`）：** 通过原生目录选择器指定本地目录，并通过认证 UNC 路径（`SmbConnector`）接入 SMB 共享。在缺少上游 libmpv 的 Windows ARM64 上，`MyAnimeDownloadService.openLocalEntryInPlayer` 直接调用系统默认播放器打开本地视频，而不进入 WebView 回退。
+- **macOS（`full`）：** `DebugProfile.entitlements` 与 `Release.entitlements` 声明了 `com.apple.security.files.user-selected.read-write` 和 `com.apple.security.files.bookmarks.app-scope`；`AppDelegate.swift`（`com.yuanzhe.my_anime/downloads_macos`）负责重启后恢复安全作用域书签、通过 `NetFS` 挂载 SMB 共享与在访达中显示。
+- **Android（`full`）：** `DownloadsChannel.kt`（`com.yuanzhe.my_anime/downloads`）使用 SAF（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）持久化授权，通过 `smbj`（`SmbManager.kt`）连接 SMB2/SMB3 共享，通过仅限回环的 `SafStreamServer` / `SmbStreamServer` 向 `media_kit` 流式提供视频，并由 `DownloadForegroundService`（`foregroundServiceType="dataSync"`）维持后台下载。`android/app/build.gradle.kts` 解析 `dart-defines` 中的 `FLAVOR`，保证 `FLAVOR=store` 始终排除 `**/libaria2c.so`，并由 CI 中的 `tool/check_store_no_aria2.sh` 验证。
+- **iOS：** 第二阶段暂不支持 iOS，由 `DownloadCapability.isSupported` 关闭；`Info.plist` 保持不开启文件共享。见 [`features/downloads.md`](features/downloads.md)。

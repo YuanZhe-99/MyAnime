@@ -2525,4 +2525,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get aiSettingsEntryDesc => 'AIソース・モデル・技術情報';
+
+  @override
+  String get episodeOpenExternal => '外部プレーヤーで開く';
 }

@@ -120,6 +120,28 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 自动分类（1.6.0，M4）。见
 [../features/categories-and-recommendations.md](../features/categories-and-recommendations.md)。
 
+## features/downloads/
+
+| 源文件 | 页面 | 声明数 | Tier A 计数 |
+|---|---|---|---|
+| `lib/features/downloads/models/synced_media_sources.dart` | [features/downloads/models/synced_media_sources.md](features/downloads/models/synced_media_sources.md) | 2 | 2 |
+| `lib/features/downloads/services/android_saf_filesystem.dart` | [features/downloads/services/android_saf_filesystem.md](features/downloads/services/android_saf_filesystem.md) | 6 | 3 |
+| `lib/features/downloads/services/android_smb_filesystem.dart` | [features/downloads/services/android_smb_filesystem.md](features/downloads/services/android_smb_filesystem.md) | 3 | 2 |
+| `lib/features/downloads/services/aria2_process_manager.dart` | [features/downloads/services/aria2_process_manager.md](features/downloads/services/aria2_process_manager.md) | 4 | 3 |
+| `lib/features/downloads/services/desktop_smb_connector.dart` | [features/downloads/services/desktop_smb_connector.md](features/downloads/services/desktop_smb_connector.md) | 2 | 1 |
+| `lib/features/downloads/services/download_capability.dart` | [features/downloads/services/download_capability.md](features/downloads/services/download_capability.md) | 4 | 1 |
+| `lib/features/downloads/services/download_config.dart` | [features/downloads/services/download_config.md](features/downloads/services/download_config.md) | 5 | 1 |
+| `lib/features/downloads/services/download_service.dart` | [features/downloads/services/download_service.md](features/downloads/services/download_service.md) | 10 | 8 |
+| `lib/features/downloads/services/macos_downloads_bridge.dart` | [features/downloads/services/macos_downloads_bridge.md](features/downloads/services/macos_downloads_bridge.md) | 3 | 2 |
+| `lib/features/downloads/services/media_sources_merge.dart` | [features/downloads/services/media_sources_merge.md](features/downloads/services/media_sources_merge.md) | 3 | 2 |
+| `lib/features/downloads/services/media_sources_store.dart` | [features/downloads/services/media_sources_store.md](features/downloads/services/media_sources_store.md) | 3 | 1 |
+| `lib/features/downloads/views/download_settings_page.dart` | [features/downloads/views/download_settings_page.md](features/downloads/views/download_settings_page.md) | 4 | 1 |
+| `lib/features/downloads/views/download_tasks_page.dart` | [features/downloads/views/download_tasks_page.md](features/downloads/views/download_tasks_page.md) | 3 | 1 |
+| `lib/features/downloads/views/downloads_page.dart` | [features/downloads/views/downloads_page.md](features/downloads/views/downloads_page.md) | 1 | 0 |
+| `lib/features/downloads/views/media_library_page.dart` | [features/downloads/views/media_library_page.md](features/downloads/views/media_library_page.md) | 4 | 2 |
+
+第二阶段本机下载、目录整理与手动复制自动配对（仅限 Windows/macOS/Android `full` 构建；iOS 与 `store` 排除）。见 [../features/downloads.md](../features/downloads.md)。
+
 ## features/kana/
 
 | 源文件 | 页面 | 声明数 | Tier A 计数 |

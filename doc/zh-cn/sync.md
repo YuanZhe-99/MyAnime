@@ -162,6 +162,14 @@ WebDAV 页面上的前台同步操作——手动同步、冲突最终化上传�
 - **开销。**每次同步多一次 `GET profile.json`（从未设置个人资料的片库会得到 404）；已录制的 WebDAV 记录 `sync_first` 和 `sync_conflict_finalize` 已重新录制，只多了这一个请求。
 - 每次保存个人资料都会调用 `AutoSyncService.notifySaved`，因此防抖同步会在编辑后不久运行；同步或恢复重写本地数据后，个人资料 provider 会重新加载。
 
+## 媒体来源文件
+
+第二阶段注册了可选的第五个模块 `media_sources.json`（`mediaSources`），仅在用户配置 SMB/NAS 媒体库时创建（见 [`features/downloads.md`](features/downloads.md)）。它处在同一个 `.lock` 下，并拥有独立的 `.sync_base/media_sources.json`。
+
+- **无冲突合并。** 条目按 SMB 媒体库 `id` 索引，使用 `mergeKeyedSet` 合并（较新的 UTC `updatedAt` 胜出；相对 `.sync_base/media_sources.json` 的删除保持删除；未知键保留）。
+- **仅含非敏感配置。** 仅同步 SMB 共享地址、显示名称、用户名、只读标记与整理规则。SMB 密码严格保存在本机 `downloads_config.json`；本地目录、下载任务、会话、媒体文件及随媒体库存储的便携索引 DB（`.myanime_index.json`）绝不进入 `media_sources.json`。
+- **开销与兼容性。** 每次同步增加一次 `GET media_sources.json`（未配置 SMB 时返回 404）；旧版构建自动忽略。已重新录制 `sync_first` 与 `sync_conflict_finalize` 黄金文件，仅增加该单条请求。
+
 ## 集数校正（1.6.4）
 
 `Anime.episodeMapping` 是绑定来源的用户数据，沿用现有番剧记录的同步及冲突流程。保存校正会更新 `modifiedAt`，刷新 `externalMeta.episodeCatalog` 不会。两者均不改变 WebDAV 布局，也不启用自动冲突解决。记录保留过程会保留目录、页面和校正中的未知嵌套字段。同步后按当前来源、季信息和校正重新计算分集链接；临时播放凭据和 WebView 配置不进入同步记录。

@@ -2497,6 +2497,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get aiSettingsEntryDesc => 'AI 来源、模型与技术详情';
+
+  @override
+  String get episodeOpenExternal => '用外部播放器打开';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -4992,4 +4995,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get aiSettingsEntryDesc => 'AI 來源、模型與技術細節';
+
+  @override
+  String get episodeOpenExternal => '使用外部播放器開啟';
 }

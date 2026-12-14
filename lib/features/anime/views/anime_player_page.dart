@@ -43,15 +43,17 @@ class AnimePlayerPage extends StatefulWidget {
   final AnimeNativePlayer Function()? playerFactory;
   final Future<bool> Function()? websiteAvailable;
   final Future<AnimeExternalSubtitle?> Function()? pickExternalSubtitle;
+  final Future<void> Function(String pageUrl)? onOpenExternal;
 
   /// Purpose: Open one episode with native-first playback and website fallback.
   /// Inputs: Initial page and its local episode number, the record id,
-  /// and manually selectable episodes.
+  /// manually selectable episodes, and optional local external-player hook.
   /// Returns: Playback route.
   /// Side effects: None until mounted.
   /// Notes: Since 1.6.5 native playback records a synced resume point and
   /// marks a numbered episode watched past 95%; without `animeId` nothing is
-  /// recorded. The website player records nothing.
+  /// recorded. The website player records nothing. Local playback uses
+  /// path-free `local://` logical URLs so filesystem paths never enter synced progress.
   const AnimePlayerPage({
     super.key,
     required this.page,
@@ -62,6 +64,7 @@ class AnimePlayerPage extends StatefulWidget {
     this.playerFactory,
     this.websiteAvailable,
     this.pickExternalSubtitle,
+    this.onOpenExternal,
   });
 
   /// Purpose: Create playback lifecycle state.
@@ -310,15 +313,30 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
       );
   }
 
+  /// Whether the current page URL is an external HTTP(S) web page (vs. `local://` offline media).
+  bool get _isWebPageUrl {
+    final scheme = Uri.tryParse(_page.url)?.scheme.toLowerCase();
+    return scheme == 'http' || scheme == 'https';
+  }
+
   /// Purpose: Move once from native playback to the same episode's website.
   /// Inputs: None.
   /// Returns: Completion.
   /// Side effects: Saves progress, disposes native playback and checks the
   /// Windows WebView runtime.
-  /// Notes: A failed website never triggers another native attempt automatically.
+  /// Notes: Local (`local://`) media never attempts WebView fallback; it surfaces the failed/external state directly.
   Future<void> _fallback() async {
     if (_web || !mounted || !AppFlavor.isFull) return;
     final generation = ++_generation;
+    if (!_isWebPageUrl) {
+      setState(() {
+        _web = false;
+        _webReady = false;
+        _failed = true;
+      });
+      await _release();
+      return;
+    }
     setState(() {
       _web = true;
       _failed = false;
@@ -404,20 +422,27 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
       appBar: AppBar(
         title: Text(_page.title),
         actions: [
-          if (AppFlavor.isFull && !_web)
+          if (AppFlavor.isFull && !_web && _isWebPageUrl)
             IconButton(
               onPressed: _fallback,
               tooltip: l10n.episodeWebPlayer,
               icon: const Icon(Icons.web),
             ),
-          IconButton(
-            onPressed: () => launchUrl(
-              Uri.parse(_page.url),
-              mode: LaunchMode.externalApplication,
+          if (_isWebPageUrl)
+            IconButton(
+              onPressed: () => launchUrl(
+                Uri.parse(_page.url),
+                mode: LaunchMode.externalApplication,
+              ),
+              tooltip: l10n.episodeBrowser,
+              icon: const Icon(Icons.open_in_browser),
+            )
+          else if (widget.onOpenExternal != null)
+            IconButton(
+              onPressed: () => widget.onOpenExternal!(_page.url),
+              tooltip: l10n.episodeOpenExternal,
+              icon: const Icon(Icons.open_in_new),
             ),
-            tooltip: l10n.episodeBrowser,
-            icon: const Icon(Icons.open_in_browser),
-          ),
           if (AppFlavor.isFull && widget.playlist.length > 1)
             PopupMenuButton<String>(
               icon: const Icon(Icons.playlist_play),
@@ -450,7 +475,20 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
           if (_failed)
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Text(l10n.episodePlaybackFailed),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l10n.episodePlaybackFailed),
+                  if (!_isWebPageUrl && widget.onOpenExternal != null) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => widget.onOpenExternal!(_page.url),
+                      icon: const Icon(Icons.open_in_new),
+                      label: Text(l10n.episodeOpenExternal),
+                    ),
+                  ],
+                ],
+              ),
             ),
           Expanded(
             child: !AppFlavor.isFull

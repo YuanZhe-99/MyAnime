@@ -3,6 +3,7 @@ package com.yuanzhe.my_anime
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import com.yuanzhe.my_anime.downloads.DownloadsChannel
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -10,6 +11,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private var fileOpenChannel: MethodChannel? = null
+    private var downloadsChannel: DownloadsChannel? = null
 
 
     /**
@@ -74,8 +76,38 @@ class MainActivity : FlutterActivity() {
             }
 
 
+        downloadsChannel = DownloadsChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+
         // Handle file open from launch intent
         handleIntent(intent)
+    }
+
+    /**
+     * Purpose: Forward SAF directory picker results to `DownloadsChannel`.
+     * Inputs: `requestCode`, `resultCode`, `data`.
+     * Returns: None.
+     * Side effects: Completes pending SAF pick requests when matched.
+     * Notes: Falls through to `FlutterActivity` for all other request codes.
+     */
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (downloadsChannel?.onActivityResult(requestCode, resultCode, data) == true) {
+            return
+        }
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    /**
+     * Purpose: Release Android download channel and loopback SAF stream server on teardown.
+     * Inputs: None.
+     * Returns: None.
+     * Side effects: Stops `SafStreamServer` and detaches `DownloadsChannel`.
+     * Notes: None.
+     */
+    override fun onDestroy() {
+        downloadsChannel?.dispose()
+        downloadsChannel = null
+        super.onDestroy()
     }
 
 

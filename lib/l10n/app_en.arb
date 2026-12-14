@@ -885,5 +885,7 @@
   "settingsWidgetStrip": "Strip widget",
   "@settingsWidgetStrip": { "description": "Widget settings page: section for the 2×1 strip widget." },
   "aiSettingsEntryDesc": "AI source, models and technical details",
-  "@aiSettingsEntryDesc": { "description": "Settings: subtitle of the row that opens the AI settings page." }
+  "@aiSettingsEntryDesc": { "description": "Settings: subtitle of the row that opens the AI settings page." },
+  "episodeOpenExternal": "Open in external player",
+  "@episodeOpenExternal": { "description": "Player action opening a local video file in the operating system's default media player." }
 }

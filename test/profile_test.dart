@@ -117,8 +117,8 @@ void main() {
   });
 
   group('module', () {
-    test('is registered last with frozen names', () {
-      final module = animeModuleRegistry.modules.last;
+    test('is registered fourth with frozen names', () {
+      final module = animeModuleRegistry.modules[3];
       expect(module.fileName, 'profile.json');
       expect(module.moduleId, 'profile');
       expect(ProfileStore.fileName, profileFileName);

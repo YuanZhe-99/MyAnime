@@ -14,6 +14,8 @@ import 'features/ai/services/on_device_ai_service.dart';
 import 'features/categories/services/category_service.dart';
 import 'features/anime/models/metadata_update.dart';
 import 'features/anime/services/metadata_update_service.dart';
+import 'features/downloads/services/download_capability.dart';
+import 'features/downloads/services/download_service.dart';
 import 'shared/services/auto_sync_service.dart';
 import 'shared/services/backup_service.dart';
 import 'shared/services/file_open_service.dart';
@@ -77,6 +79,14 @@ void main(List<String> args) async {
     if (policy != MetadataUpdatePolicy.off) {
       unawaited(MetadataUpdateService.instance.start());
     }
+  }
+
+  // Initialize device-local Phase 2 downloads & recovery (Windows/macOS/Android full builds only).
+  if (DownloadCapability.isSupported) {
+    unawaited(MyAnimeDownloadService.instance.ensureInitialized());
+    AppLifecycleListener(
+      onResume: () => unawaited(MyAnimeDownloadService.instance.onAppResumed()),
+    );
   }
 
   // Initialize file open handler (MethodChannel for mobile file associations)

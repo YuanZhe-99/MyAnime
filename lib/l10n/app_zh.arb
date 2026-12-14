@@ -837,5 +837,6 @@
   "settingsWidgetsDesc": "分别设置各小组件的字号，并附预览",
   "settingsWidgetLarge": "大号小组件",
   "settingsWidgetStrip": "横条小组件",
-  "aiSettingsEntryDesc": "AI 来源、模型与技术详情"
+  "aiSettingsEntryDesc": "AI 来源、模型与技术详情",
+  "episodeOpenExternal": "用外部播放器打开"
 }

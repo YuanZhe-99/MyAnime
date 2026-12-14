@@ -50,8 +50,10 @@
   authorization: <basic-auth>
 === [9] GET /dav/files/u/MyAnime/profile.json -> 404
   authorization: <basic-auth>
-=== [10] GET /dav/files/u/MyAnime/.lock -> 200
+=== [10] GET /dav/files/u/MyAnime/media_sources.json -> 404
   authorization: <basic-auth>
-=== [11] DELETE /dav/files/u/MyAnime/.lock -> 204
+=== [11] GET /dav/files/u/MyAnime/.lock -> 200
+  authorization: <basic-auth>
+=== [12] DELETE /dav/files/u/MyAnime/.lock -> 204
   authorization: <basic-auth>
   if-match: "<etag>"
