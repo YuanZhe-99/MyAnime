@@ -2,7 +2,7 @@
 
 优先原生播放，以代次标识隔离异步结果，限定解析和启动时间，立即释放解码器，并单向回退网页。清理错误不会阻断回退。依赖注入支持确定性生命周期测试。网页失败时提供浏览器入口，不循环重试。
 
-自 1.6.5 起，原生播放在视频之上绘制 [`anime_player_controls.dart`](anime_player_controls.md)，并通过 `PlaybackProgressService` 记录同步的续播位置：媒体每前进五秒、暂停时，以及在 `_release` 中释放解码器之前——这涵盖了离开、切换分集和回退到网页。超过 95% 时删除该条目，带编号的集会被标记为已看，每次会话一次。首次得知时长时，已存的续播位置被应用一次，并由提示条提供从头播放。从菜单选择的速度沿用到本次会话的下一集。网页播放器不记录任何内容，没有 `animeId` 时也不记录。
+自 1.6.5 起，原生播放在视频之上绘制 [`anime_player_controls.dart`](anime_player_controls.md)，并通过 `PlaybackProgressService` 记录同步的续播位置：媒体每前进五秒、暂停时，以及在 `_release` 中释放解码器之前——这涵盖了离开、切换分集和回退到网页。超过 95% 时删除该条目，带编号的集会被标记为已看，每次会话一次。首次得知时长时，将 `PlaybackProgressService` 与可选 `resolveInitialResume`（便携 `.myanime_index.json` 媒体库进度）按最新 `updatedAt` 合并后应用一次（在真实 `libmpv` HTTP/SMB 流上支持首帧单次校验补跳），并由提示条提供从头播放。可选 `onProgressChanged` 同时在暂停、完成、切集与退出时通知调用方更新随库进度。从菜单选择的速度沿用到本次会话的下一集。网页播放器不记录任何内容，没有 `animeId` 时不写入 `playback_progress.json`。
 
 ## 声明
 

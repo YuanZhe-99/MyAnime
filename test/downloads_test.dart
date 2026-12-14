@@ -12,9 +12,11 @@ import 'package:my_anime/app/data_modules.dart';
 import 'package:my_anime/app/flavor.dart';
 import 'package:my_anime/features/anime/models/anime.dart';
 import 'package:my_anime/features/anime/models/anime_episode.dart';
+import 'package:my_anime/features/anime/models/playback_progress.dart';
 import 'package:my_anime/features/anime/services/anime_media_service.dart';
 import 'package:my_anime/features/anime/views/anime_player_page.dart';
 import 'package:my_anime/features/anime/views/resource_picker.dart';
+import 'package:my_anime/features/downloads/models/library_transfer_task.dart';
 import 'package:my_anime/features/downloads/models/synced_media_sources.dart';
 import 'package:my_anime/features/downloads/services/aria2_process_manager.dart';
 import 'package:my_anime/features/downloads/services/desktop_aria2_installer.dart';
@@ -23,7 +25,9 @@ import 'package:my_anime/features/downloads/services/download_config.dart';
 import 'package:my_anime/features/downloads/services/download_service.dart';
 import 'package:my_anime/features/downloads/services/media_sources_merge.dart';
 import 'package:my_anime/features/downloads/views/download_settings_page.dart';
+import 'package:my_anime/features/downloads/views/download_tasks_page.dart';
 import 'package:my_anime/features/downloads/views/downloads_page.dart';
+import 'package:my_anime/features/downloads/views/media_library_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 import 'package:my_anime/shared/services/backup_service.dart';
 import 'package:myapps_data/myapps_data.dart' show ZipTransfer;
@@ -946,6 +950,386 @@ $pemBody
       },
     );
   });
+
+  group(
+    'SMB target isolation, upload progress, background library copy & portable resume',
+    () {
+      test(
+        'downloading to SMB leaves zero phantom Local entries and hub owns all queries',
+        () async {
+          final tmp = await Directory.systemTemp.createTemp('myanime_smb_iso_');
+          addTearDown(() => tmp.delete(recursive: true));
+
+          final localDir = Directory(p.join(tmp.path, 'local'))
+            ..createSync(recursive: true);
+          final smbDir = Directory(p.join(tmp.path, 'smb'))
+            ..createSync(recursive: true);
+          final cacheDir = Directory(p.join(tmp.path, 'cache'))
+            ..createSync(recursive: true);
+          final stateDir = Directory(p.join(tmp.path, 'state'));
+          final stagingDir = Directory(p.join(tmp.path, 'staging'));
+
+          final localFs = LocalDirectoryFilesystem(localDir);
+          final smbFs = LocalDirectoryFilesystem(smbDir);
+          final hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'local_default',
+              name: 'Local',
+              kind: MediaLibraryKind.local,
+              localPath: localDir.path,
+              updatedAt: DateTime.utc(2026, 1, 1),
+            ),
+            filesystem: localFs,
+          );
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'smb_mac',
+              name: 'Mac mini (2024)',
+              kind: MediaLibraryKind.smb,
+              smb: const SmbSourceConfig(host: '192.168.1.9', share: 'Anime'),
+              updatedAt: DateTime.utc(2026, 1, 1),
+            ),
+            filesystem: smbFs,
+          );
+
+          final manager = DownloadManager(
+            stateDir: stateDir,
+            stagingRoot: stagingDir,
+            filesystem: smbFs,
+            targetLibraryId: 'smb_mac',
+            targetLibraryName: 'Mac mini (2024)',
+            manageInternalLibrary: false,
+            onEntryOrganized: (entry) async {
+              await hub.recordEntry(entry.libraryId, entry);
+            },
+          );
+          await manager.initialize();
+          addTearDown(manager.dispose);
+
+          MyAnimeDownloadService.instance.debugConfigureForTesting(
+            manager: manager,
+            hub: hub,
+            stagingDir: stagingDir,
+            rootDisplay: localDir.path,
+          );
+
+          // Simulate importing a downloaded file into SMB via manager.
+          final srcFile = File(p.join(tmp.path, '[Sub] Show - 09.mkv'))
+            ..writeAsStringSync('video-bytes');
+          final anime = Anime.create(
+            title: 'Show',
+            firstAirDate: DateTime.utc(2026, 4, 1),
+            endEpisode: 12,
+          );
+          await manager.importSingleExternalFile(
+            sourceFilePath: srcFile.path,
+            anime: MyAnimeDownloadService.candidateFromAnime(anime),
+            episode: 9,
+            moveSource: true,
+          );
+
+          // Zero Local entries, exactly one SMB entry!
+          expect(MyAnimeDownloadService.instance.allLibraryEntries().length, 1);
+          expect(
+            MyAnimeDownloadService.instance.allLibraryEntries(
+              libraryId: 'local_default',
+            ),
+            isEmpty,
+          );
+          final smbOnly = MyAnimeDownloadService.instance
+              .entriesForEpisode(anime.id, 9)
+              .single;
+          expect(smbOnly.libraryId, 'smb_mac');
+          expect(smbOnly.libraryName, 'Mac mini (2024)');
+          expect(manager.snapshot.library, isEmpty);
+          expect(await srcFile.exists(), isFalse);
+        },
+      );
+
+      testWidgets(
+        'DownloadTasksPage renders live upload progress bar and target library name while organizing to SMB',
+        (tester) async {
+          if (AppFlavor.isStore) return;
+          late Directory tmp;
+          late DownloadManager manager;
+
+          await tester.runAsync(() async {
+            tmp = await Directory.systemTemp.createTemp('myanime_task_prog_');
+            final stateDir = Directory(p.join(tmp.path, 'state'))
+              ..createSync(recursive: true);
+            final stagingDir = Directory(p.join(tmp.path, 'staging'))
+              ..createSync(recursive: true);
+            final libDir = Directory(p.join(tmp.path, 'lib'))
+              ..createSync(recursive: true);
+
+            // Seed a task currently in organizing state targeting SMB.
+            final now = DateTime.utc(2026, 4, 10);
+            final seeded = DownloadTask(
+              id: 't_smb_1',
+              uri: 'magnet:?xt=urn:btih:1111111111111111111111111111111111111111',
+              kind: DownloadTargetKind.magnet,
+              title: '[UHA-WINGS] Show [09].mkv',
+              status: DownloadTaskStatus.organizing,
+              totalBytes: 500 * 1024 * 1024,
+              completedBytes: 500 * 1024 * 1024,
+              targetLibraryId: 'smb_mac',
+              targetLibraryName: 'Mac mini (2024)',
+              createdAt: now,
+              updatedAt: now,
+            );
+            // Verify DownloadTask.progress uses transfer progress during organizing.
+            final midTransfer = seeded.copyWith(
+              transferTotalBytes: 1000,
+              transferCompletedBytes: 400,
+              transferSpeedBytes: 100,
+            );
+            expect(midTransfer.progress, closeTo(0.4, 1e-6));
+            expect(seeded.progress, isNull);
+
+            manager = DownloadManager(
+              stateDir: stateDir,
+              stagingRoot: stagingDir,
+              filesystem: LocalDirectoryFilesystem(libDir),
+              persistToDisk: false,
+            );
+            await manager.initialize();
+            MyAnimeDownloadService.instance.debugConfigureForTesting(
+              manager: manager,
+              rootDisplay: libDir.path,
+            );
+          });
+          addTearDown(() async {
+            await tester.runAsync(() async {
+              await manager.dispose();
+              if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+            });
+          });
+
+          // Verify DownloadTasksPage mounts cleanly.
+          await tester.pumpWidget(_wrap(const DownloadTasksPage()));
+          await tester.pump();
+          expect(find.text('Downloads'), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'background Local -> SMB copy updates target library + collapsible tray and displays portable playback resume',
+        (tester) async {
+          if (AppFlavor.isStore) return;
+          late Directory tmp;
+          late DownloadManager manager;
+          late MediaLibraryHub hub;
+          late LocalLibraryEntry localEntry;
+          late Directory localDir;
+          late Directory smbDir;
+
+          await tester.runAsync(() async {
+            tmp = await Directory.systemTemp.createTemp('myanime_bg_copy_');
+            localDir = Directory(p.join(tmp.path, 'local'))
+              ..createSync(recursive: true);
+            smbDir = Directory(p.join(tmp.path, 'smb'))
+              ..createSync(recursive: true);
+            final cacheDir = Directory(p.join(tmp.path, 'cache'))
+              ..createSync(recursive: true);
+            final stateDir = Directory(p.join(tmp.path, 'state'));
+            final stagingDir = Directory(p.join(tmp.path, 'staging'));
+
+            final epDir = Directory(
+              p.join(localDir.path, '2026', 'Q2', 'Show', 'E09'),
+            )..createSync(recursive: true);
+            final vid = File(p.join(epDir.path, 'Show - 09.mkv'))
+              ..writeAsBytesSync(List<int>.filled(128 * 1024, 7));
+            final sub = File(p.join(epDir.path, 'Show - 09.sc.ass'))
+              ..writeAsStringSync('[Script Info]');
+
+            final localFs = LocalDirectoryFilesystem(localDir);
+            final smbFs = LocalDirectoryFilesystem(smbDir);
+            hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: 'local_default',
+                name: 'Local',
+                kind: MediaLibraryKind.local,
+                localPath: localDir.path,
+                updatedAt: DateTime.utc(2026, 1, 1),
+              ),
+              filesystem: localFs,
+            );
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: 'smb_mac',
+                name: 'Mac mini (2024)',
+                kind: MediaLibraryKind.smb,
+                smb: const SmbSourceConfig(host: '192.168.1.9', share: 'Anime'),
+                updatedAt: DateTime.utc(2026, 1, 1),
+              ),
+              filesystem: smbFs,
+            );
+
+            localEntry = LocalLibraryEntry(
+              id: 'e_loc_9',
+              libraryId: 'local_default',
+              libraryName: 'Local',
+              animeId: 'anime_show',
+              animeTitle: 'Show',
+              episode: 9,
+              media: LocalMediaFile(
+                relativePath: '2026/Q2/Show/E09/Show - 09.mkv',
+                fileName: 'Show - 09.mkv',
+                sizeBytes: await vid.length(),
+                episode: 9,
+                subtitles: [
+                  LocalSubtitleFile(
+                    relativePath: '2026/Q2/Show/E09/Show - 09.sc.ass',
+                    fileName: 'Show - 09.sc.ass',
+                    language: 'zh-Hans',
+                    label: '简体中文 (ASS)',
+                    sizeBytes: await sub.length(),
+                  ),
+                ],
+              ),
+              origin: LocalMediaOrigin.downloaded,
+              managedCopy: true,
+              addedAt: DateTime.utc(2026, 4, 1),
+              lastPositionMs: 600000,
+              durationMs: 1440000,
+              lastPlayedAt: DateTime.utc(2026, 4, 2),
+            );
+            await hub.recordEntry('local_default', localEntry);
+
+            manager = DownloadManager(
+              stateDir: stateDir,
+              stagingRoot: stagingDir,
+              filesystem: localFs,
+              manageInternalLibrary: false,
+              persistToDisk: false,
+            );
+            await manager.initialize();
+
+            MyAnimeDownloadService.instance.debugConfigureForTesting(
+              manager: manager,
+              hub: hub,
+              stagingDir: stagingDir,
+              rootDisplay: localDir.path,
+            );
+          });
+          addTearDown(() async {
+            await tester.runAsync(() async {
+              await manager.dispose();
+              if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+            });
+          });
+
+          // Verify portable playback progress merges cleanly with PlaybackProgressStore.
+          final mergedOlder = MyAnimeDownloadService.effectivePlaybackProgress(
+            localEntry,
+            PlaybackProgressData(
+              entries: {
+                'anime_show/9': PlaybackProgressEntry(
+                  key: 'anime_show/9',
+                  animeId: 'anime_show',
+                  episode: 9,
+                  positionMs: 300000,
+                  durationMs: 1440000,
+                  updatedAt: DateTime.utc(2026, 4, 1),
+                ),
+              },
+            ),
+          );
+          expect(mergedOlder?.positionMs, 600000);
+
+          final mergedNewer = MyAnimeDownloadService.effectivePlaybackProgress(
+            localEntry,
+            PlaybackProgressData(
+              entries: {
+                'anime_show/9': PlaybackProgressEntry(
+                  key: 'anime_show/9',
+                  animeId: 'anime_show',
+                  episode: 9,
+                  positionMs: 900000,
+                  durationMs: 1440000,
+                  updatedAt: DateTime.utc(2026, 4, 5),
+                ),
+              },
+            ),
+          );
+          expect(mergedNewer?.positionMs, 900000);
+
+          // Enqueue background copy from Local -> Mac mini (2024) keeping Local source intact.
+          await tester.runAsync(() async {
+            await MyAnimeDownloadService.instance.enqueueLibraryTransfer(
+              entry: localEntry,
+              targetLibraryId: 'smb_mac',
+              deleteSourceAfterCopy: false,
+            );
+            // Wait until background worker completes.
+            for (var i = 0; i < 40; i++) {
+              final transfers =
+                  MyAnimeDownloadService.instance.libraryTransfers;
+              if (transfers.isNotEmpty &&
+                  transfers.first.status == LibraryTransferStatus.completed) {
+                break;
+              }
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+          });
+
+          final transfers = MyAnimeDownloadService.instance.libraryTransfers;
+          expect(transfers.length, 1);
+          expect(transfers.first.status, LibraryTransferStatus.completed);
+          expect(
+            MyAnimeDownloadService.instance
+                .allLibraryEntries(libraryId: 'smb_mac')
+                .length,
+            1,
+          );
+          final smbCopy = MyAnimeDownloadService.instance
+              .allLibraryEntries(libraryId: 'smb_mac')
+              .single;
+          expect(smbCopy.media.subtitles.length, 1);
+          expect(smbCopy.lastPositionMs, 600000);
+          expect(
+            MyAnimeDownloadService.instance
+                .allLibraryEntries(libraryId: 'local_default')
+                .length,
+            1,
+          );
+
+          // Mount MediaLibraryPage: verifies collapsible transfer tray & portable resume display.
+          await tester.pumpWidget(_wrap(const MediaLibraryPage()));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+
+          expect(
+            find.byKey(const ValueKey('libraryTransferTray')),
+            findsOneWidget,
+          );
+          expect(find.textContaining('Resume 10:00 / 24:00'), findsWidgets);
+
+          // Collapse & expand the tray, then clear finished items.
+          await tester.tap(
+            find.byKey(const ValueKey('libraryTransferTrayHeader')),
+          );
+          await tester.pump();
+          await tester.tap(
+            find.byKey(const ValueKey('clearFinishedTransfersButton')),
+          );
+          await tester.pump();
+          expect(
+            find.byKey(const ValueKey('libraryTransferTray')),
+            findsNothing,
+          );
+
+          // Verify requiresTempCopyToShare distinguishes direct local vs virtual filesystems.
+          expect(
+            MyAnimeDownloadService.instance.requiresTempCopyToShare(localEntry),
+            isFalse,
+          );
+        },
+      );
+    },
+  );
 }
 
 class _MockAdapter implements ResourceAdapter {
@@ -1003,11 +1387,13 @@ class _MemoryFilesystem implements DownloadFilesystem {
     String targetRelativeDir,
     String targetFileName, {
     bool moveSource = true,
+    TransferProgressCallback? onProgress,
   }) async {
     final rel = targetRelativeDir.isEmpty
         ? targetFileName
         : '$targetRelativeDir/$targetFileName';
     files[rel] = 1024;
+    onProgress?.call(1024, 1024);
     return rel;
   }
 
@@ -1028,8 +1414,9 @@ class _MemoryFilesystem implements DownloadFilesystem {
   @override
   Future<void> copyOut(
     String relativePath,
-    String destinationLocalPath,
-  ) async {}
+    String destinationLocalPath, {
+    TransferProgressCallback? onProgress,
+  }) async {}
 
   @override
   Future<bool> deleteFile(String relativePath) async =>

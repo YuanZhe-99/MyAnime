@@ -25,19 +25,29 @@ class DownloadForegroundService : Service() {
         private const val EXTRA_ACTIVE_COUNT = "activeCount"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_PROGRESS = "progress"
+        private const val EXTRA_CONTENT_TITLE = "contentTitle"
 
         /**
-         * Purpose: Start or update the active download notification, or stop the service when idle.
-         * Inputs: `context`, `activeCount`, current task `title` and optional `progress` (`0..100` or `-1` indeterminate).
+         * Purpose: Start or update the active download/transfer notification, or stop the service when idle.
+         * Inputs: `context`, `activeCount`, current task `title`, optional `progress` (`0..100` or `-1` indeterminate), and optional `contentTitle`.
          * Returns: None.
          * Side effects: Starts/updates or stops `DownloadForegroundService`.
          * Notes: Swallows background-start restrictions cleanly if the OS blocks foreground promotion.
          */
-        fun update(context: Context, activeCount: Int, title: String, progress: Int) {
+        fun update(
+            context: Context,
+            activeCount: Int,
+            title: String,
+            progress: Int,
+            contentTitle: String? = null
+        ) {
             val intent = Intent(context, DownloadForegroundService::class.java).apply {
                 putExtra(EXTRA_ACTIVE_COUNT, activeCount)
                 putExtra(EXTRA_TITLE, title)
                 putExtra(EXTRA_PROGRESS, progress)
+                if (!contentTitle.isNullOrEmpty()) {
+                    putExtra(EXTRA_CONTENT_TITLE, contentTitle)
+                }
             }
             if (activeCount <= 0) {
                 context.stopService(intent)
@@ -101,7 +111,10 @@ class DownloadForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val contentTitle = if (activeCount == 1) {
+        val customContentTitle = intent?.getStringExtra(EXTRA_CONTENT_TITLE)
+        val contentTitle = if (!customContentTitle.isNullOrEmpty()) {
+            customContentTitle
+        } else if (activeCount == 1) {
             "Downloading 1 item"
         } else {
             "Downloading $activeCount items"

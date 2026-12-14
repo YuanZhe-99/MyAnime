@@ -14,6 +14,10 @@
 | `MyAnimeDownloadService.scanForLocalMedia` / `applyOrganizeProposals` | 方法 | A | 扫描下载目录或外部文件夹，自动配对手动复制的视频与字幕，执行整理移动或就地关联。 |
 | `MyAnimeDownloadService.buildPlayableMediaSource` | 方法 | A | 刷新同目录外挂字幕并构建仅驻留内存的 `AnimeMediaSource`（直连路径或 Android SAF 回环流）。 |
 | `MyAnimeDownloadService.logicalUrlFor` | 静态方法 | A | 生成不含路径的 `local://` 逻辑标识，避免本地路径泄露至同步的 `playback_progress.json`。 |
-| `MyAnimeDownloadService.openLocalEntryInPlayer` | 方法 | A | 在 `AnimePlayerPage` 启动离线播放（Windows ARM64 直接调用系统播放器）。 |
+| `MyAnimeDownloadService.openLocalEntryInPlayer` | 方法 | A | 在 `AnimePlayerPage` 启动离线/SMB 播放（播放列表去重、同步与随库续播回调，Windows ARM64 直接调用系统播放器）。 |
+| `MyAnimeDownloadService.enqueueLibraryTransfer` / `enqueueLibraryTransferBatch` / `cancelLibraryTransfer` / `retryLibraryTransfer` | 方法 | A | 管理后台串行库间复制/移动队列（含视频与外挂字幕、实时进度速率及 Android 前台服务保活）。 |
+| `MyAnimeDownloadService.writableTargetLibraries` / `dismissLibraryTransfer` / `clearFinishedLibraryTransfers` | 方法 | B | 查询可写在线目标媒体库并清理传输收纳栏中的已结束任务。 |
+| `MyAnimeDownloadService.requiresTempCopyToShare` / `prepareEntryForShare` / `revealOrShareEntry` | 方法 | A | 定位本地文件，或对 SMB/SAF 条目展示可取消的实时缓存进度弹窗后再调起系统分享。 |
+| `MyAnimeDownloadService.effectivePlaybackProgress` / `recordEntryPlaybackProgress` | 方法 | A | 按最新 `updatedAt` 合并 `playback_progress.json` 与便携 `.myanime_index.json` 续播点并持久化条目播放进度。 |
 | `MyAnimeDownloadService.installAppPrivateAria2` / `removeAppPrivateAria2` / `installAria2ViaPackageManager` | 方法 | A | 在 `<ApplicationSupportDirectory>/myapps_downloads/bin/` 中安装或移除程序内部独立 `aria2c`，或在 Windows 上直接调用 `winget` 安装并重新连接。 |
 | `MyAnimeDownloadService.onAppResumed` / `shutdown` | 方法 | B | 移动端回到前台时核对恢复任务，退出时保存会话并关闭本机 aria2。 |

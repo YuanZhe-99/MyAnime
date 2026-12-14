@@ -70,6 +70,11 @@ data class SmbTarget(
 }
 
 /**
+ * Thrown when an in-flight SMB upload/download is canceled by the user.
+ */
+class SmbTransferCancelledException : RuntimeException("SMB transfer canceled")
+
+/**
  * Pure-JVM SMB2/SMB3 helper backed by `smbj`, implementing all `DownloadFilesystem`
  * operations plus `.myanime_index.json` portable DB reads/writes.
  */
@@ -276,12 +281,15 @@ class SmbManager {
         localSourcePath: String,
         targetRelativeDir: String,
         targetFileName: String,
-        moveSource: Boolean
+        moveSource: Boolean,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
     ): String = withShare(target) { share ->
         val srcFile = File(localSourcePath)
         if (!srcFile.exists()) {
             throw IllegalStateException("Local source file missing: $localSourcePath")
         }
+        val expectedLen = srcFile.length()
         val cleanDir = targetRelativeDir
             .replace('\\', '/')
             .split('/')
@@ -295,25 +303,50 @@ class SmbManager {
         val finalRel = if (cleanDir.isEmpty()) uniqueName else "$cleanDir/$uniqueName"
         val smbDest = target.resolveSmbPath(finalRel)
 
-        share.openFile(
-            smbDest,
-            EnumSet.of(AccessMask.GENERIC_WRITE),
-            EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-            SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OVERWRITE_IF,
-            null
-        ).use { destFile ->
-            destFile.outputStream.use { out ->
-                srcFile.inputStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
+        var copied = 0L
+        try {
+            onProgress?.invoke(0L, expectedLen)
+            share.openFile(
+                smbDest,
+                EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                null
+            ).use { destFile ->
+                destFile.outputStream.use { out ->
+                    srcFile.inputStream().use { input ->
+                        val buf = ByteArray(256 * 1024)
+                        var lastEmit = 0L
+                        while (true) {
+                            if (isCancelled?.invoke() == true) {
+                                throw SmbTransferCancelledException()
+                            }
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            copied += n
+                            if (onProgress != null) {
+                                val now = System.nanoTime()
+                                if (now - lastEmit >= 100_000_000L || copied >= expectedLen) {
+                                    lastEmit = now
+                                    onProgress(copied, expectedLen)
+                                }
+                            }
+                        }
+                        out.flush()
                     }
-                    out.flush()
                 }
             }
+            if (copied != expectedLen) {
+                throw IllegalStateException("SMB upload size mismatch ($copied != $expectedLen)")
+            }
+        } catch (t: Throwable) {
+            try {
+                if (share.fileExists(smbDest)) share.rm(smbDest)
+            } catch (_: Throwable) {
+            }
+            throw t
         }
 
         if (moveSource) srcFile.delete()
@@ -363,30 +396,55 @@ class SmbManager {
     fun copyOut(
         target: SmbTarget,
         relativePath: String,
-        destinationLocalPath: String
+        destinationLocalPath: String,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
     ) = withShare(target) { share ->
         val smbPath = target.resolveSmbPath(relativePath)
         val destFile = File(destinationLocalPath)
         destFile.parentFile?.mkdirs()
-        share.openFile(
-            smbPath,
-            EnumSet.of(AccessMask.GENERIC_READ),
-            null,
-            SMB2ShareAccess.ALL,
-            SMB2CreateDisposition.FILE_OPEN,
-            null
-        ).use { file ->
-            file.inputStream.use { input ->
-                destFile.outputStream().use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n <= 0) break
-                        out.write(buf, 0, n)
+        try {
+            share.openFile(
+                smbPath,
+                EnumSet.of(AccessMask.GENERIC_READ),
+                null,
+                SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_OPEN,
+                null
+            ).use { file ->
+                val totalLen = file.fileInformation.standardInformation.endOfFile
+                onProgress?.invoke(0L, totalLen)
+                var copied = 0L
+                var lastEmit = 0L
+                file.inputStream.use { input ->
+                    destFile.outputStream().use { out ->
+                        val buf = ByteArray(256 * 1024)
+                        while (true) {
+                            if (isCancelled?.invoke() == true) {
+                                throw SmbTransferCancelledException()
+                            }
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            out.write(buf, 0, n)
+                            copied += n
+                            if (onProgress != null) {
+                                val now = System.nanoTime()
+                                if (now - lastEmit >= 100_000_000L || (totalLen > 0L && copied >= totalLen)) {
+                                    lastEmit = now
+                                    onProgress(copied, totalLen)
+                                }
+                            }
+                        }
+                        out.flush()
                     }
-                    out.flush()
                 }
             }
+        } catch (t: Throwable) {
+            try {
+                if (destFile.exists()) destFile.delete()
+            } catch (_: Throwable) {
+            }
+            throw t
         }
     }
 

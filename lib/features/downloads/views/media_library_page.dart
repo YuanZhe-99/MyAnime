@@ -5,7 +5,12 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:myapps_downloads/myapps_downloads.dart';
 
+import '../../../shared/utils/playback_time.dart';
 import '../../anime/models/anime.dart';
+import '../../anime/models/playback_progress.dart';
+import '../../anime/services/playback_progress_store.dart';
+import '../models/library_transfer_task.dart';
+import '../services/android_saf_filesystem.dart';
 import '../services/download_capability.dart';
 import '../services/download_service.dart';
 import 'download_settings_page.dart';
@@ -34,6 +39,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
 
   String? _libraryFilterId;
   bool _refreshingIndexes = false;
+  bool _transferTrayExpanded = true;
+  PlaybackProgressData _playbackProgress = PlaybackProgressData();
+  StreamSubscription<void>? _progressSub;
   String _selectedScanLibraryId = 'local_default';
   bool _scanning = false;
   bool _applyingOrganize = false;
@@ -57,17 +65,29 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
       initialIndex: widget.initialTab.clamp(0, 1),
     );
     _service.addListener(_onServiceChanged);
+    _progressSub = PlaybackProgressStore.onChanged.listen((_) {
+      unawaited(_reloadPlaybackProgress());
+    });
     unawaited(_init());
   }
 
   Future<void> _init() async {
     if (!DownloadCapability.isSupported) return;
     await _service.ensureInitialized();
+    unawaited(_reloadPlaybackProgress());
     if (!mounted) return;
     setState(() {});
     if (widget.initialTab == 1) {
       unawaited(_runScan());
     }
+  }
+
+  Future<void> _reloadPlaybackProgress() async {
+    try {
+      final data = await PlaybackProgressStore.load();
+      if (!mounted) return;
+      setState(() => _playbackProgress = data);
+    } catch (_) {}
   }
 
   void _onServiceChanged() {
@@ -77,6 +97,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
   @override
   void dispose() {
     _service.removeListener(_onServiceChanged);
+    unawaited(_progressSub?.cancel());
     _tabs.dispose();
     super.dispose();
   }
@@ -228,12 +249,202 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
 
   Future<void> _exportEntry(LocalLibraryEntry entry) async {
     final dir = await FilePicker.platform.getDirectoryPath();
-    if (dir == null || dir.trim().isEmpty) return;
+    if (dir == null || dir.trim().isEmpty || !mounted) return;
+    final zh = _zh;
+    final nativeId = 'exp_${DateTime.now().microsecondsSinceEpoch}';
+    var canceled = false;
+    final prog = ValueNotifier<({int done, int total, int speed})>((
+      done: 0,
+      total: entry.media.sizeBytes,
+      speed: 0,
+    ));
+    final sw = Stopwatch()..start();
+    var lastMs = 0;
+    var lastBytes = 0;
+    var dialogClosed = false;
+
+    final dlgFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(_tr('正在导出副本', 'Exporting copy')),
+          content: ValueListenableBuilder<({int done, int total, int speed})>(
+            valueListenable: prog,
+            builder: (_, snap, _) {
+              final frac = snap.total > 0
+                  ? (snap.done / snap.total).clamp(0.0, 1.0)
+                  : null;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    entry.media.fileName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(dlgCtx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 10),
+                  LinearProgressIndicator(value: frac),
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      if (snap.total > 0)
+                        '${_formatBytes(snap.done)} / ${_formatBytes(snap.total)}'
+                      else if (snap.done > 0)
+                        _formatBytes(snap.done),
+                      if (frac != null) '${(frac * 100).round()}%',
+                      if (snap.speed > 0) '${_formatBytes(snap.speed)}/s',
+                    ].join(' · '),
+                    style: Theme.of(dlgCtx).textTheme.bodySmall,
+                  ),
+                ],
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                canceled = true;
+                unawaited(AndroidDownloadsBridge.cancelTransfer(nativeId));
+              },
+              child: Text(zh ? '取消' : 'Cancel'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Object? failure;
     try {
-      await _service.exportLibraryEntry(entry.id, dir.trim(), entry: entry);
-      if (mounted) _showSnack(_tr('已导出到 $dir', 'Exported to $dir'));
+      await _service.exportLibraryEntry(
+        entry.id,
+        dir.trim(),
+        entry: entry,
+        transferId: nativeId,
+        onProgress: (done, total) {
+          if (canceled) throw const TransferCanceledException();
+          final nowMs = sw.elapsedMilliseconds;
+          var speed = prog.value.speed;
+          if (nowMs - lastMs >= 250) {
+            final delta = done - lastBytes;
+            if (delta >= 0) {
+              speed = ((delta * 1000) / (nowMs - lastMs)).round();
+            }
+            lastMs = nowMs;
+            lastBytes = done;
+          }
+          prog.value = (
+            done: done,
+            total: total > 0 ? total : entry.media.sizeBytes,
+            speed: speed,
+          );
+        },
+      );
+    } on TransferCanceledException {
+      canceled = true;
     } catch (e) {
-      if (mounted) _showSnack(_tr('导出失败：$e', 'Export failed: $e'));
+      failure = e;
+    } finally {
+      if (!dialogClosed && mounted) {
+        dialogClosed = true;
+        Navigator.of(context, rootNavigator: false).pop();
+      }
+      await dlgFuture.catchError((_) {});
+      prog.dispose();
+    }
+
+    if (!mounted) return;
+    if (canceled) {
+      _showSnack(_tr('已取消导出', 'Export canceled'));
+    } else if (failure != null) {
+      _showSnack(_tr('导出失败：$failure', 'Export failed: $failure'));
+    } else {
+      _showSnack(_tr('已导出到 $dir', 'Exported to $dir'));
+    }
+  }
+
+  Future<void> _showCopyToLibraryDialog({
+    required List<LocalLibraryEntry> entries,
+    required String title,
+  }) async {
+    if (entries.isEmpty) return;
+    final sourceLibIds = {for (final e in entries) e.libraryId};
+    final singleSourceId = sourceLibIds.length == 1 ? sourceLibIds.single : null;
+    final targets = _service.writableTargetLibraries(
+      excludeLibraryId: singleSourceId,
+    );
+    if (targets.isEmpty) {
+      _showSnack(
+        _tr(
+          '没有其他可用的可写媒体库，请先在下载设置中添加并连接 SMB 或其他目录',
+          'No other online writable library is available. Configure one in Download Settings first.',
+        ),
+      );
+      return;
+    }
+
+    final allCanDeleteSource = entries.every((e) {
+      final srcLib = _service.hub?.libraryById(e.libraryId);
+      return e.managedCopy && srcLib != null && !srcLib.profile.readOnly;
+    });
+
+    final result = await showDialog<({String targetId, bool deleteSource})>(
+      context: context,
+      builder: (_) => _CopyToLibraryDialog(
+        title: title,
+        itemCount: entries.length,
+        targets: targets,
+        canDeleteSource: allCanDeleteSource,
+      ),
+    );
+    if (result == null || !mounted) return;
+
+    final eligible = entries
+        .where((e) => e.libraryId != result.targetId)
+        .toList();
+    if (eligible.isEmpty) return;
+
+    try {
+      setState(() => _transferTrayExpanded = true);
+      if (eligible.length == 1) {
+        await _service.enqueueLibraryTransfer(
+          entry: eligible.single,
+          targetLibraryId: result.targetId,
+          deleteSourceAfterCopy: result.deleteSource,
+        );
+      } else {
+        await _service.enqueueLibraryTransferBatch(
+          entries: eligible,
+          targetLibraryId: result.targetId,
+          deleteSourceAfterCopy: result.deleteSource,
+        );
+      }
+      if (!mounted) return;
+      final targetName =
+          targets
+              .where((t) => t.profile.id == result.targetId)
+              .firstOrNull
+              ?.profile
+              .name ??
+          result.targetId;
+      _showSnack(
+        result.deleteSource
+            ? _tr(
+                '已加入后台移动队列（${eligible.length} 项 → $targetName）',
+                'Queued ${eligible.length} item(s) to move to $targetName in background',
+              )
+            : _tr(
+                '已加入后台复制队列（${eligible.length} 项 → $targetName）',
+                'Queued ${eligible.length} item(s) to copy to $targetName in background',
+              ),
+      );
+    } catch (e) {
+      if (mounted) {
+        _showSnack(_tr('无法开始复制：$e', 'Could not start transfer: $e'));
+      }
     }
   }
 
@@ -439,10 +650,13 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
           )
         : null;
 
+    final transferTray = _buildTransferProgressTray(theme, scheme);
+
     if (visibleEntries.isEmpty) {
       return Column(
         children: [
           ?filterBar,
+          ?transferTray,
           Expanded(
             child: Center(
               child: Padding(
@@ -491,6 +705,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
     return Column(
       children: [
         ?filterBar,
+        ?transferTray,
         Expanded(
           child: ListView.builder(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
@@ -505,6 +720,13 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                 0,
                 (sum, e) => sum + e.media.sizeBytes,
               );
+              final canBatchCopy =
+                  entries.length > 1 &&
+                  entries.any(
+                    (e) => _service
+                        .writableTargetLibraries(excludeLibraryId: e.libraryId)
+                        .isNotEmpty,
+                  );
               return Card(
                 margin: const EdgeInsets.only(bottom: 12),
                 elevation: 0,
@@ -529,100 +751,204 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                   ),
                   children: [
                     for (final entry in entries)
-                      ListTile(
-                        leading: CircleAvatar(
-                          radius: 18,
-                          backgroundColor: scheme.secondaryContainer,
-                          child: Text(
-                            entry.isExtra
-                                ? 'SP'
-                                : (entry.episode != null
-                                      ? 'E${entry.episode}'
-                                      : '•'),
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: scheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w700,
+                      Builder(
+                        builder: (context) {
+                          final resume =
+                              MyAnimeDownloadService.effectivePlaybackProgress(
+                                entry,
+                                _playbackProgress,
+                              );
+                          final hasOtherTargets = _service
+                              .writableTargetLibraries(
+                                excludeLibraryId: entry.libraryId,
+                              )
+                              .isNotEmpty;
+                          final needsCacheToShare = _service
+                              .requiresTempCopyToShare(entry);
+                          return ListTile(
+                            leading: CircleAvatar(
+                              radius: 18,
+                              backgroundColor: resume != null
+                                  ? scheme.primaryContainer
+                                  : scheme.secondaryContainer,
+                              child: Text(
+                                entry.isExtra
+                                    ? 'SP'
+                                    : (entry.episode != null
+                                          ? 'E${entry.episode}'
+                                          : '•'),
+                                style: theme.textTheme.labelMedium?.copyWith(
+                                  color: resume != null
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSecondaryContainer,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            title: Text(
+                              entry.media.fileName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  [
+                                    if (libs.length > 1 &&
+                                        entry.libraryName.isNotEmpty)
+                                      entry.libraryName,
+                                    _formatBytes(entry.media.sizeBytes),
+                                    if (entry.media.subtitles.isNotEmpty)
+                                      _tr(
+                                        '${entry.media.subtitles.length} 个外挂字幕',
+                                        '${entry.media.subtitles.length} sidecar subs',
+                                      ),
+                                    switch (entry.origin) {
+                                      LocalMediaOrigin.downloaded => _tr(
+                                        '已下载',
+                                        'Downloaded',
+                                      ),
+                                      LocalMediaOrigin.organizedImport => _tr(
+                                        '已整理',
+                                        'Organized',
+                                      ),
+                                      LocalMediaOrigin.linkedInPlace => _tr(
+                                        '仅关联',
+                                        'Linked',
+                                      ),
+                                    },
+                                  ].join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                if (resume != null) ...[
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: resume.fraction,
+                                    minHeight: 3,
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _tr(
+                                      '上次看到 ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
+                                      'Resume ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
+                                    ),
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.primary,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                            onTap: () async {
+                              await _service.openLocalEntryInPlayer(
+                                context,
+                                entry: entry,
+                                playlistEntries: entries,
+                              );
+                              await _reloadPlaybackProgress();
+                            },
+                            trailing: PopupMenuButton<String>(
+                              onSelected: (action) async {
+                                switch (action) {
+                                  case 'play':
+                                    await _service.openLocalEntryInPlayer(
+                                      context,
+                                      entry: entry,
+                                      playlistEntries: entries,
+                                    );
+                                    await _reloadPlaybackProgress();
+                                  case 'copyToLibrary':
+                                    await _showCopyToLibraryDialog(
+                                      entries: [entry],
+                                      title: entry.media.fileName,
+                                    );
+                                  case 'reveal':
+                                    await _service.revealOrShareEntry(
+                                      entry,
+                                      context: context,
+                                    );
+                                  case 'export':
+                                    await _exportEntry(entry);
+                                  case 'delete':
+                                    await _confirmDeleteEntry(entry);
+                                }
+                              },
+                              itemBuilder: (_) => [
+                                PopupMenuItem(
+                                  value: 'play',
+                                  child: Text(
+                                    resume != null
+                                        ? _tr(
+                                            '续播 (${formatPlaybackClock(resume.position)})',
+                                            'Resume (${formatPlaybackClock(resume.position)})',
+                                          )
+                                        : _tr('离线 / 局域网播放', 'Play'),
+                                  ),
+                                ),
+                                if (hasOtherTargets)
+                                  PopupMenuItem(
+                                    value: 'copyToLibrary',
+                                    child: Text(
+                                      _tr(
+                                        '复制到其他媒体库…',
+                                        'Copy to another library…',
+                                      ),
+                                    ),
+                                  ),
+                                PopupMenuItem(
+                                  value: 'reveal',
+                                  child: Text(
+                                    Platform.isAndroid
+                                        ? (needsCacheToShare
+                                              ? _tr(
+                                                  '分享 / 发送副本（需先缓存）',
+                                                  'Share copy (caches first)',
+                                                )
+                                              : _tr('分享 / 发送副本', 'Share copy'))
+                                        : _tr('在文件夹中显示', 'Reveal in folder'),
+                                  ),
+                                ),
+                                if (!Platform.isAndroid)
+                                  PopupMenuItem(
+                                    value: 'export',
+                                    child: Text(
+                                      _tr('导出副本到…', 'Export copy to…'),
+                                    ),
+                                  ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text(_tr('移除 / 删除', 'Remove / Delete')),
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    if (canBatchCopy)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () => _showCopyToLibraryDialog(
+                              entries: entries,
+                              title: group.key,
+                            ),
+                            icon: const Icon(
+                              Icons.drive_file_move_outlined,
+                              size: 18,
+                            ),
+                            label: Text(
+                              _tr(
+                                '将本组复制到其他媒体库…',
+                                'Copy all to another library…',
+                              ),
                             ),
                           ),
-                        ),
-                        title: Text(
-                          entry.media.fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          [
-                            if (libs.length > 1 && entry.libraryName.isNotEmpty)
-                              entry.libraryName,
-                            _formatBytes(entry.media.sizeBytes),
-                            if (entry.media.subtitles.isNotEmpty)
-                              _tr(
-                                '${entry.media.subtitles.length} 个外挂字幕',
-                                '${entry.media.subtitles.length} sidecar subs',
-                              ),
-                            switch (entry.origin) {
-                              LocalMediaOrigin.downloaded => _tr(
-                                '已下载',
-                                'Downloaded',
-                              ),
-                              LocalMediaOrigin.organizedImport => _tr(
-                                '已整理',
-                                'Organized',
-                              ),
-                              LocalMediaOrigin.linkedInPlace => _tr(
-                                '仅关联',
-                                'Linked',
-                              ),
-                            },
-                          ].join(' · '),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        onTap: () => _service.openLocalEntryInPlayer(
-                          context,
-                          entry: entry,
-                          playlistEntries: entries,
-                        ),
-                        trailing: PopupMenuButton<String>(
-                          onSelected: (action) async {
-                            switch (action) {
-                              case 'play':
-                                await _service.openLocalEntryInPlayer(
-                                  context,
-                                  entry: entry,
-                                  playlistEntries: entries,
-                                );
-                              case 'reveal':
-                                await _service.revealOrShareEntry(entry);
-                              case 'export':
-                                await _exportEntry(entry);
-                              case 'delete':
-                                await _confirmDeleteEntry(entry);
-                            }
-                          },
-                          itemBuilder: (_) => [
-                            PopupMenuItem(
-                              value: 'play',
-                              child: Text(_tr('离线 / 局域网播放', 'Play')),
-                            ),
-                            PopupMenuItem(
-                              value: 'reveal',
-                              child: Text(
-                                Platform.isAndroid
-                                    ? _tr('分享 / 发送副本', 'Share copy')
-                                    : _tr('在文件夹中显示', 'Reveal in folder'),
-                              ),
-                            ),
-                            if (!Platform.isAndroid)
-                              PopupMenuItem(
-                                value: 'export',
-                                child: Text(_tr('导出副本到…', 'Export copy to…')),
-                              ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: Text(_tr('移除 / 删除', 'Remove / Delete')),
-                            ),
-                          ],
                         ),
                       ),
                   ],
@@ -631,6 +957,284 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
             },
           ),
         ),
+      ],
+    );
+  }
+
+  /// Purpose: Render a collapsible tray at the top of the Media Library tab tracking active and finished background library transfers.
+  /// Inputs: Active `theme` and `scheme`.
+  /// Returns: Tray widget, or null when no transfers exist.
+  /// Side effects: User taps toggle expand/collapse, cancel, retry, or clear finished jobs.
+  /// Notes: Runs completely in the background — users can collapse the tray or leave the page without interrupting copies.
+  Widget? _buildTransferProgressTray(ThemeData theme, ColorScheme scheme) {
+    final transfers = _service.libraryTransfers;
+    if (transfers.isEmpty) return null;
+
+    final active = transfers.where((t) => t.isActive).toList();
+    final running = transfers
+        .where((t) => t.status == LibraryTransferStatus.transferring)
+        .firstOrNull;
+    final failedCount = transfers
+        .where((t) => t.status == LibraryTransferStatus.failed)
+        .length;
+    final doneCount = transfers
+        .where((t) => t.status == LibraryTransferStatus.completed)
+        .length;
+    final hasFinished = transfers.any((t) => t.isTerminal);
+
+    final overallProgress = running?.progress;
+    final headerTitle = active.isNotEmpty
+        ? _tr(
+            '后台复制进行中（${active.length} 项）',
+            'Background transfers (${active.length} active)',
+          )
+        : failedCount > 0
+        ? _tr(
+            '复制任务结束（$doneCount 成功，$failedCount 失败）',
+            'Transfers finished ($doneCount done, $failedCount failed)',
+          )
+        : _tr(
+            '媒体库复制已完成（$doneCount 项）',
+            'Library transfers finished ($doneCount)',
+          );
+    final headerSubtitle = running != null
+        ? [
+            '${running.displayLabel} → ${running.targetLibraryName}',
+            if (running.progress != null)
+              '${(running.progress! * 100).round()}%',
+            if (running.speedBytesPerSec > 0)
+              '${_formatBytes(running.speedBytesPerSec)}/s',
+          ].join(' · ')
+        : (active.isNotEmpty
+              ? _tr('等待开始…', 'Queued…')
+              : _tr('点击展开查看详情', 'Tap to view details'));
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+      child: Card(
+        key: const ValueKey('libraryTransferTray'),
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: active.isNotEmpty
+            ? scheme.primaryContainer.withValues(alpha: 0.42)
+            : failedCount > 0
+            ? scheme.errorContainer.withValues(alpha: 0.4)
+            : scheme.secondaryContainer.withValues(alpha: 0.45),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(
+            color: (active.isNotEmpty ? scheme.primary : scheme.outlineVariant)
+                .withValues(alpha: 0.45),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            InkWell(
+              key: const ValueKey('libraryTransferTrayHeader'),
+              onTap: () => setState(
+                () => _transferTrayExpanded = !_transferTrayExpanded,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+                child: Row(
+                  children: [
+                    if (active.isNotEmpty)
+                      SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          value: overallProgress,
+                          strokeWidth: 2.3,
+                        ),
+                      )
+                    else
+                      Icon(
+                        failedCount > 0
+                            ? Icons.error_outline
+                            : Icons.check_circle_outline,
+                        size: 20,
+                        color: failedCount > 0
+                            ? scheme.error
+                            : scheme.primary,
+                      ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            headerTitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          Text(
+                            headerSubtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (active.isEmpty && hasFinished)
+                      TextButton(
+                        key: const ValueKey('clearFinishedTransfersButton'),
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: _service.clearFinishedLibraryTransfers,
+                        child: Text(_tr('清除', 'Clear')),
+                      ),
+                    Icon(
+                      _transferTrayExpanded
+                          ? Icons.expand_less
+                          : Icons.expand_more,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (!_transferTrayExpanded && active.isNotEmpty)
+              LinearProgressIndicator(value: overallProgress, minHeight: 3),
+            if (_transferTrayExpanded) ...[
+              const Divider(height: 1),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 240),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+                  itemCount: transfers.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 6),
+                  itemBuilder: (_, idx) =>
+                      _buildTransferItemRow(transfers[idx], theme, scheme),
+                ),
+              ),
+              if (active.isNotEmpty && hasFinished)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 6),
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      onPressed: _service.clearFinishedLibraryTransfers,
+                      child: Text(_tr('清除已完成', 'Clear finished')),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTransferItemRow(
+    LibraryTransferTask task,
+    ThemeData theme,
+    ColorScheme scheme,
+  ) {
+    final routeText =
+        '${task.sourceLibraryName} → ${task.targetLibraryName}'
+        '${task.deleteSourceAfterCopy ? _tr('（移动）', ' (Move)') : ''}';
+    final statusDetail = switch (task.status) {
+      LibraryTransferStatus.queued => _tr('排队等待中…', 'Queued…'),
+      LibraryTransferStatus.transferring => [
+        if (task.totalBytes > 0)
+          '${_formatBytes(task.transferredBytes)} / ${_formatBytes(task.totalBytes)}'
+        else if (task.transferredBytes > 0)
+          _formatBytes(task.transferredBytes),
+        if (task.progress != null) '${(task.progress! * 100).round()}%',
+        if (task.speedBytesPerSec > 0)
+          '${_formatBytes(task.speedBytesPerSec)}/s',
+      ].join(' · '),
+      LibraryTransferStatus.completed => _tr('已完成', 'Completed'),
+      LibraryTransferStatus.failed =>
+        task.error?.isNotEmpty == true
+            ? '${_tr('失败', 'Failed')}: ${task.error}'
+            : _tr('复制失败', 'Transfer failed'),
+      LibraryTransferStatus.canceled => _tr('已取消', 'Canceled'),
+    };
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                task.displayLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                routeText,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              if (task.isActive) ...[
+                const SizedBox(height: 4),
+                LinearProgressIndicator(
+                  value: task.progress,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ],
+              const SizedBox(height: 2),
+              Text(
+                statusDetail,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: task.status == LibraryTransferStatus.failed
+                      ? scheme.error
+                      : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (task.isActive)
+          IconButton(
+            tooltip: _tr('取消', 'Cancel'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => _service.cancelLibraryTransfer(task.id),
+          )
+        else ...[
+          if (task.status == LibraryTransferStatus.failed ||
+              task.status == LibraryTransferStatus.canceled)
+            IconButton(
+              tooltip: _tr('重试', 'Retry'),
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.refresh, size: 18),
+              onPressed: () => _service.retryLibraryTransfer(task.id),
+            ),
+          IconButton(
+            tooltip: _tr('移除', 'Dismiss'),
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.close, size: 18),
+            onPressed: () => _service.dismissLibraryTransfer(task.id),
+          ),
+        ],
       ],
     );
   }
@@ -1077,6 +1681,185 @@ class _EditProposalDialogState extends State<_EditProposalDialog> {
                   isExtra: _isExtra,
                 )),
           child: Text(_tr('确定', 'Apply')),
+        ),
+      ],
+    );
+  }
+}
+
+/// Purpose: Open a lightweight non-blocking dialog choosing a target writable library for background copy/move.
+/// Inputs: `context`, display `title`, `itemCount`, eligible writable `targets`, and whether source deletion (move) is allowed.
+/// Returns: `{targetId, deleteSource}` or null if canceled.
+/// Side effects: Shows modal picker; returns immediately when confirmed so the transfer runs in background.
+/// Notes: Shared by `MediaLibraryPage` and `ResourcePicker`.
+Future<({String targetId, bool deleteSource})?> showCopyToLibraryPickerDialog(
+  BuildContext context, {
+  required String title,
+  required int itemCount,
+  required List<MountedMediaLibrary> targets,
+  required bool canDeleteSource,
+}) => showDialog<({String targetId, bool deleteSource})>(
+  context: context,
+  builder: (_) => _CopyToLibraryDialog(
+    title: title,
+    itemCount: itemCount,
+    targets: targets,
+    canDeleteSource: canDeleteSource,
+  ),
+);
+
+/// Non-blocking target-library picker for background media copy/move.
+class _CopyToLibraryDialog extends StatefulWidget {
+  final String title;
+  final int itemCount;
+  final List<MountedMediaLibrary> targets;
+  final bool canDeleteSource;
+
+  const _CopyToLibraryDialog({
+    required this.title,
+    required this.itemCount,
+    required this.targets,
+    required this.canDeleteSource,
+  });
+
+  @override
+  State<_CopyToLibraryDialog> createState() => _CopyToLibraryDialogState();
+}
+
+class _CopyToLibraryDialogState extends State<_CopyToLibraryDialog> {
+  late String _selectedId;
+  bool _deleteSource = false;
+
+  String _tr(String zh, String en) =>
+      Localizations.localeOf(context).languageCode == 'zh' ? zh : en;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedId = widget.targets.first.profile.id;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return AlertDialog(
+      title: Text(
+        widget.itemCount > 1
+            ? _tr(
+                '复制 ${widget.itemCount} 集到其他媒体库',
+                'Copy ${widget.itemCount} episodes to library',
+              )
+            : _tr('复制到其他媒体库', 'Copy to another library'),
+      ),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _tr('选择目标媒体库', 'Choose target library'),
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: scheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 6),
+              for (final lib in widget.targets)
+                ListTile(
+                  dense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  selected: _selectedId == lib.profile.id,
+                  selectedTileColor: scheme.primaryContainer.withValues(
+                    alpha: 0.35,
+                  ),
+                  leading: Icon(
+                    lib.profile.kind == MediaLibraryKind.smb
+                        ? Icons.dns_outlined
+                        : Icons.folder_outlined,
+                    color: _selectedId == lib.profile.id
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                  title: Text(lib.profile.name),
+                  subtitle: Text(
+                    lib.profile.kind == MediaLibraryKind.smb
+                        ? 'SMB · ${lib.profile.smb?.host ?? ''}/${lib.profile.smb?.share ?? ''}'
+                        : (lib.profile.localLabel ??
+                              lib.profile.localPath ??
+                              ''),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Icon(
+                    _selectedId == lib.profile.id
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_off,
+                    color: _selectedId == lib.profile.id
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                  onTap: () => setState(() => _selectedId = lib.profile.id),
+                ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: widget.canDeleteSource && _deleteSource,
+                onChanged: widget.canDeleteSource
+                    ? (v) => setState(() => _deleteSource = v)
+                    : null,
+                title: Text(
+                  _tr('复制完成后删除原库文件（改为移动）', 'Delete source after copy (move)'),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                subtitle: Text(
+                  widget.canDeleteSource
+                      ? _tr(
+                          '仅在目标媒体库写入并校验完成后删除原副本，复制在后台进行，无需停留在本窗口',
+                          'Deletes the original only after target copy & index succeed; runs in background',
+                        )
+                      : _tr(
+                          '原文件为只读或就地关联，仅支持复制',
+                          'Source is read-only or linked in place; copy only',
+                        ),
+                  style: theme.textTheme.bodySmall,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(_tr('取消', 'Cancel')),
+        ),
+        FilledButton.icon(
+          key: const ValueKey('confirmCopyToLibraryButton'),
+          onPressed: () => Navigator.of(context).pop((
+            targetId: _selectedId,
+            deleteSource: widget.canDeleteSource && _deleteSource,
+          )),
+          icon: const Icon(Icons.drive_file_move_outlined, size: 18),
+          label: Text(
+            _deleteSource && widget.canDeleteSource
+                ? _tr('后台开始移动', 'Move in background')
+                : _tr('后台开始复制', 'Copy in background'),
+          ),
         ),
       ],
     );

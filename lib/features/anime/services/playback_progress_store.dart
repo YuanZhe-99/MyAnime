@@ -29,6 +29,11 @@ class PlaybackProgressStore {
   static const fileName = 'playback_progress.json';
 
   static Future<void> _tail = Future.value();
+  static final StreamController<void> _changes =
+      StreamController<void>.broadcast();
+
+  /// Broadcast stream notifying listeners whenever `playback_progress.json` changes on disk.
+  static Stream<void> get onChanged => _changes.stream;
 
   /// Purpose: Resolve the file.
   /// Inputs: None.
@@ -114,6 +119,7 @@ class PlaybackProgressStore {
       return data;
     }
     await atomicWriteString(file, after);
+    if (!_changes.isClosed) _changes.add(null);
     AutoSyncService.instance.notifySaved();
     return data;
   }

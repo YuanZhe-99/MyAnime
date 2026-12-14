@@ -115,6 +115,12 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
+    final activeTransferSpeed = state.tasks
+        .where((t) => t.status == DownloadTaskStatus.organizing)
+        .fold<int>(0, (sum, t) => sum + t.transferSpeedBytes);
+    final showSpeedBanner =
+        state.globalDownloadSpeedBytes > 0 || activeTransferSpeed > 0;
+
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -191,11 +197,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
             )
           : ListView.builder(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount:
-                  state.tasks.length +
-                  (state.globalDownloadSpeedBytes > 0 ? 1 : 0),
+              itemCount: state.tasks.length + (showSpeedBanner ? 1 : 0),
               itemBuilder: (context, index) {
-                if (state.globalDownloadSpeedBytes > 0 && index == 0) {
+                if (showSpeedBanner && index == 0) {
                   return Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Card(
@@ -209,18 +213,21 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                         child: Row(
                           children: [
                             Icon(
-                              Icons.downloading,
+                              state.globalDownloadSpeedBytes > 0
+                                  ? Icons.downloading
+                                  : Icons.drive_file_move_outlined,
                               size: 18,
                               color: scheme.primary,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              '↓ ${_formatBytes(state.globalDownloadSpeedBytes)}/s',
-                              style: theme.textTheme.labelLarge?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w600,
+                            if (state.globalDownloadSpeedBytes > 0)
+                              Text(
+                                '↓ ${_formatBytes(state.globalDownloadSpeedBytes)}/s',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
-                            ),
                             if (state.globalUploadSpeedBytes > 0) ...[
                               const SizedBox(width: 14),
                               Text(
@@ -230,15 +237,25 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                                 ),
                               ),
                             ],
+                            if (activeTransferSpeed > 0) ...[
+                              if (state.globalDownloadSpeedBytes > 0 ||
+                                  state.globalUploadSpeedBytes > 0)
+                                const SizedBox(width: 14),
+                              Text(
+                                '${_tr('传输', 'Transfer')} ${_formatBytes(activeTransferSpeed)}/s',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                  color: scheme.primary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
                     ),
                   );
                 }
-                final task =
-                    state.tasks[index -
-                        (state.globalDownloadSpeedBytes > 0 ? 1 : 0)];
+                final task = state.tasks[index - (showSpeedBanner ? 1 : 0)];
                 return _buildTaskCard(task);
               },
             ),
@@ -248,11 +265,21 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
   Widget _buildTaskCard(DownloadTask task) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final hasNamedTarget =
+        task.targetLibraryName != null &&
+        task.targetLibraryName!.isNotEmpty &&
+        task.targetLibraryId != 'local_default';
     final statusLabel = switch (task.status) {
       DownloadTaskStatus.queued => _tr('等待中', 'Queued'),
       DownloadTaskStatus.downloading => _tr('下载中', 'Downloading'),
       DownloadTaskStatus.paused => _tr('已暂停', 'Paused'),
-      DownloadTaskStatus.organizing => _tr('正在整理…', 'Organizing…'),
+      DownloadTaskStatus.organizing =>
+        hasNamedTarget
+            ? _tr(
+                '传至 ${task.targetLibraryName}…',
+                'Uploading to ${task.targetLibraryName}…',
+              )
+            : _tr('正在整理…', 'Organizing…'),
       DownloadTaskStatus.completed => _tr('已完成', 'Completed'),
       DownloadTaskStatus.failed => _tr('失败', 'Failed'),
       DownloadTaskStatus.canceled => _tr('已取消', 'Canceled'),
@@ -300,6 +327,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                         ? scheme.errorContainer
                         : task.status == DownloadTaskStatus.completed
                         ? scheme.secondaryContainer
+                        : task.status == DownloadTaskStatus.organizing
+                        ? scheme.primaryContainer
                         : scheme.surfaceContainerHighest,
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -308,6 +337,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: task.status == DownloadTaskStatus.failed
                           ? scheme.onErrorContainer
+                          : task.status == DownloadTaskStatus.organizing
+                          ? scheme.onPrimaryContainer
                           : scheme.onSurface,
                       fontWeight: FontWeight.w600,
                     ),
@@ -317,22 +348,47 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
             ),
             if (task.isActive || task.status == DownloadTaskStatus.paused) ...[
               const SizedBox(height: 8),
-              LinearProgressIndicator(value: task.progress),
-              const SizedBox(height: 6),
-              Text(
-                [
-                  if (task.totalBytes > 0)
-                    '${_formatBytes(task.completedBytes)} / ${_formatBytes(task.totalBytes)}'
-                  else if (task.completedBytes > 0)
-                    _formatBytes(task.completedBytes),
-                  if (task.downloadSpeedBytes > 0)
-                    '${_formatBytes(task.downloadSpeedBytes)}/s',
-                  if (task.peers > 0) '${task.peers} peers',
-                ].join(' · '),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+              LinearProgressIndicator(
+                key: ValueKey('taskProgress-${task.id}'),
+                value: task.progress,
               ),
+              const SizedBox(height: 6),
+              if (task.status == DownloadTaskStatus.organizing)
+                Text(
+                  [
+                    if (hasNamedTarget)
+                      _tr(
+                        '正在传至 ${task.targetLibraryName}',
+                        'Transferring to ${task.targetLibraryName}',
+                      )
+                    else
+                      _tr('正在整理并归档到媒体库', 'Organizing into library'),
+                    if (task.transferTotalBytes > 0)
+                      '${_formatBytes(task.transferCompletedBytes)} / ${_formatBytes(task.transferTotalBytes)}',
+                    if (task.progress != null)
+                      '${(task.progress! * 100).round()}%',
+                    if (task.transferSpeedBytes > 0)
+                      '${_formatBytes(task.transferSpeedBytes)}/s',
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.primary,
+                  ),
+                )
+              else
+                Text(
+                  [
+                    if (task.totalBytes > 0)
+                      '${_formatBytes(task.completedBytes)} / ${_formatBytes(task.totalBytes)}'
+                    else if (task.completedBytes > 0)
+                      _formatBytes(task.completedBytes),
+                    if (task.downloadSpeedBytes > 0)
+                      '${_formatBytes(task.downloadSpeedBytes)}/s',
+                    if (task.peers > 0) '${task.peers} peers',
+                  ].join(' · '),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
             ],
             if (task.error != null && task.error!.isNotEmpty) ...[
               const SizedBox(height: 6),
@@ -344,7 +400,10 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
             if (task.outputs.isNotEmpty) ...[
               const SizedBox(height: 6),
               Text(
-                task.outputs.first.relativePath,
+                [
+                  if (hasNamedTarget) '[${task.targetLibraryName}] ',
+                  task.outputs.first.relativePath,
+                ].join(),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
@@ -375,7 +434,8 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                           : _tr('继续', 'Resume'),
                     ),
                   ),
-                if (!task.isTerminal)
+                if (!task.isTerminal &&
+                    task.status != DownloadTaskStatus.organizing)
                   TextButton.icon(
                     onPressed: () => _service.cancel(task.id),
                     icon: const Icon(Icons.close, size: 18),

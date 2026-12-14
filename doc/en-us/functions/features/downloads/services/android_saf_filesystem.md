@@ -9,6 +9,7 @@ Android MethodChannel bridge (`AndroidDownloadsBridge`) and `DownloadFilesystem`
 | `AndroidDownloadsBridge.pickDirectory` | static method | A | Launch `ACTION_OPEN_DOCUMENT_TREE` (hinting `Movies/`) and persist read/write URI permission. |
 | `AndroidDownloadsBridge.hasPersistedPermission` | static method | B | Check whether persisted SAF read/write access is still active. |
 | `AndroidDownloadsBridge.getNativeAria2Path` | static method | B | Query full-flavor `nativeLibraryDir/libaria2c.so` (always null on store builds). |
-| `AndroidDownloadsBridge.updateForegroundService` | static method | B | Start/update or stop `DownloadForegroundService` (`dataSync`) based on active count. |
+| `AndroidDownloadsBridge.registerTransferProgress` / `unregisterTransferProgress` / `cancelTransfer` | static methods | A | Route native Kotlin `onTransferProgress` byte updates to Dart callbacks and abort in-flight SAF/SMB transfers cleanly. |
+| `AndroidDownloadsBridge.updateForegroundService` | static method | B | Start/update or stop `DownloadForegroundService` (`dataSync`) based on active downloads/transfers, supporting custom `contentTitle`. |
 | `AndroidDownloadsBridge.registerStream` | static method | A | Register a SAF video with Kotlin `SafStreamServer` for loopback HTTP Range playback. |
-| `AndroidSafFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, `importLocalFile`, `moveFile`, `copyOut`, `deleteFile`) over SAF. |
+| `AndroidSafFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, progress/cancel-aware `importLocalFile` and `copyOut`, `moveFile`, `deleteFile`) over SAF. |

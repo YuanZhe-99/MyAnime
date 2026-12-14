@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:myapps_downloads/myapps_downloads.dart';
 
+import 'android_saf_filesystem.dart';
+
 /// `DownloadFilesystem` backed by Android's Kotlin `smbj` SMB2/SMB3 bridge.
 class AndroidSmbFilesystem implements DownloadFilesystem {
   static const _channel = MethodChannel('com.yuanzhe.my_anime/downloads');
@@ -108,20 +110,40 @@ class AndroidSmbFilesystem implements DownloadFilesystem {
     String targetRelativeDir,
     String targetFileName, {
     bool moveSource = true,
+    TransferProgressCallback? onProgress,
+    String? transferId,
   }) async {
-    final rel = await _channel.invokeMethod<String>(
-      'smbImportLocalFile',
-      _baseArgs({
-        'localSourcePath': localSourcePath,
-        'targetRelativeDir': targetRelativeDir,
-        'targetFileName': targetFileName,
-        'moveSource': moveSource,
-      }),
-    );
-    if (rel == null || rel.isEmpty) {
-      throw StateError('SMB import returned empty relative path');
+    final activeId = onProgress != null
+        ? AndroidDownloadsBridge.registerTransferProgress(
+            onProgress,
+            transferId: transferId,
+          )
+        : transferId;
+    try {
+      final rel = await _channel.invokeMethod<String>(
+        'smbImportLocalFile',
+        _baseArgs({
+          'localSourcePath': localSourcePath,
+          'targetRelativeDir': targetRelativeDir,
+          'targetFileName': targetFileName,
+          'moveSource': moveSource,
+          'transferId': ?activeId,
+        }),
+      );
+      if (rel == null || rel.isEmpty) {
+        throw StateError('SMB import returned empty relative path');
+      }
+      return rel;
+    } on PlatformException catch (e) {
+      if (e.code == 'TRANSFER_CANCELLED') {
+        throw const TransferCanceledException();
+      }
+      rethrow;
+    } finally {
+      if (activeId != null) {
+        AndroidDownloadsBridge.unregisterTransferProgress(activeId);
+      }
     }
-    return rel;
   }
 
   @override
@@ -145,14 +167,37 @@ class AndroidSmbFilesystem implements DownloadFilesystem {
   }
 
   @override
-  Future<void> copyOut(String relativePath, String destinationLocalPath) async {
-    await _channel.invokeMethod<void>(
-      'smbCopyOut',
-      _baseArgs({
-        'relativePath': relativePath,
-        'destinationLocalPath': destinationLocalPath,
-      }),
-    );
+  Future<void> copyOut(
+    String relativePath,
+    String destinationLocalPath, {
+    TransferProgressCallback? onProgress,
+    String? transferId,
+  }) async {
+    final activeId = onProgress != null
+        ? AndroidDownloadsBridge.registerTransferProgress(
+            onProgress,
+            transferId: transferId,
+          )
+        : transferId;
+    try {
+      await _channel.invokeMethod<void>(
+        'smbCopyOut',
+        _baseArgs({
+          'relativePath': relativePath,
+          'destinationLocalPath': destinationLocalPath,
+          'transferId': ?activeId,
+        }),
+      );
+    } on PlatformException catch (e) {
+      if (e.code == 'TRANSFER_CANCELLED') {
+        throw const TransferCanceledException();
+      }
+      rethrow;
+    } finally {
+      if (activeId != null) {
+        AndroidDownloadsBridge.unregisterTransferProgress(activeId);
+      }
+    }
   }
 
   @override

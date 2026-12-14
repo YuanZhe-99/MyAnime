@@ -17,9 +17,12 @@ import '../../../shared/services/auto_sync_service.dart';
 import '../../../shared/utils/season_label.dart';
 import '../../anime/models/anime.dart';
 import '../../anime/models/anime_episode.dart';
+import '../../anime/models/playback_progress.dart';
 import '../../anime/services/anime_media_service.dart';
 import '../../anime/services/anime_storage.dart';
+import '../../anime/services/playback_progress_service.dart';
 import '../../anime/views/anime_player_page.dart';
+import '../models/library_transfer_task.dart';
 import '../models/synced_media_sources.dart';
 import 'android_saf_filesystem.dart';
 import 'android_smb_filesystem.dart';
@@ -57,12 +60,19 @@ class MyAnimeDownloadService extends ChangeNotifier {
   Directory? _indexCacheDir;
   Directory? _privateBinDir;
   String? _effectiveRootDisplay;
+  bool _primaryRootFallback = false;
   bool _initialized = false;
   Future<void>? _initializing;
   bool _installingAria2 = false;
   double? _aria2InstallProgress;
   int _lastNotifiedActive = -1;
   int _lastNotifiedProgress = -2;
+  String _lastNotifiedContentTitle = '';
+  final List<LibraryTransferTask> _libraryTransfers = [];
+  final Set<String> _canceledTransferIds = {};
+  final Map<String, String> _activeNativeTransferIds = {};
+  bool _pumpingLibraryTransfers = false;
+  int _transferSeq = 0;
 
   /// Current immutable snapshot of all tasks and default manager entries.
   DownloadManagerState get state => _state;
@@ -107,27 +117,43 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// All currently mounted libraries (primary local, extra local folders, and synced SMB shares).
   List<MountedMediaLibrary> get libraries => _hub?.libraries ?? const [];
 
+  /// All active and recent in-memory background library-to-library copy/move tasks.
+  List<LibraryTransferTask> get libraryTransfers =>
+      List.unmodifiable(_libraryTransfers);
+
+  /// Count of currently queued or running background library-to-library transfers.
+  int get activeLibraryTransferCount =>
+      _libraryTransfers.where((t) => t.isActive).length;
+
+  /// Purpose: Return all enabled, online, writable mounted libraries eligible as copy/move targets.
+  /// Inputs: Optional `excludeLibraryId` to omit the source library.
+  /// Returns: Ordered list of writable `MountedMediaLibrary` instances.
+  /// Side effects: None.
+  /// Notes: Excludes offline or read-only libraries.
+  List<MountedMediaLibrary> writableTargetLibraries({
+    String? excludeLibraryId,
+  }) => [
+    for (final lib in libraries)
+      if (lib.profile.enabled &&
+          lib.online &&
+          !lib.profile.readOnly &&
+          lib.filesystem != null &&
+          lib.profile.id != excludeLibraryId)
+        lib,
+  ];
+
   /// Purpose: Return all indexed entries across enabled libraries (or one specific `libraryId`).
   /// Inputs: Optional `libraryId` filter.
-  /// Returns: Deduplicated list of `LocalLibraryEntry` items.
+  /// Returns: List of `LocalLibraryEntry` items.
   /// Side effects: None.
-  /// Notes: Merges multi-library hub entries with any standalone manager entries for test compatibility.
+  /// Notes: Uses `_hub` as the sole source of truth when mounted; falls back to `_state.library` only in hubless test setups.
   List<LocalLibraryEntry> allLibraryEntries({String? libraryId}) {
-    final hubEntries = _hub?.allEntries(libraryId: libraryId) ?? const [];
-    if (libraryId != null) return hubEntries;
-    if (hubEntries.isEmpty) return _state.library;
-    final seen = {
-      for (final e in hubEntries)
-        '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-    };
-    return [
-      ...hubEntries,
-      for (final e in _state.library)
-        if (!seen.contains(
-          '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-        ))
-          e,
-    ];
+    final hub = _hub;
+    if (hub != null) return hub.allEntries(libraryId: libraryId);
+    if (libraryId != null) {
+      return _state.library.where((e) => e.libraryId == libraryId).toList();
+    }
+    return _state.library;
   }
 
   /// Purpose: Query all indexed copies of `animeId` across enabled local and SMB libraries in O(1) per library.
@@ -136,20 +162,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Side effects: None.
   /// Notes: Zero disk or network I/O.
   List<LocalLibraryEntry> entriesForAnime(String animeId) {
-    final hubItems = _hub?.entriesForAnime(animeId) ?? const [];
-    if (hubItems.isEmpty) return _state.entriesForAnime(animeId);
-    final seen = {
-      for (final e in hubItems)
-        '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-    };
-    return [
-      ...hubItems,
-      for (final e in _state.entriesForAnime(animeId))
-        if (!seen.contains(
-          '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-        ))
-          e,
-    ];
+    final hub = _hub;
+    if (hub != null) return hub.entriesForAnime(animeId);
+    return _state.entriesForAnime(animeId);
   }
 
   /// Purpose: Query all indexed copies of `(animeId, episode)` across enabled local and SMB libraries.
@@ -158,24 +173,13 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Side effects: None.
   /// Notes: Zero disk or network I/O.
   List<LocalLibraryEntry> entriesForEpisode(String animeId, int episode) {
-    final hubItems = _hub?.entriesForEpisode(animeId, episode) ?? const [];
-    if (hubItems.isEmpty) return _state.entriesForEpisode(animeId, episode);
-    final seen = {
-      for (final e in hubItems)
-        '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-    };
-    return [
-      ...hubItems,
-      for (final e in _state.entriesForEpisode(animeId, episode))
-        if (!seen.contains(
-          '${e.libraryId}::${e.media.relativePath.toLowerCase()}',
-        ))
-          e,
-    ];
+    final hub = _hub;
+    if (hub != null) return hub.entriesForEpisode(animeId, episode);
+    return _state.entriesForEpisode(animeId, episode);
   }
 
   /// Purpose: Inject a prebuilt `DownloadManager`, optional `MediaLibraryHub`, and `DownloadSettings` for deterministic tests.
-  /// Inputs: Test `manager`, optional `hub`, optional `settings`, optional `engineStatus` and `rootDisplay`.
+  /// Inputs: Test `manager`, optional `hub`, optional `stagingDir`, `privateBinDir`, `settings`, `engineStatus` and `rootDisplay`.
   /// Returns: None.
   /// Side effects: Replaces internal state and subscribes to `manager.updates`.
   /// Notes: Call `debugResetForTesting()` in test tearDown.
@@ -183,6 +187,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   void debugConfigureForTesting({
     required DownloadManager manager,
     MediaLibraryHub? hub,
+    Directory? stagingDir,
     Directory? privateBinDir,
     DownloadSettings settings = const DownloadSettings(),
     DownloadEngineStatus engineStatus = const DownloadEngineStatus(
@@ -195,11 +200,17 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _sub?.cancel();
     _manager = manager;
     _hub = hub;
+    _stagingDir = stagingDir ?? manager.stagingRoot;
     _privateBinDir = privateBinDir;
     _settings = settings;
     _state = manager.snapshot;
     _engineStatus = engineStatus;
     _effectiveRootDisplay = rootDisplay;
+    _primaryRootFallback = false;
+    _libraryTransfers.clear();
+    _canceledTransferIds.clear();
+    _activeNativeTransferIds.clear();
+    _pumpingLibraryTransfers = false;
     _initialized = true;
     _sub = manager.updates.listen((next) {
       _state = next;
@@ -220,17 +231,24 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _manager = null;
     _hub = null;
     _configStore = null;
+    _stagingDir = null;
     _privateBinDir = null;
     _settings = const DownloadSettings();
     _state = const DownloadManagerState();
     _engineStatus = const DownloadEngineStatus(mode: 'idle', available: false);
     _effectiveRootDisplay = null;
+    _primaryRootFallback = false;
     _initialized = false;
     _initializing = null;
     _installingAria2 = false;
     _aria2InstallProgress = null;
     _lastNotifiedActive = -1;
     _lastNotifiedProgress = -2;
+    _lastNotifiedContentTitle = '';
+    _libraryTransfers.clear();
+    _canceledTransferIds.clear();
+    _activeNativeTransferIds.clear();
+    _pumpingLibraryTransfers = false;
   }
 
   /// Purpose: Lazily initialize device-local download state, storage filesystem, and aria2 engine.
@@ -270,18 +288,25 @@ class MyAnimeDownloadService extends ChangeNotifier {
       final targetFs =
           targetLib?.filesystem ?? await _resolveFilesystem(_settings);
       final targetLayout = targetLib?.profile.layout ?? _settings.layout;
+      final targetId = targetLib?.profile.id ?? 'local_default';
+      final targetName = targetLib?.profile.name ?? 'Local';
 
       final manager = DownloadManager(
         stateDir: stateDir,
         stagingRoot: stagingDir,
         filesystem: targetFs,
         layout: targetLayout,
+        targetLibraryId: targetId,
+        targetLibraryName: targetName,
+        manageInternalLibrary: false,
         isRemoteAria2: _settings.engineMode == DownloadEngineMode.remoteRpc,
         autoOrganize: _settings.autoOrganize,
         onEntryOrganized: (entry) async {
-          final targetId =
-              _resolveDownloadTargetLibrary()?.profile.id ?? 'local_default';
-          await _hub?.recordEntry(targetId, entry);
+          final destId = entry.libraryId.isNotEmpty
+              ? entry.libraryId
+              : (_resolveDownloadTargetLibrary()?.profile.id ??
+                    'local_default');
+          await _hub?.recordEntry(destId, entry);
           notifyListeners();
         },
       );
@@ -289,16 +314,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
       await manager.initialize();
       _state = manager.snapshot;
 
-      // Migrate any legacy manager entries into the primary local library's portable DB once.
-      if (_state.library.isNotEmpty) {
-        final primaryDb = _hub?.libraryById('local_default')?.indexDb;
-        if (primaryDb != null && primaryDb.entries.isEmpty) {
-          for (final legacy in _state.library) {
-            primaryDb.upsert(legacy);
-          }
-          await primaryDb.save(_hub?.libraryById('local_default')?.filesystem);
-        }
-      }
+      // Migrate truly local legacy manager entries into `local_default` once,
+      // skipping any phantom SMB entries that do not exist in local storage,
+      // then clear legacy `downloads_library.json` so `_hub` stays sole owner.
+      await _migrateAndSelfHealLocalLibrary(manager);
 
       if (!_syncListenerAttached) {
         _syncListenerAttached = true;
@@ -333,6 +352,45 @@ class MyAnimeDownloadService extends ChangeNotifier {
       notifyListeners();
     } finally {
       _initializing = null;
+    }
+  }
+
+  Future<void> _migrateAndSelfHealLocalLibrary(DownloadManager manager) async {
+    final primaryLib = _hub?.libraryById('local_default');
+    final primaryFs = primaryLib?.filesystem;
+    if (_state.library.isNotEmpty) {
+      if (primaryLib != null && primaryFs != null && !_primaryRootFallback) {
+        var migrated = false;
+        for (final legacy in _state.library) {
+          if (legacy.libraryId != 'local_default') continue;
+          if (primaryLib.indexDb.byPath(legacy.media.relativePath) != null) {
+            continue;
+          }
+          var existsLocally = false;
+          try {
+            existsLocally = await primaryFs.exists(legacy.media.relativePath);
+          } catch (_) {}
+          if (existsLocally) {
+            primaryLib.indexDb.upsert(legacy);
+            migrated = true;
+          }
+        }
+        if (migrated) {
+          await primaryLib.indexDb.save(primaryFs);
+        }
+      }
+      await manager.clearInternalLibrary();
+      _state = manager.snapshot;
+    }
+
+    // Self-heal stale phantom `local_default` entries (e.g. from pre-2.1.2 SMB downloads)
+    // whenever the primary local root itself is genuinely mounted and not in fallback mode.
+    if (primaryLib != null &&
+        primaryLib.online &&
+        primaryFs != null &&
+        !_primaryRootFallback &&
+        primaryLib.indexDb.entries.isNotEmpty) {
+      await _hub?.pruneMissingEntries(libraryId: 'local_default');
     }
   }
 
@@ -488,6 +546,8 @@ class MyAnimeDownloadService extends ChangeNotifier {
       _manager?.configure(
         filesystem: target!.filesystem,
         layout: target.profile.layout,
+        targetLibraryId: target.profile.id,
+        targetLibraryName: target.profile.name,
       );
     }
     notifyListeners();
@@ -716,28 +776,56 @@ class MyAnimeDownloadService extends ChangeNotifier {
 
   void _syncAndroidForegroundService(DownloadManagerState s) {
     if (!DownloadCapability.usesAndroidSaf) return;
-    final active = s.tasks.where((t) => t.isActive).toList();
-    final activeCount = active.length;
-    final top = active.isEmpty ? null : active.first;
-    final progress = top?.progress != null
-        ? (top!.progress! * 100).round().clamp(0, 100)
-        : -1;
+    final activeDownloads = s.tasks.where((t) => t.isActive).toList();
+    final activeTransfers = _libraryTransfers.where((t) => t.isActive).toList();
+    final activeCount = activeDownloads.length + activeTransfers.length;
+
+    String title = '';
+    String? contentTitle;
+    var progress = -1;
+    if (activeDownloads.isNotEmpty) {
+      final top = activeDownloads.first;
+      title = top.title;
+      progress = top.progress != null
+          ? (top.progress! * 100).round().clamp(0, 100)
+          : -1;
+      if (top.status == DownloadTaskStatus.organizing &&
+          top.targetLibraryName != null &&
+          top.targetLibraryName!.isNotEmpty) {
+        contentTitle = 'Transferring to ${top.targetLibraryName}';
+      }
+    } else if (activeTransfers.isNotEmpty) {
+      final top = activeTransfers.first;
+      title = '${top.displayLabel} → ${top.targetLibraryName}';
+      progress = top.progress != null
+          ? (top.progress! * 100).round().clamp(0, 100)
+          : -1;
+      contentTitle = activeTransfers.length == 1
+          ? 'Copying to ${top.targetLibraryName}'
+          : 'Copying ${activeTransfers.length} items';
+    }
+
+    final titleKey = contentTitle ?? '';
     if (activeCount == _lastNotifiedActive &&
+        titleKey == _lastNotifiedContentTitle &&
         (activeCount == 0 || (progress - _lastNotifiedProgress).abs() < 3)) {
       return;
     }
     _lastNotifiedActive = activeCount;
     _lastNotifiedProgress = progress;
+    _lastNotifiedContentTitle = titleKey;
     unawaited(
       AndroidDownloadsBridge.updateForegroundService(
         activeCount: activeCount,
-        title: top?.title ?? '',
+        title: title,
         progress: progress,
+        contentTitle: contentTitle,
       ),
     );
   }
 
   Future<DownloadFilesystem> _resolveFilesystem(DownloadSettings cfg) async {
+    _primaryRootFallback = false;
     if (Platform.isAndroid && cfg.isAndroidSaf && cfg.rootPath != null) {
       final hasPerm = await AndroidDownloadsBridge.hasPersistedPermission(
         cfg.rootPath!,
@@ -746,6 +834,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
         _effectiveRootDisplay = cfg.rootLabel ?? cfg.rootPath;
         return AndroidSafFilesystem(cfg.rootPath!);
       }
+      _primaryRootFallback = true;
     }
 
     if (Platform.isMacOS && cfg.macBookmark != null) {
@@ -763,6 +852,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
         _effectiveRootDisplay = restored.path;
         return LocalDirectoryFilesystem(Directory(restored.path));
       }
+      _primaryRootFallback = true;
     }
 
     if (!Platform.isAndroid && cfg.rootPath != null) {
@@ -771,7 +861,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
         await dir.create(recursive: true);
         _effectiveRootDisplay = dir.path;
         return LocalDirectoryFilesystem(dir);
-      } catch (_) {}
+      } catch (_) {
+        _primaryRootFallback = true;
+      }
     }
 
     final fallback = await _resolveDefaultDirectory();
@@ -1101,9 +1193,12 @@ class MyAnimeDownloadService extends ChangeNotifier {
       );
     }
 
+    final targetLib = _resolveDownloadTargetLibrary();
     _manager?.configure(
       filesystem: newFs,
       layout: next.layout,
+      targetLibraryId: targetLib?.profile.id,
+      targetLibraryName: targetLib?.profile.name,
       aria2: newRpc,
       clearAria2: engineChanged && newRpc == null,
       isRemoteAria2: next.engineMode == DownloadEngineMode.remoteRpc,
@@ -1398,13 +1493,23 @@ class MyAnimeDownloadService extends ChangeNotifier {
     await _manager?.cancel(taskId);
   }
 
-  /// Purpose: Remove a task from history and optionally delete managed media files.
+  /// Purpose: Remove a task from history and optionally delete managed media files across all mounted libraries.
   Future<void> removeTask(
     String taskId, {
     bool deleteMediaFiles = false,
   }) async {
     await ensureInitialized();
+    if (deleteMediaFiles && _hub != null) {
+      final linked = _hub!
+          .allEntries()
+          .where((e) => e.taskId == taskId && e.managedCopy)
+          .toList();
+      for (final entry in linked) {
+        await _hub!.deleteEntry(entry, deleteFiles: true);
+      }
+    }
     await _manager?.removeTask(taskId, deleteMediaFiles: deleteMediaFiles);
+    notifyListeners();
   }
 
   /// Purpose: Scan the configured download folder (or a chosen external folder) for manually copied anime files.
@@ -1514,8 +1619,8 @@ class MyAnimeDownloadService extends ChangeNotifier {
     return removed || mgrRemoved;
   }
 
-  /// Purpose: Export a local or SMB library entry (and sidecar subtitles) to a destination folder.
-  /// Inputs: `entryId` and `destinationDir`.
+  /// Purpose: Export a local or SMB library entry (and sidecar subtitles) to a destination folder with optional byte progress.
+  /// Inputs: `entryId`, `destinationDir`, optional `entry`, `onProgress`, and `transferId` (for native cancellation).
   /// Returns: Exported video `File` or null.
   /// Side effects: Copies video and subtitles out of the library.
   /// Notes: Leaves managed library copy untouched.
@@ -1523,6 +1628,8 @@ class MyAnimeDownloadService extends ChangeNotifier {
     String entryId,
     String destinationDir, {
     LocalLibraryEntry? entry,
+    TransferProgressCallback? onProgress,
+    String? transferId,
   }) async {
     await ensureInitialized();
     final target =
@@ -1531,7 +1638,27 @@ class MyAnimeDownloadService extends ChangeNotifier {
       final fs = _filesystemForEntry(target);
       if (fs != null) {
         final destVideo = p.join(destinationDir, target.media.fileName);
-        await fs.copyOut(target.media.relativePath, destVideo);
+        if (fs is AndroidSmbFilesystem) {
+          await fs.copyOut(
+            target.media.relativePath,
+            destVideo,
+            onProgress: onProgress,
+            transferId: transferId,
+          );
+        } else if (fs is AndroidSafFilesystem) {
+          await fs.copyOut(
+            target.media.relativePath,
+            destVideo,
+            onProgress: onProgress,
+            transferId: transferId,
+          );
+        } else {
+          await fs.copyOut(
+            target.media.relativePath,
+            destVideo,
+            onProgress: onProgress,
+          );
+        }
         for (final sub in target.media.subtitles) {
           if (await fs.exists(sub.relativePath)) {
             await fs.copyOut(
@@ -1554,7 +1681,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     return _manager?.filesystem;
   }
 
-  /// Purpose: Clean up stale staging folders and missing library entries.
+  /// Purpose: Clean up stale staging folders and missing library entries across all online mounted libraries.
   /// Inputs: None.
   /// Returns: Counts of cleaned staging dirs and pruned missing entries.
   /// Side effects: Removes orphaned temp dirs and stale index records.
@@ -1564,16 +1691,58 @@ class MyAnimeDownloadService extends ChangeNotifier {
     final mgr = _manager;
     if (mgr == null) return (stagingRemoved: 0, missingPruned: 0);
     final staging = await mgr.cleanupOrphanStaging();
-    final pruned = await mgr.pruneMissingEntries();
+    var pruned = 0;
+    if (_hub != null) {
+      pruned += await _hub!.pruneMissingEntries();
+    } else {
+      pruned += await mgr.pruneMissingEntries();
+    }
+    notifyListeners();
     return (stagingRemoved: staging, missingPruned: pruned);
   }
 
-  /// Purpose: Reveal a local file in Windows Explorer / macOS Finder, or share/export on Android.
+  /// Purpose: Report whether sharing or exporting `entry` requires copying from a virtual filesystem (Android SMB/SAF) first.
   /// Inputs: `entry`.
+  /// Returns: `true` if `resolveDirectLocalPath` is null and a local cache copy is required before sharing.
+  /// Side effects: None.
+  /// Notes: Used by UI to display clear caching progress and cancel controls before invoking the OS share sheet.
+  bool requiresTempCopyToShare(LocalLibraryEntry entry) {
+    final fs = _filesystemForEntry(entry);
+    if (fs == null) return false;
+    return fs.resolveDirectLocalPath(entry.media.relativePath) == null;
+  }
+
+  /// Purpose: Copy a virtual (Android SMB/SAF) entry into a temporary share cache with live byte progress and cancellation.
+  /// Inputs: `entry`, optional `onProgress`, and optional `transferId`.
+  /// Returns: Cached local `File` ready for `Share.shareXFiles`, or null if unavailable.
+  /// Side effects: Downloads the video into `<temp>/myanime_share_media/`.
+  /// Notes: Throws `TransferCanceledException` when canceled.
+  Future<File?> prepareEntryForShare(
+    LocalLibraryEntry entry, {
+    TransferProgressCallback? onProgress,
+    String? transferId,
+  }) async {
+    await ensureInitialized();
+    final tmpDir = await getTemporaryDirectory();
+    final shareDir = Directory(p.join(tmpDir.path, 'myanime_share_media'));
+    return exportLibraryEntry(
+      entry.id,
+      shareDir.path,
+      entry: entry,
+      onProgress: onProgress,
+      transferId: transferId,
+    );
+  }
+
+  /// Purpose: Reveal a local file in Windows Explorer / macOS Finder, or share/export on Android (with progress dialog for SMB/SAF).
+  /// Inputs: `entry` and optional `context` for showing caching progress & error feedback when a temporary copy is needed.
   /// Returns: Completion.
-  /// Side effects: Launches OS file manager or Android share sheet.
-  /// Notes: Copies SAF file to temp before Android share if needed.
-  Future<void> revealOrShareEntry(LocalLibraryEntry entry) async {
+  /// Side effects: Launches OS file manager or Android share sheet; shows cancelable progress dialog while caching SMB/SAF media.
+  /// Notes: On SMB/Android SAF, explains clearly that remote/virtual media is being cached before invoking the share sheet.
+  Future<void> revealOrShareEntry(
+    LocalLibraryEntry entry, {
+    BuildContext? context,
+  }) async {
     await ensureInitialized();
     final fs = _filesystemForEntry(entry);
     if (fs == null) return;
@@ -1591,19 +1760,854 @@ class MyAnimeDownloadService extends ChangeNotifier {
       await Share.shareXFiles([XFile(directPath)], text: entry.media.fileName);
       return;
     }
-    // Android SAF or SMB: export a copy to temp cache for sharing.
-    final tmpDir = await getTemporaryDirectory();
-    final shareDir = Directory(p.join(tmpDir.path, 'myanime_share_media'));
-    final exported = await exportLibraryEntry(
-      entry.id,
-      shareDir.path,
-      entry: entry,
+
+    // Android SAF or SMB: export a copy to temp cache for sharing, showing live progress if `context` is available.
+    if (context == null || !context.mounted) {
+      final exported = await prepareEntryForShare(entry);
+      if (exported != null) {
+        await Share.shareXFiles([
+          XFile(exported.path),
+        ], text: entry.media.fileName);
+      }
+      return;
+    }
+
+    final zh = Localizations.localeOf(context).languageCode == 'zh';
+    final lib = _hub?.libraryById(entry.libraryId);
+    final isSmb = lib?.profile.kind == MediaLibraryKind.smb;
+    final sourceName = entry.libraryName.isNotEmpty
+        ? entry.libraryName
+        : (isSmb ? 'SMB' : 'Local');
+    final nativeId = 'share_${DateTime.now().microsecondsSinceEpoch}';
+    var canceled = false;
+    final progressNotifier = ValueNotifier<({int done, int total, int speed})>((
+      done: 0,
+      total: entry.media.sizeBytes,
+      speed: 0,
+    ));
+    final sw = Stopwatch()..start();
+    var lastMs = 0;
+    var lastBytes = 0;
+    var dialogClosed = false;
+
+    final dialogFuture = showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dlgCtx) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          title: Text(
+            zh
+                ? '正在从 $sourceName 准备分享文件'
+                : 'Preparing file from $sourceName',
+          ),
+          content: ValueListenableBuilder<({int done, int total, int speed})>(
+            valueListenable: progressNotifier,
+            builder: (_, snap, _) {
+              final frac = snap.total > 0
+                  ? (snap.done / snap.total).clamp(0.0, 1.0)
+                  : null;
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    isSmb
+                        ? (zh
+                              ? 'SMB 共享视频需要先缓存到本机临时目录，完成后会自动弹出系统分享面板。'
+                              : 'SMB media must be cached locally before opening the system share sheet.')
+                        : (zh
+                              ? '正在准备文件副本，完成后会自动弹出系统分享面板。'
+                              : 'Preparing a temporary copy before opening the system share sheet.'),
+                    style: Theme.of(dlgCtx).textTheme.bodySmall,
+                  ),
+                  const SizedBox(height: 12),
+                  LinearProgressIndicator(value: frac),
+                  const SizedBox(height: 8),
+                  Text(
+                    [
+                      if (snap.total > 0)
+                        '${_formatSize(snap.done)} / ${_formatSize(snap.total)}'
+                      else if (snap.done > 0)
+                        _formatSize(snap.done),
+                      if (frac != null) '${(frac * 100).round()}%',
+                      if (snap.speed > 0) '${_formatSize(snap.speed)}/s',
+                    ].join(' · '),
+                    style: Theme.of(dlgCtx).textTheme.bodySmall,
+                  ),
+                ],
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                canceled = true;
+                unawaited(AndroidDownloadsBridge.cancelTransfer(nativeId));
+              },
+              child: Text(zh ? '取消' : 'Cancel'),
+            ),
+          ],
+        ),
+      ),
     );
+
+    File? exported;
+    Object? failure;
+    try {
+      exported = await prepareEntryForShare(
+        entry,
+        transferId: nativeId,
+        onProgress: (done, total) {
+          if (canceled) throw const TransferCanceledException();
+          final nowMs = sw.elapsedMilliseconds;
+          var speed = progressNotifier.value.speed;
+          if (nowMs - lastMs >= 250) {
+            final delta = done - lastBytes;
+            if (delta >= 0) {
+              speed = ((delta * 1000) / (nowMs - lastMs)).round();
+            }
+            lastMs = nowMs;
+            lastBytes = done;
+          }
+          progressNotifier.value = (
+            done: done,
+            total: total > 0 ? total : entry.media.sizeBytes,
+            speed: speed,
+          );
+        },
+      );
+    } on TransferCanceledException {
+      canceled = true;
+    } catch (e) {
+      failure = e;
+    } finally {
+      if (!dialogClosed && context.mounted) {
+        dialogClosed = true;
+        Navigator.of(context, rootNavigator: false).pop();
+      }
+      await dialogFuture.catchError((_) {});
+      progressNotifier.dispose();
+    }
+
+    if (canceled) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(content: Text(zh ? '已取消分享准备' : 'Share preparation canceled')),
+          );
+      }
+      return;
+    }
+    if (failure != null) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                zh ? '准备分享文件失败：$failure' : 'Failed to prepare share: $failure',
+              ),
+            ),
+          );
+      }
+      return;
+    }
     if (exported != null) {
       await Share.shareXFiles([
         XFile(exported.path),
       ], text: entry.media.fileName);
     }
+  }
+
+  static String _formatSize(int bytes) {
+    if (bytes <= 0) return '0 B';
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(2)} GB';
+  }
+
+  // ── Background Library-to-Library Copy / Move Queue ──────────────────────────
+
+  /// Purpose: Enqueue a background copy (or move) of one indexed entry (video + sidecar subtitles) into another writable mounted library.
+  /// Inputs: Source `entry`, `targetLibraryId`, and optional `deleteSourceAfterCopy` (default `false`).
+  /// Returns: Created or existing active `LibraryTransferTask`.
+  /// Side effects: Starts the non-blocking background transfer queue, updates target `.myanime_index.json` on completion, and keeps Android foreground service active.
+  /// Notes: Safe to close any picker dialog immediately; progress is tracked in `libraryTransfers`.
+  Future<LibraryTransferTask> enqueueLibraryTransfer({
+    required LocalLibraryEntry entry,
+    required String targetLibraryId,
+    bool deleteSourceAfterCopy = false,
+  }) async {
+    await ensureInitialized();
+    final hub = _hub;
+    if (hub == null) {
+      throw StateError('Multi-library hub is not initialized');
+    }
+    if (entry.libraryId == targetLibraryId) {
+      throw ArgumentError('Source and target library cannot be the same');
+    }
+    final sourceLib = hub.libraryById(entry.libraryId);
+    final targetLib = hub.libraryById(targetLibraryId);
+    if (sourceLib == null || !sourceLib.online || sourceLib.filesystem == null) {
+      throw StateError('Source library is offline');
+    }
+    if (targetLib == null ||
+        !targetLib.online ||
+        targetLib.profile.readOnly ||
+        targetLib.filesystem == null) {
+      throw StateError('Target library is offline or read-only');
+    }
+
+    // Deduplicate already-queued or running transfers for the same (entry -> target).
+    for (final existing in _libraryTransfers) {
+      if (existing.isActive &&
+          existing.sourceEntry.id == entry.id &&
+          existing.targetLibraryId == targetLibraryId) {
+        return existing;
+      }
+    }
+
+    final now = DateTime.now().toUtc();
+    final totalHint =
+        entry.media.sizeBytes +
+        entry.media.subtitles.fold<int>(0, (s, sub) => s + sub.sizeBytes);
+    final task = LibraryTransferTask(
+      id: 'ltx_${now.microsecondsSinceEpoch}_${++_transferSeq}',
+      sourceEntry: entry,
+      sourceLibraryId: sourceLib.profile.id,
+      sourceLibraryName: sourceLib.profile.name,
+      targetLibraryId: targetLib.profile.id,
+      targetLibraryName: targetLib.profile.name,
+      deleteSourceAfterCopy:
+          deleteSourceAfterCopy && !sourceLib.profile.readOnly,
+      status: LibraryTransferStatus.queued,
+      totalBytes: totalHint,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _libraryTransfers.insert(0, task);
+    _syncAndroidForegroundService(_state);
+    notifyListeners();
+    unawaited(_pumpLibraryTransferQueue());
+    return task;
+  }
+
+  /// Purpose: Enqueue multiple entries into the background library transfer queue in one call.
+  /// Inputs: `entries`, `targetLibraryId`, optional `deleteSourceAfterCopy`.
+  /// Returns: List of created/deduplicated `LibraryTransferTask` records.
+  /// Side effects: Enqueues eligible entries (skipping ones already in `targetLibraryId`) and kicks off the background worker.
+  /// Notes: Ideal for copying an entire anime group from Local to SMB in one tap.
+  Future<List<LibraryTransferTask>> enqueueLibraryTransferBatch({
+    required List<LocalLibraryEntry> entries,
+    required String targetLibraryId,
+    bool deleteSourceAfterCopy = false,
+  }) async {
+    final created = <LibraryTransferTask>[];
+    for (final entry in entries) {
+      if (entry.libraryId == targetLibraryId) continue;
+      created.add(
+        await enqueueLibraryTransfer(
+          entry: entry,
+          targetLibraryId: targetLibraryId,
+          deleteSourceAfterCopy: deleteSourceAfterCopy,
+        ),
+      );
+    }
+    return created;
+  }
+
+  /// Purpose: Cancel a queued or actively running library-to-library copy/move task.
+  /// Inputs: `transferId`.
+  /// Returns: Completion.
+  /// Side effects: Cancels queued tasks immediately; aborts in-flight stream copies and cleans partial destination files.
+  /// Notes: Source files are never deleted on canceled transfers.
+  Future<void> cancelLibraryTransfer(String transferId) async {
+    final idx = _libraryTransfers.indexWhere((t) => t.id == transferId);
+    if (idx < 0) return;
+    final task = _libraryTransfers[idx];
+    if (task.isTerminal) return;
+    _canceledTransferIds.add(transferId);
+    final nativeId = _activeNativeTransferIds[transferId];
+    if (nativeId != null) {
+      await AndroidDownloadsBridge.cancelTransfer(nativeId);
+    }
+    if (task.status == LibraryTransferStatus.queued) {
+      _libraryTransfers[idx] = task.copyWith(
+        status: LibraryTransferStatus.canceled,
+        speedBytesPerSec: 0,
+        updatedAt: DateTime.now().toUtc(),
+      );
+      _syncAndroidForegroundService(_state);
+      notifyListeners();
+    }
+  }
+
+  /// Purpose: Retry a failed or canceled library transfer task.
+  /// Inputs: `transferId`.
+  /// Returns: Completion.
+  /// Side effects: Resets status to `queued` and restarts the background transfer queue.
+  /// Notes: No-op for active or already-completed tasks.
+  Future<void> retryLibraryTransfer(String transferId) async {
+    final idx = _libraryTransfers.indexWhere((t) => t.id == transferId);
+    if (idx < 0) return;
+    final task = _libraryTransfers[idx];
+    if (task.status != LibraryTransferStatus.failed &&
+        task.status != LibraryTransferStatus.canceled) {
+      return;
+    }
+    _canceledTransferIds.remove(transferId);
+    _libraryTransfers[idx] = task.copyWith(
+      status: LibraryTransferStatus.queued,
+      transferredBytes: 0,
+      speedBytesPerSec: 0,
+      clearError: true,
+      updatedAt: DateTime.now().toUtc(),
+    );
+    _syncAndroidForegroundService(_state);
+    notifyListeners();
+    unawaited(_pumpLibraryTransferQueue());
+  }
+
+  /// Purpose: Dismiss one finished transfer record from the Media Library progress tray.
+  /// Inputs: `transferId`.
+  /// Returns: None.
+  /// Side effects: Removes terminal task and notifies UI.
+  /// Notes: Active tasks must be canceled first.
+  void dismissLibraryTransfer(String transferId) {
+    _libraryTransfers.removeWhere((t) => t.id == transferId && t.isTerminal);
+    notifyListeners();
+  }
+
+  /// Purpose: Clear all completed, failed, and canceled transfer records from the Media Library progress tray.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Prunes terminal entries and notifies UI.
+  /// Notes: Active/queued transfers stay untouched.
+  void clearFinishedLibraryTransfers() {
+    _libraryTransfers.removeWhere((t) => t.isTerminal);
+    notifyListeners();
+  }
+
+  void _updateTransfer(
+    String transferId,
+    LibraryTransferTask Function(LibraryTransferTask cur) transform,
+  ) {
+    final idx = _libraryTransfers.indexWhere((t) => t.id == transferId);
+    if (idx < 0) return;
+    _libraryTransfers[idx] = transform(_libraryTransfers[idx]);
+    _syncAndroidForegroundService(_state);
+    notifyListeners();
+  }
+
+  Future<void> _pumpLibraryTransferQueue() async {
+    if (_pumpingLibraryTransfers) return;
+    _pumpingLibraryTransfers = true;
+    try {
+      while (true) {
+        final next = _libraryTransfers
+            .where((t) => t.status == LibraryTransferStatus.queued)
+            .lastOrNull;
+        if (next == null) break;
+        await _executeLibraryTransfer(next.id);
+      }
+    } finally {
+      _pumpingLibraryTransfers = false;
+      _syncAndroidForegroundService(_state);
+    }
+  }
+
+  Future<void> _executeLibraryTransfer(String transferId) async {
+    final startTask = _libraryTransfers
+        .where((t) => t.id == transferId)
+        .firstOrNull;
+    if (startTask == null) return;
+    if (_canceledTransferIds.contains(transferId)) {
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.canceled,
+          speedBytesPerSec: 0,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+      return;
+    }
+
+    final hub = _hub;
+    final sourceLib = hub?.libraryById(startTask.sourceLibraryId);
+    final targetLib = hub?.libraryById(startTask.targetLibraryId);
+    if (hub == null ||
+        sourceLib == null ||
+        !sourceLib.online ||
+        sourceLib.filesystem == null ||
+        targetLib == null ||
+        !targetLib.online ||
+        targetLib.profile.readOnly ||
+        targetLib.filesystem == null) {
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.failed,
+          speedBytesPerSec: 0,
+          error: 'Source or target library is unavailable',
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+      return;
+    }
+
+    final sourceFs = sourceLib.filesystem!;
+    final targetFs = targetLib.filesystem!;
+    Directory? tempDir;
+
+    try {
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.transferring,
+          transferredBytes: 0,
+          speedBytesPerSec: 0,
+          clearError: true,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+
+      // Refresh sibling sidecar subtitles best-effort before copying.
+      var entry = startTask.sourceEntry;
+      try {
+        entry = await hub.refreshEntrySubtitles(entry);
+      } catch (_) {}
+
+      var videoSize = entry.media.sizeBytes;
+      if (videoSize <= 0) {
+        try {
+          videoSize = await sourceFs.fileSize(entry.media.relativePath);
+        } catch (_) {}
+      }
+      final subsTotal = entry.media.subtitles.fold<int>(
+        0,
+        (s, sub) => s + sub.sizeBytes,
+      );
+      final singlePassTotal = videoSize + subsTotal;
+
+      // Resolve anime hint for target library layout (preserve Year/Quarter/Season hierarchy).
+      DownloadAnimeHint hint = DownloadAnimeHint(
+        animeId: entry.animeId,
+        title: entry.animeTitle.isNotEmpty
+            ? entry.animeTitle
+            : entry.media.fileName,
+        episode: entry.episode,
+      );
+      if (entry.animeId != null) {
+        try {
+          final data = await AnimeStorage.load();
+          final matched = data.animes
+              .where((a) => a.id == entry.animeId)
+              .firstOrNull;
+          if (matched != null) {
+            hint = hintFromAnime(matched, episode: entry.episode);
+          }
+        } catch (_) {}
+      }
+
+      final plan = planEpisodeDestination(
+        targetLib.profile.layout,
+        hint,
+        entry.media.fileName,
+        episodeOverride: entry.episode,
+        isExtra: entry.isExtra,
+      );
+
+      final directSourceVideo = sourceFs.resolveDirectLocalPath(
+        entry.media.relativePath,
+      );
+      final needsTempStage = directSourceVideo == null;
+      final totalWorkBytes = needsTempStage
+          ? (singlePassTotal * 2)
+          : singlePassTotal;
+
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          totalBytes: totalWorkBytes,
+          transferredBytes: 0,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+
+      final sw = Stopwatch()..start();
+      var lastSampleMs = 0;
+      var lastSampleBytes = 0;
+      var smoothedSpeed = 0;
+      var completedOffset = 0;
+
+      void reportProgress(int stepDone) {
+        if (_canceledTransferIds.contains(transferId)) {
+          throw const TransferCanceledException();
+        }
+        final overall = (completedOffset + stepDone).clamp(
+          0,
+          totalWorkBytes > 0 ? totalWorkBytes : (completedOffset + stepDone),
+        );
+        final nowMs = sw.elapsedMilliseconds;
+        final dtMs = nowMs - lastSampleMs;
+        if (dtMs >= 250) {
+          final delta = overall - lastSampleBytes;
+          if (delta >= 0) {
+            final instant = ((delta * 1000) / dtMs).round();
+            smoothedSpeed = smoothedSpeed == 0
+                ? instant
+                : ((smoothedSpeed * 3 + instant) ~/ 4);
+          }
+          lastSampleMs = nowMs;
+          lastSampleBytes = overall;
+        }
+        _updateTransfer(
+          transferId,
+          (t) => t.copyWith(
+            totalBytes: totalWorkBytes,
+            transferredBytes: overall,
+            speedBytesPerSec: smoothedSpeed,
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
+      }
+
+      Future<String> importWithCancel(
+        DownloadFilesystem fs,
+        String srcPath,
+        String relDir,
+        String fileName, {
+        required bool moveSource,
+        required TransferProgressCallback onProgress,
+      }) async {
+        final nativeId =
+            '${transferId}_imp_${DateTime.now().microsecondsSinceEpoch}';
+        _activeNativeTransferIds[transferId] = nativeId;
+        try {
+          if (fs is AndroidSmbFilesystem) {
+            return await fs.importLocalFile(
+              srcPath,
+              relDir,
+              fileName,
+              moveSource: moveSource,
+              onProgress: onProgress,
+              transferId: nativeId,
+            );
+          }
+          if (fs is AndroidSafFilesystem) {
+            return await fs.importLocalFile(
+              srcPath,
+              relDir,
+              fileName,
+              moveSource: moveSource,
+              onProgress: onProgress,
+              transferId: nativeId,
+            );
+          }
+          return await fs.importLocalFile(
+            srcPath,
+            relDir,
+            fileName,
+            moveSource: moveSource,
+            onProgress: onProgress,
+          );
+        } finally {
+          _activeNativeTransferIds.remove(transferId);
+        }
+      }
+
+      Future<void> copyOutWithCancel(
+        DownloadFilesystem fs,
+        String relPath,
+        String destPath, {
+        required TransferProgressCallback onProgress,
+      }) async {
+        final nativeId =
+            '${transferId}_out_${DateTime.now().microsecondsSinceEpoch}';
+        _activeNativeTransferIds[transferId] = nativeId;
+        try {
+          if (fs is AndroidSmbFilesystem) {
+            await fs.copyOut(
+              relPath,
+              destPath,
+              onProgress: onProgress,
+              transferId: nativeId,
+            );
+            return;
+          }
+          if (fs is AndroidSafFilesystem) {
+            await fs.copyOut(
+              relPath,
+              destPath,
+              onProgress: onProgress,
+              transferId: nativeId,
+            );
+            return;
+          }
+          await fs.copyOut(relPath, destPath, onProgress: onProgress);
+        } finally {
+          _activeNativeTransferIds.remove(transferId);
+        }
+      }
+
+      String localVideoPathToImport;
+      final localSubSources = <({LocalSubtitleFile sub, String localPath})>[];
+
+      if (!needsTempStage) {
+        if (!await File(directSourceVideo).exists()) {
+          throw FileSystemException(
+            'Source video file missing',
+            directSourceVideo,
+          );
+        }
+        localVideoPathToImport = directSourceVideo;
+        for (final sub in entry.media.subtitles) {
+          final subAbs = sourceFs.resolveDirectLocalPath(sub.relativePath);
+          if (subAbs != null && await File(subAbs).exists()) {
+            localSubSources.add((sub: sub, localPath: subAbs));
+          }
+        }
+      } else {
+        final stageRoot = _stagingDir ?? await getTemporaryDirectory();
+        tempDir = Directory(p.join(stageRoot.path, 'transfer_$transferId'));
+        await tempDir.create(recursive: true);
+        final tempVideo = p.join(tempDir.path, entry.media.fileName);
+        await copyOutWithCancel(
+          sourceFs,
+          entry.media.relativePath,
+          tempVideo,
+          onProgress: (done, _) => reportProgress(done),
+        );
+        completedOffset += videoSize;
+        reportProgress(0);
+        localVideoPathToImport = tempVideo;
+
+        for (final sub in entry.media.subtitles) {
+          if (_canceledTransferIds.contains(transferId)) {
+            throw const TransferCanceledException();
+          }
+          if (!await sourceFs.exists(sub.relativePath)) continue;
+          final tempSub = p.join(tempDir.path, sub.fileName);
+          await copyOutWithCancel(
+            sourceFs,
+            sub.relativePath,
+            tempSub,
+            onProgress: (done, _) => reportProgress(done),
+          );
+          completedOffset += sub.sizeBytes;
+          reportProgress(0);
+          localSubSources.add((sub: sub, localPath: tempSub));
+        }
+      }
+
+      if (_canceledTransferIds.contains(transferId)) {
+        throw const TransferCanceledException();
+      }
+
+      // Import video into target library.
+      final finalVideoRel = await importWithCancel(
+        targetFs,
+        localVideoPathToImport,
+        plan.relativeDir,
+        plan.fileName,
+        moveSource: needsTempStage,
+        onProgress: (done, _) => reportProgress(done),
+      );
+      completedOffset += videoSize;
+      reportProgress(0);
+
+      final finalVideoName = p.posix.basename(finalVideoRel);
+      final finalVideoDir = p.posix.dirname(finalVideoRel);
+      final finalVideoSize = await targetFs.fileSize(finalVideoRel);
+
+      // Import sidecar subtitles alongside the video in target library.
+      final copiedSubs = <LocalSubtitleFile>[];
+      for (final item in localSubSources) {
+        if (_canceledTransferIds.contains(transferId)) {
+          throw const TransferCanceledException();
+        }
+        final finalSubRel = await importWithCancel(
+          targetFs,
+          item.localPath,
+          finalVideoDir == '.' ? '' : finalVideoDir,
+          item.sub.fileName,
+          moveSource: needsTempStage,
+          onProgress: (done, _) => reportProgress(done),
+        );
+        completedOffset += item.sub.sizeBytes;
+        reportProgress(0);
+        final finalSubName = p.posix.basename(finalSubRel);
+        final meta = inferSubtitleMeta(fileStem(finalVideoName), finalSubName);
+        copiedSubs.add(
+          LocalSubtitleFile(
+            relativePath: finalSubRel,
+            fileName: finalSubName,
+            language: meta.language,
+            label: meta.label,
+            sizeBytes: item.sub.sizeBytes,
+          ),
+        );
+      }
+
+      final copiedEntry = LocalLibraryEntry(
+        id: 'copy_${DateTime.now().toUtc().microsecondsSinceEpoch}_${++_transferSeq}',
+        libraryId: targetLib.profile.id,
+        libraryName: targetLib.profile.name,
+        animeId: entry.animeId,
+        animeTitle: entry.animeTitle,
+        episode: entry.episode,
+        isExtra: entry.isExtra,
+        media: LocalMediaFile(
+          relativePath: finalVideoRel,
+          fileName: finalVideoName,
+          sizeBytes: finalVideoSize > 0 ? finalVideoSize : videoSize,
+          episode: entry.episode,
+          isExtra: entry.isExtra,
+          subtitles: copiedSubs,
+        ),
+        origin: entry.origin,
+        managedCopy: true,
+        taskId: entry.taskId,
+        releaseKey: entry.releaseKey,
+        addedAt: DateTime.now().toUtc(),
+        lastPositionMs: entry.lastPositionMs,
+        durationMs: entry.durationMs,
+        lastPlayedAt: entry.lastPlayedAt,
+      );
+      await hub.recordEntry(targetLib.profile.id, copiedEntry);
+
+      // Only delete source copy AFTER target copy + `.myanime_index.json` write succeeded!
+      if (startTask.deleteSourceAfterCopy) {
+        await hub.deleteEntry(entry, deleteFiles: true);
+      }
+
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.completed,
+          totalBytes: totalWorkBytes,
+          transferredBytes: totalWorkBytes,
+          speedBytesPerSec: 0,
+          clearError: true,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } on TransferCanceledException {
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.canceled,
+          speedBytesPerSec: 0,
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } catch (e) {
+      _updateTransfer(
+        transferId,
+        (t) => t.copyWith(
+          status: LibraryTransferStatus.failed,
+          speedBytesPerSec: 0,
+          error: '$e',
+          updatedAt: DateTime.now().toUtc(),
+        ),
+      );
+    } finally {
+      _canceledTransferIds.remove(transferId);
+      _activeNativeTransferIds.remove(transferId);
+      if (tempDir != null) {
+        try {
+          if (await tempDir.exists()) await tempDir.delete(recursive: true);
+        } catch (_) {}
+      }
+    }
+  }
+
+  // ── Portable & Synced Playback Progress Integration ────────────────────────
+
+  /// Purpose: Resolve the freshest playback resume point for `entry`, merging synced `playback_progress.json` with the library's portable `.myanime_index.json`.
+  /// Inputs: `entry` and loaded `PlaybackProgressData`.
+  /// Returns: Freshest valid `PlaybackProgressEntry` or null.
+  /// Side effects: None.
+  /// Notes: Works both with WebDAV-synced `playback_progress.json` and standalone shared SMB/USB `.myanime_index.json` libraries (including unassigned videos).
+  static PlaybackProgressEntry? effectivePlaybackProgress(
+    LocalLibraryEntry entry,
+    PlaybackProgressData storeData,
+  ) {
+    PlaybackProgressEntry? storeEntry;
+    if (entry.animeId != null) {
+      final key = PlaybackProgressService.keyFor(
+        entry.animeId!,
+        entry.isExtra ? null : entry.episode,
+        logicalUrlFor(entry.animeId, entry),
+      );
+      storeEntry = storeData.entries[key];
+    }
+
+    PlaybackProgressEntry? portableEntry;
+    if (entry.hasPlaybackProgress) {
+      final pos = Duration(milliseconds: entry.lastPositionMs!);
+      final dur = Duration(milliseconds: entry.durationMs!);
+      if (classifyPlayback(pos, dur) == PlaybackProgressRule.save) {
+        portableEntry = PlaybackProgressEntry(
+          key: entry.animeId != null
+              ? PlaybackProgressService.keyFor(
+                  entry.animeId!,
+                  entry.isExtra ? null : entry.episode,
+                  logicalUrlFor(entry.animeId, entry),
+                )
+              : logicalUrlFor(null, entry),
+          animeId: entry.animeId ?? '',
+          episode: entry.isExtra ? null : entry.episode,
+          pageUrl: logicalUrlFor(entry.animeId, entry),
+          positionMs: entry.lastPositionMs!,
+          durationMs: entry.durationMs!,
+          updatedAt: entry.lastPlayedAt ?? entry.addedAt,
+        );
+      }
+    }
+
+    if (storeEntry != null && portableEntry != null) {
+      return storeEntry.newerOf(portableEntry);
+    }
+    return storeEntry ?? portableEntry;
+  }
+
+  /// Purpose: Record or clear portable playback progress on `entry` inside its library's `.myanime_index.json`.
+  /// Inputs: `entry`, `position`, `duration`, `rule`, and whether to flush to library root immediately.
+  /// Returns: Completion.
+  /// Side effects: Updates entry metadata in `_hub` (and saves `.myanime_index.json` when `persist == true`).
+  /// Notes: Safe no-op when `_hub` is unmounted.
+  Future<void> recordEntryPlaybackProgress(
+    LocalLibraryEntry entry, {
+    required Duration position,
+    required Duration duration,
+    required PlaybackProgressRule rule,
+    bool persist = true,
+  }) async {
+    final hub = _hub;
+    if (hub == null || rule == PlaybackProgressRule.ignore) return;
+    if (rule == PlaybackProgressRule.complete) {
+      await hub.updateEntryPlaybackProgress(
+        entry,
+        clear: true,
+        persistToRoot: persist,
+      );
+    } else {
+      await hub.updateEntryPlaybackProgress(
+        entry,
+        positionMs: position.inMilliseconds,
+        durationMs: duration.inMilliseconds,
+        playedAt: DateTime.now().toUtc(),
+        persistToRoot: persist,
+      );
+    }
+    notifyListeners();
   }
 
   /// Purpose: Build a session-only `AnimeMediaSource` with freshly discovered sidecar subtitles for local or SMB playback.
@@ -1619,10 +2623,14 @@ class MyAnimeDownloadService extends ChangeNotifier {
     if (fs == null) return null;
 
     LocalLibraryEntry refreshed = entry;
-    if (_hub?.libraryById(entry.libraryId) != null) {
-      refreshed = await _hub!.refreshEntrySubtitles(entry);
-    } else if (_manager != null) {
-      refreshed = await _manager!.refreshEntrySubtitles(entry.id) ?? entry;
+    try {
+      if (_hub?.libraryById(entry.libraryId) != null) {
+        refreshed = await _hub!.refreshEntrySubtitles(entry);
+      } else if (_manager != null) {
+        refreshed = await _manager!.refreshEntrySubtitles(entry.id) ?? entry;
+      }
+    } catch (_) {
+      // Transient directory listing error should never block video playback.
     }
 
     final directVideo = fs.resolveDirectLocalPath(refreshed.media.relativePath);
@@ -1739,11 +2747,15 @@ class MyAnimeDownloadService extends ChangeNotifier {
       }
     }
 
+    final initialUrl = logicalUrlFor(anime?.id ?? entry.animeId, entry);
     final items = playlistEntries.isNotEmpty ? playlistEntries : [entry];
-    final byLogicalUrl = <String, LocalLibraryEntry>{};
+    final byLogicalUrl = <String, LocalLibraryEntry>{initialUrl: entry};
     final playlist = <AnimePlaylistEntry>[];
-    for (final item in items) {
-      final logicalUrl = logicalUrlFor(anime?.id ?? item.animeId, item);
+    final addedUrls = <String>{};
+    for (final rawItem in items) {
+      final logicalUrl = logicalUrlFor(anime?.id ?? rawItem.animeId, rawItem);
+      if (!addedUrls.add(logicalUrl)) continue;
+      final item = logicalUrl == initialUrl ? entry : rawItem;
       byLogicalUrl[logicalUrl] = item;
       final epLabel = item.episode != null && !item.isExtra
           ? '${item.episode}'
@@ -1764,8 +2776,6 @@ class MyAnimeDownloadService extends ChangeNotifier {
       );
     }
 
-    final initialUrl = logicalUrlFor(anime?.id ?? entry.animeId, entry);
-    byLogicalUrl[initialUrl] = entry;
     final initialEpLabel = entry.episode != null && !entry.isExtra
         ? '${entry.episode}'
         : 'SP';
@@ -1776,7 +2786,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     if (!context.mounted) return;
     await Navigator.of(context, rootNavigator: true).push<void>(
       MaterialPageRoute<void>(
-        builder: (_) => AnimePlayerPage(
+        builder: (playerCtx) => AnimePlayerPage(
           page: AnimeEpisodePage(
             url: initialUrl,
             title: initialTitle,
@@ -1791,6 +2801,25 @@ class MyAnimeDownloadService extends ChangeNotifier {
             if (target == null) return null;
             return buildPlayableMediaSource(target);
           },
+          resolveInitialResume: (url) async {
+            final target = byLogicalUrl[url];
+            if (target == null) return null;
+            final latest =
+                _hub?.libraryById(target.libraryId)?.indexDb.byId(target.id) ??
+                target;
+            return effectivePlaybackProgress(latest, PlaybackProgressData());
+          },
+          onProgressChanged: (url, pos, dur, rule, {required bool persist}) async {
+            final target = byLogicalUrl[url];
+            if (target == null) return;
+            await recordEntryPlaybackProgress(
+              target,
+              position: pos,
+              duration: dur,
+              rule: rule,
+              persist: persist,
+            );
+          },
           onOpenExternal: (url) async {
             final target = byLogicalUrl[url];
             if (target == null) return;
@@ -1803,7 +2832,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
                 mode: LaunchMode.externalApplication,
               );
             } else {
-              await revealOrShareEntry(target);
+              await revealOrShareEntry(
+                target,
+                context: playerCtx.mounted ? playerCtx : null,
+              );
             }
           },
         ),

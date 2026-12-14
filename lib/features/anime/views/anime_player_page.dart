@@ -44,15 +44,26 @@ class AnimePlayerPage extends StatefulWidget {
   final Future<bool> Function()? websiteAvailable;
   final Future<AnimeExternalSubtitle?> Function()? pickExternalSubtitle;
   final Future<void> Function(String pageUrl)? onOpenExternal;
+  final Future<PlaybackProgressEntry?> Function(String pageUrl)?
+  resolveInitialResume;
+  final Future<void> Function(
+    String pageUrl,
+    Duration position,
+    Duration duration,
+    PlaybackProgressRule rule, {
+    required bool persist,
+  })?
+  onProgressChanged;
 
   /// Purpose: Open one episode with native-first playback and website fallback.
   /// Inputs: Initial page and its local episode number, the record id,
-  /// manually selectable episodes, and optional local external-player hook.
+  /// manually selectable episodes, optional local external-player hook, and optional portable library resume/progress hooks.
   /// Returns: Playback route.
   /// Side effects: None until mounted.
   /// Notes: Since 1.6.5 native playback records a synced resume point and
   /// marks a numbered episode watched past 95%; without `animeId` nothing is
-  /// recorded. The website player records nothing. Local playback uses
+  /// written to `playback_progress.json`, while `onProgressChanged` may still
+  /// update portable `.myanime_index.json` progress. The website player records nothing. Local playback uses
   /// path-free `local://` logical URLs so filesystem paths never enter synced progress.
   const AnimePlayerPage({
     super.key,
@@ -65,6 +76,8 @@ class AnimePlayerPage extends StatefulWidget {
     this.websiteAvailable,
     this.pickExternalSubtitle,
     this.onOpenExternal,
+    this.resolveInitialResume,
+    this.onProgressChanged,
   });
 
   /// Purpose: Create playback lifecycle state.
@@ -102,6 +115,8 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   Duration? _lastSavedPosition;
   String? _completedKey;
   PlaybackProgressEntry? _resume;
+  Duration? _verifyResumeTarget;
+  bool _retriedResumeSeek = false;
 
   /// Purpose: Begin the explicitly requested episode.
   /// Inputs: None.
@@ -133,34 +148,46 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   }
 
   /// Purpose: Record the tracked episode's last known position.
-  /// Inputs: None.
+  /// Inputs: Optional `persist` flag forwarded to `onProgressChanged` (true on pause, episode switch, completion, and exit).
   /// Returns: None.
-  /// Side effects: May write `playback_progress.json` and, past 95%,
-  /// `anime_data.json`.
+  /// Side effects: May write `playback_progress.json`, notify `onProgressChanged`, and past 95% update `anime_data.json`.
   /// Notes: Uses cached values only, so it is safe while the decoder is
   /// being released. A finished episode is completed once per session.
-  void _flush() {
+  void _flush({bool persist = false}) {
     final id = widget.animeId;
     final page = _trackPage;
-    final key = _trackKey;
-    if (id == null || page == null || key == null || key == _completedKey) {
-      return;
-    }
+    if (page == null) return;
+    final key = _trackKey ?? page.url;
+    if (key == _completedKey) return;
     final position = _lastPosition;
     final duration = _lastDuration;
     final rule = classifyPlayback(position, duration);
     if (rule == PlaybackProgressRule.ignore) return;
     if (rule == PlaybackProgressRule.complete) _completedKey = key;
     _lastSavedPosition = position;
-    unawaited(
-      PlaybackProgressService.report(
-        animeId: id,
-        episode: _trackEpisode,
-        pageUrl: page.url,
-        position: position,
-        duration: duration,
-      ).catchError((Object _) => rule),
-    );
+    if (id != null) {
+      unawaited(
+        PlaybackProgressService.report(
+          animeId: id,
+          episode: _trackEpisode,
+          pageUrl: page.url,
+          position: position,
+          duration: duration,
+        ).catchError((Object _) => rule),
+      );
+    }
+    final onProgress = widget.onProgressChanged;
+    if (onProgress != null) {
+      unawaited(
+        onProgress(
+          page.url,
+          position,
+          duration,
+          rule,
+          persist: persist || rule == PlaybackProgressRule.complete,
+        ).catchError((Object _) {}),
+      );
+    }
   }
 
   /// Purpose: Save progress, then release the native player before replacing it.
@@ -169,8 +196,10 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   /// Side effects: Cancels timers/listeners and stops audio/video.
   /// Notes: Clears references before awaiting disposal; cleanup errors must not block fallback.
   Future<void> _release() async {
-    _flush();
+    _flush(persist: true);
     _trackPage = null;
+    _verifyResumeTarget = null;
+    _retriedResumeSeek = false;
     _startup?.cancel();
     _startup = null;
     final subscriptions = <StreamSubscription<Object?>?>[
@@ -228,11 +257,20 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
         return;
       }
       final id = widget.animeId;
-      _resume = id == null
+      final storeResume = id == null
           ? null
           : await PlaybackProgressService.resumePoint(
               PlaybackProgressService.keyFor(id, _episode, _page.url),
             ).catchError((Object _) => null);
+      final libraryResume = widget.resolveInitialResume == null
+          ? null
+          : await widget.resolveInitialResume!(_page.url)
+                .catchError((Object _) => null);
+      if (storeResume != null && libraryResume != null) {
+        _resume = storeResume.newerOf(libraryResume);
+      } else {
+        _resume = storeResume ?? libraryResume;
+      }
       if (!mounted || generation != _generation) return;
       final player = (widget.playerFactory ?? MediaKitAnimePlayer.new)();
       _player = player;
@@ -241,11 +279,29 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
       _lastPosition = Duration.zero;
       _lastDuration = Duration.zero;
       _lastSavedPosition = null;
+      _verifyResumeTarget = null;
+      _retriedResumeSeek = false;
       _errors = player.errors.listen((_) {
         if (mounted && generation == _generation) _fallback();
       });
       _position = player.positions.listen((position) {
         if (position > Duration.zero) _startup?.cancel();
+        // On real libmpv over HTTP/SMB streams, an early seek right when `duration`
+        // arrives can occasionally be dropped before the first decoded frame. Retry once.
+        final verifyTarget = _verifyResumeTarget;
+        if (verifyTarget != null && position > Duration.zero) {
+          final nearStart =
+              position < const Duration(seconds: 5) &&
+              verifyTarget > const Duration(seconds: 15);
+          if (nearStart && !_retriedResumeSeek && widget.playerFactory == null) {
+            _retriedResumeSeek = true;
+            unawaited(player.seek(verifyTarget));
+            return;
+          }
+          if (!nearStart || _retriedResumeSeek) {
+            _verifyResumeTarget = null;
+          }
+        }
         _lastPosition = position;
         final saved = _lastSavedPosition;
         if (saved == null ||
@@ -258,7 +314,7 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
         if (duration > Duration.zero) _applyResume(player, duration);
       });
       _playing = player.playing.listen((playing) {
-        if (!playing) _flush();
+        if (!playing) _flush(persist: true);
       });
       _startup = Timer(const Duration(seconds: 20), () {
         if (mounted && generation == _generation) _fallback();
@@ -288,6 +344,7 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
         PlaybackProgressRule.save) {
       return;
     }
+    _verifyResumeTarget = resume.position;
     unawaited(player.seek(resume.position));
     _lastPosition = resume.position;
     _lastSavedPosition = resume.position;

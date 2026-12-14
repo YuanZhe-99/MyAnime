@@ -1,12 +1,82 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:myapps_downloads/myapps_downloads.dart';
 
 /// Result returned when the user selects an Android SAF folder (e.g. `Movies/MyAnime`).
 typedef AndroidSafTreeSelection = ({String treeUri, String label});
 
-/// MethodChannel bridge to Android SAF, foreground-service notifications, and full-build `libaria2c.so`.
+/// MethodChannel bridge to Android SAF, foreground-service notifications, transfer progress, and full-build `libaria2c.so`.
 class AndroidDownloadsBridge {
   static const _channel = MethodChannel('com.yuanzhe.my_anime/downloads');
+  static final Map<String, TransferProgressCallback> _transferListeners = {};
+  static bool _handlerInstalled = false;
+  static int _transferSeq = 0;
+
+  static void _ensureHandlerInstalled() {
+    if (_handlerInstalled) return;
+    _handlerInstalled = true;
+    _channel.setMethodCallHandler((call) async {
+      if (call.method == 'onTransferProgress') {
+        final args = call.arguments;
+        if (args is Map) {
+          final id = args['transferId'] as String?;
+          final transferred = (args['transferredBytes'] as num?)?.toInt() ?? 0;
+          final total = (args['totalBytes'] as num?)?.toInt() ?? 0;
+          if (id != null) {
+            final cb = _transferListeners[id];
+            if (cb != null) {
+              try {
+                cb(transferred, total);
+              } on TransferCanceledException {
+                unawaited(cancelTransfer(id));
+              } catch (_) {}
+            }
+          }
+        }
+      }
+      return null;
+    });
+  }
+
+  /// Purpose: Register a temporary byte-level progress callback for one Android native SMB/SAF transfer.
+  /// Inputs: `onProgress` callback and optional explicit `transferId`.
+  /// Returns: Transfer id to pass into the native MethodChannel call.
+  /// Side effects: Installs the channel callback handler on first call and stores `onProgress` until unregistered.
+  /// Notes: Always pair with `unregisterTransferProgress(id)` in a `finally` block.
+  static String registerTransferProgress(
+    TransferProgressCallback onProgress, {
+    String? transferId,
+  }) {
+    _ensureHandlerInstalled();
+    final id =
+        transferId ??
+        'xfer_${DateTime.now().microsecondsSinceEpoch}_${++_transferSeq}';
+    _transferListeners[id] = onProgress;
+    return id;
+  }
+
+  /// Purpose: Unregister a finished Android native transfer progress listener.
+  /// Inputs: `transferId`.
+  /// Returns: None.
+  /// Side effects: Removes the callback from the active listener map.
+  /// Notes: Safe no-op if already removed.
+  static void unregisterTransferProgress(String transferId) {
+    _transferListeners.remove(transferId);
+  }
+
+  /// Purpose: Request immediate cancellation of an in-flight Android native SMB or SAF file transfer.
+  /// Inputs: `transferId`.
+  /// Returns: Completion.
+  /// Side effects: Flags `transferId` canceled in Kotlin so the transfer loop aborts and deletes partial files.
+  /// Notes: Swallows platform exceptions safely.
+  static Future<void> cancelTransfer(String transferId) async {
+    try {
+      await _channel.invokeMethod<void>('cancelTransfer', {
+        'transferId': transferId,
+      });
+    } catch (_) {}
+  }
 
   /// Purpose: Open the Android system folder picker (`ACTION_OPEN_DOCUMENT_TREE`) with persisted read/write permissions.
   /// Inputs: None.
@@ -52,8 +122,8 @@ class AndroidDownloadsBridge {
     }
   }
 
-  /// Purpose: Update or stop the Android download foreground service notification.
-  /// Inputs: Active task count, top task title, and progress (`0..100` or `-1` indeterminate).
+  /// Purpose: Update or stop the Android download/transfer foreground service notification.
+  /// Inputs: Active task count, top task title, progress (`0..100` or `-1` indeterminate), and optional `contentTitle`.
   /// Returns: Completion.
   /// Side effects: Starts/updates `DownloadForegroundService` when `activeCount > 0`, stops when `0`.
   /// Notes: Best-effort; swallows platform exceptions safely.
@@ -61,12 +131,15 @@ class AndroidDownloadsBridge {
     required int activeCount,
     String title = '',
     int progress = -1,
+    String? contentTitle,
   }) async {
     try {
       await _channel.invokeMethod<void>('updateForegroundService', {
         'activeCount': activeCount,
         'title': title,
         'progress': progress,
+        if (contentTitle != null && contentTitle.isNotEmpty)
+          'contentTitle': contentTitle,
       });
     } catch (_) {}
   }
@@ -155,18 +228,38 @@ class AndroidSafFilesystem implements DownloadFilesystem {
     String targetRelativeDir,
     String targetFileName, {
     bool moveSource = true,
+    TransferProgressCallback? onProgress,
+    String? transferId,
   }) async {
-    final rel = await _channel.invokeMethod<String>('importLocalFile', {
-      'treeUri': treeUri,
-      'localSourcePath': localSourcePath,
-      'targetRelativeDir': targetRelativeDir,
-      'targetFileName': targetFileName,
-      'moveSource': moveSource,
-    });
-    if (rel == null || rel.isEmpty) {
-      throw StateError('SAF import returned empty relative path');
+    final activeId = onProgress != null
+        ? AndroidDownloadsBridge.registerTransferProgress(
+            onProgress,
+            transferId: transferId,
+          )
+        : transferId;
+    try {
+      final rel = await _channel.invokeMethod<String>('importLocalFile', {
+        'treeUri': treeUri,
+        'localSourcePath': localSourcePath,
+        'targetRelativeDir': targetRelativeDir,
+        'targetFileName': targetFileName,
+        'moveSource': moveSource,
+        'transferId': ?activeId,
+      });
+      if (rel == null || rel.isEmpty) {
+        throw StateError('SAF import returned empty relative path');
+      }
+      return rel;
+    } on PlatformException catch (e) {
+      if (e.code == 'TRANSFER_CANCELLED') {
+        throw const TransferCanceledException();
+      }
+      rethrow;
+    } finally {
+      if (activeId != null) {
+        AndroidDownloadsBridge.unregisterTransferProgress(activeId);
+      }
     }
-    return rel;
   }
 
   @override
@@ -188,12 +281,35 @@ class AndroidSafFilesystem implements DownloadFilesystem {
   }
 
   @override
-  Future<void> copyOut(String relativePath, String destinationLocalPath) async {
-    await _channel.invokeMethod<void>('copyOut', {
-      'treeUri': treeUri,
-      'relativePath': relativePath,
-      'destinationLocalPath': destinationLocalPath,
-    });
+  Future<void> copyOut(
+    String relativePath,
+    String destinationLocalPath, {
+    TransferProgressCallback? onProgress,
+    String? transferId,
+  }) async {
+    final activeId = onProgress != null
+        ? AndroidDownloadsBridge.registerTransferProgress(
+            onProgress,
+            transferId: transferId,
+          )
+        : transferId;
+    try {
+      await _channel.invokeMethod<void>('copyOut', {
+        'treeUri': treeUri,
+        'relativePath': relativePath,
+        'destinationLocalPath': destinationLocalPath,
+        'transferId': ?activeId,
+      });
+    } on PlatformException catch (e) {
+      if (e.code == 'TRANSFER_CANCELLED') {
+        throw const TransferCanceledException();
+      }
+      rethrow;
+    } finally {
+      if (activeId != null) {
+        AndroidDownloadsBridge.unregisterTransferProgress(activeId);
+      }
+    }
   }
 
   @override

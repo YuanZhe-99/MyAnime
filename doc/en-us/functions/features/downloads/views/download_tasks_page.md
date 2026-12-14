@@ -8,4 +8,4 @@ Dedicated download-queue sub-page under Management (`/downloads`, gated by `Down
 |---|---|---|---|
 | `DownloadTasksPage` | widget | A | Standalone download queue sub-page (hidden on store builds and iOS). |
 | `_DownloadTasksPageState._showAddManualDialog` | method | B | Open self-contained `_AddManualDownloadDialog` to enqueue a magnet or HTTP(S) URI. |
-| `_DownloadTasksPageState._buildTaskCard` | method | B | Render per-task progress, speed/peers, Pause/Resume/Retry/Cancel/Play/Remove actions. |
+| `_DownloadTasksPageState._buildTaskCard` | method | B | Render per-task download progress or live staging-to-SMB/library upload progress bar, target library badge, speed/peers, and Pause/Resume/Retry/Cancel/Play/Remove actions. |

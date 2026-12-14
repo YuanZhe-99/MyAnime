@@ -6,6 +6,6 @@
 
 | 声明 | 种类 | 层级 | 用途 |
 |---|---|---|---|
-| `AndroidSmbFilesystem` | class | A | 基于 Android `smbj` 实现 `DownloadFilesystem`（`listFilesRecursive`、`readSidecarFile`、`writeSidecarFile`、`importLocalFile`、`moveFile`、`copyOut`、`deleteFile`）。 |
+| `AndroidSmbFilesystem` | class | A | 基于 Android `smbj` 实现 `DownloadFilesystem`（`listFilesRecursive`、`readSidecarFile`、`writeSidecarFile`、支持 256 KB 分块流式进度与取消的 `importLocalFile` 与 `copyOut`、`moveFile`、`deleteFile`）。 |
 | `AndroidSmbFilesystem.testConnection` | 方法 | B | 验证 SMB 共享认证与子目录连通性。 |
 | `AndroidSmbFilesystem.registerStream` | 方法 | A | 获取流式播放 SMB 视频的临时回环 HTTP Range 地址。 |

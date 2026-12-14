@@ -17,7 +17,7 @@
 下载始终采用两阶段流程，避免未完成的 `.aria2`/`.part` 半成品污染整理好的番剧目录：
 
 1. **私有暂存区：** 进行中的下载写入 `<ApplicationSupportDirectory>/myapps_downloads/staging/<taskId>/`。
-2. **完成整理：** 下载完成后，`DownloadManager` 扫描暂存目录，过滤控制/宣传文件（`.aria2`、`.part`、`.torrent`、`PV`、`NCOP`、`NCED`），配对外挂字幕（`.ass`、`.ssa`、`.srt`、`.vtt`、`.sub`），并将视频与字幕移入已配置的媒体根目录（同卷 POSIX 为零拷贝原子重命名，跨卷或 Android SAF 则校验大小后复制并清理暂存）。
+2. **完成整理：** 下载完成后，`DownloadManager` 扫描暂存目录，过滤控制/宣传文件（`.aria2`、`.part`、`.torrent`、`PV`、`NCOP`、`NCED`），配对外挂字幕（`.ass`、`.ssa`、`.srt`、`.vtt`、`.sub`），并将视频与字幕移入已配置的目标媒体库根目录（同卷 POSIX 为零拷贝原子重命名；跨卷、Android SAF 与 SMB 则以 256 KB 分块流式复制校验并清理暂存，同时在任务卡片与 Android 前台通知栏实时显示传输进度条与速率）。挂载 `MediaLibraryHub` 时，`DownloadManager` 以 `manageInternalLibrary: false` 运行并标记实际目标库 ID/名称，确保下载到 SMB 不会残留虚假的 `Local` 条目。
 
 ### 可配置目录整理规则
 
@@ -50,9 +50,10 @@
 
 ## 离线播放、字幕与同步隔离
 
-- 拥有本地或 SMB 副本的集数在观看页（`ResourcePicker`）集数网格中显示标识圆点，并在集数面板顶部展示 **本地就绪 / SMB** 播放卡片，跨全部已启用媒体库即时播放。
-- 播放前 `MyAnimeDownloadService.buildPlayableMediaSource` 会重新扫描同目录外挂字幕并填入 `AnimeMediaSource.externalSubtitles`。Android SAF 与 Android SMB 模式下，`SafStreamServer` 和 `SmbStreamServer` 通过仅限回环的 `127.0.0.1` HTTP Range 地址流式输出视频，同时将小型字幕复制到临时会话缓存；Windows 与 macOS 则分别通过 UNC 认证路径与 NetFS 挂载直接播放 SMB。
-- 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。
+- 拥有本地或 SMB 副本的集数在观看页（`ResourcePicker`）集数网格中显示标识圆点，并在集数面板顶部展示 **本地就绪 / SMB** 播放卡片（附带已保存的续播进度条与上次观看时间），跨全部已启用媒体库即时播放。
+- 播放前 `MyAnimeDownloadService.buildPlayableMediaSource` 会重新扫描同目录外挂字幕（容忍瞬时列举失败）并填入 `AnimeMediaSource.externalSubtitles`。Android SAF 与 Android SMB 模式下，`SafStreamServer` 和 `SmbStreamServer` 通过仅限回环的 `127.0.0.1` HTTP Range 地址流式输出视频，同时将小型字幕复制到临时会话缓存；Windows 与 macOS 则分别通过 UNC 认证路径与 NetFS 挂载直接播放 SMB。
+- **续播进度记录：** 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。同时，各媒体库根目录的便携索引 `.myanime_index.json` 也会记录可选的单条目续播元数据（`lastPositionMs`、`durationMs`、`lastPlayedAt`，超过 95% 自动清除），按最新 `updatedAt` 与 `playback_progress.json` 自动合并，使续播进度既随 WebDAV 同步也随共享 SMB/USB 媒体库流转，并在 `MediaLibraryPage` 与 `ResourcePicker` 中直接展示。
+- **后台库间复制/移动与分享/导出进度反馈：** 可在 `MediaLibraryPage` 或 `ResourcePicker` 中将单集或整部番剧从任一已挂载库复制到其他可写库（如 `Local` → SMB），并可选复制校验完成后删除原库文件（移动）。传输在 `MyAnimeDownloadService` 后台串行队列执行（Android 同步保持 `DownloadForegroundService` 运行），无需停留在弹窗；进度以可折叠收纳卡片展示在 `MediaLibraryPage` 顶部。对 SMB 或 Android SAF 文件执行分享或导出时，会先展示可取消的实时缓存进度弹窗并说明原因，缓存完成后自动弹出系统分享面板。
 
 ## 多媒体库随库索引 DB 与 SMB 配置同步
 

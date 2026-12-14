@@ -8,6 +8,7 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
 /**
@@ -30,6 +31,7 @@ class DownloadsChannel(
     private val streamServer = SafStreamServer(activity.contentResolver)
     private val smbManager = SmbManager()
     private val smbStreamServer = SmbStreamServer()
+    private val cancelledTransfers = ConcurrentHashMap.newKeySet<String>()
     private var pendingPickResult: MethodChannel.Result? = null
 
     init {
@@ -108,7 +110,15 @@ class DownloadsChannel(
                 val activeCount = call.argument<Int>("activeCount") ?: 0
                 val title = call.argument<String>("title").orEmpty()
                 val progress = call.argument<Int>("progress") ?: -1
-                DownloadForegroundService.update(activity, activeCount, title, progress)
+                val contentTitle = call.argument<String>("contentTitle")
+                DownloadForegroundService.update(activity, activeCount, title, progress, contentTitle)
+                result.success(null)
+            }
+            "cancelTransfer" -> {
+                val transferId = call.argument<String>("transferId")
+                if (!transferId.isNullOrEmpty()) {
+                    cancelledTransfers.add(transferId)
+                }
                 result.success(null)
             }
             "listFilesRecursive" -> runIo(result) {
@@ -132,7 +142,20 @@ class DownloadsChannel(
                 val targetRelativeDir = call.argument<String>("targetRelativeDir").orEmpty()
                 val targetFileName = call.argument<String>("targetFileName")!!
                 val moveSource = call.argument<Boolean>("moveSource") ?: true
-                importLocalFile(treeUri, localSourcePath, targetRelativeDir, targetFileName, moveSource)
+                val transferId = call.argument<String>("transferId")
+                try {
+                    importLocalFile(
+                        treeUri,
+                        localSourcePath,
+                        targetRelativeDir,
+                        targetFileName,
+                        moveSource,
+                        onProgress = makeProgressEmitter(transferId),
+                        isCancelled = makeCancelChecker(transferId)
+                    )
+                } finally {
+                    if (transferId != null) cancelledTransfers.remove(transferId)
+                }
             }
             "moveFile" -> runIo(result) {
                 val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
@@ -145,7 +168,18 @@ class DownloadsChannel(
                 val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
                 val rel = call.argument<String>("relativePath")!!
                 val destPath = call.argument<String>("destinationLocalPath")!!
-                copyOut(treeUri, rel, destPath)
+                val transferId = call.argument<String>("transferId")
+                try {
+                    copyOut(
+                        treeUri,
+                        rel,
+                        destPath,
+                        onProgress = makeProgressEmitter(transferId),
+                        isCancelled = makeCancelChecker(transferId)
+                    )
+                } finally {
+                    if (transferId != null) cancelledTransfers.remove(transferId)
+                }
                 null
             }
             "deleteFile" -> runIo(result) {
@@ -202,13 +236,20 @@ class DownloadsChannel(
                 val targetRelativeDir = call.argument<String>("targetRelativeDir").orEmpty()
                 val targetFileName = call.argument<String>("targetFileName")!!
                 val moveSource = call.argument<Boolean>("moveSource") ?: true
-                smbManager.importLocalFile(
-                    parseSmbTarget(call),
-                    localSourcePath,
-                    targetRelativeDir,
-                    targetFileName,
-                    moveSource
-                )
+                val transferId = call.argument<String>("transferId")
+                try {
+                    smbManager.importLocalFile(
+                        parseSmbTarget(call),
+                        localSourcePath,
+                        targetRelativeDir,
+                        targetFileName,
+                        moveSource,
+                        onProgress = makeProgressEmitter(transferId),
+                        isCancelled = makeCancelChecker(transferId)
+                    )
+                } finally {
+                    if (transferId != null) cancelledTransfers.remove(transferId)
+                }
             }
             "smbMoveFile" -> runIo(result) {
                 val fromRel = call.argument<String>("fromRelativePath")!!
@@ -219,7 +260,18 @@ class DownloadsChannel(
             "smbCopyOut" -> runIo(result) {
                 val rel = call.argument<String>("relativePath")!!
                 val destPath = call.argument<String>("destinationLocalPath")!!
-                smbManager.copyOut(parseSmbTarget(call), rel, destPath)
+                val transferId = call.argument<String>("transferId")
+                try {
+                    smbManager.copyOut(
+                        parseSmbTarget(call),
+                        rel,
+                        destPath,
+                        onProgress = makeProgressEmitter(transferId),
+                        isCancelled = makeCancelChecker(transferId)
+                    )
+                } finally {
+                    if (transferId != null) cancelledTransfers.remove(transferId)
+                }
                 null
             }
             "smbDeleteFile" -> runIo(result) {
@@ -235,11 +287,39 @@ class DownloadsChannel(
         }
     }
 
+    private fun makeProgressEmitter(transferId: String?): ((Long, Long) -> Unit)? {
+        if (transferId.isNullOrEmpty()) return null
+        return { transferred, total ->
+            activity.runOnUiThread {
+                try {
+                    channel.invokeMethod(
+                        "onTransferProgress",
+                        mapOf(
+                            "transferId" to transferId,
+                            "transferredBytes" to transferred,
+                            "totalBytes" to total
+                        )
+                    )
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
+    private fun makeCancelChecker(transferId: String?): (() -> Boolean)? {
+        if (transferId.isNullOrEmpty()) return null
+        return { cancelledTransfers.contains(transferId) }
+    }
+
     private fun runIo(result: MethodChannel.Result, block: () -> Any?) {
         executor.execute {
             try {
                 val value = block()
                 activity.runOnUiThread { result.success(value) }
+            } catch (t: SmbTransferCancelledException) {
+                activity.runOnUiThread {
+                    result.error("TRANSFER_CANCELLED", t.message ?: "Transfer canceled", null)
+                }
             } catch (t: Throwable) {
                 activity.runOnUiThread {
                     result.error("DOWNLOADS_IO", t.message ?: t.toString(), null)
@@ -427,7 +507,9 @@ class DownloadsChannel(
         localSourcePath: String,
         targetRelativeDir: String,
         targetFileName: String,
-        moveSource: Boolean
+        moveSource: Boolean,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
     ): String {
         val srcFile = File(localSourcePath)
         if (!srcFile.exists()) {
@@ -448,14 +530,26 @@ class DownloadsChannel(
 
         var copied = 0L
         try {
+            onProgress?.invoke(0L, expectedLen)
             activity.contentResolver.openOutputStream(createdUri, "w")?.use { out ->
                 srcFile.inputStream().use { input ->
-                    val buf = ByteArray(64 * 1024)
+                    val buf = ByteArray(256 * 1024)
+                    var lastEmit = 0L
                     while (true) {
+                        if (isCancelled?.invoke() == true) {
+                            throw SmbTransferCancelledException()
+                        }
                         val n = input.read(buf)
                         if (n <= 0) break
                         out.write(buf, 0, n)
                         copied += n
+                        if (onProgress != null) {
+                            val now = System.nanoTime()
+                            if (now - lastEmit >= 100_000_000L || copied >= expectedLen) {
+                                lastEmit = now
+                                onProgress(copied, expectedLen)
+                            }
+                        }
                     }
                     out.flush()
                 }
@@ -531,23 +625,52 @@ class DownloadsChannel(
         return if (cleanDir.isEmpty()) uniqueName else "$cleanDir/$uniqueName"
     }
 
-    private fun copyOut(treeUri: Uri, relativePath: String, destinationLocalPath: String) {
+    private fun copyOut(
+        treeUri: Uri,
+        relativePath: String,
+        destinationLocalPath: String,
+        onProgress: ((Long, Long) -> Unit)? = null,
+        isCancelled: (() -> Boolean)? = null
+    ) {
         val node = findDocument(treeUri, relativePath)
             ?: throw IllegalStateException("SAF file not found: $relativePath")
         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, node.documentId)
+        val totalLen = node.sizeBytes
         val destFile = File(destinationLocalPath)
         destFile.parentFile?.mkdirs()
-        activity.contentResolver.openInputStream(docUri)?.use { input ->
-            destFile.outputStream().use { out ->
-                val buf = ByteArray(64 * 1024)
-                while (true) {
-                    val n = input.read(buf)
-                    if (n <= 0) break
-                    out.write(buf, 0, n)
+        try {
+            onProgress?.invoke(0L, totalLen)
+            var copied = 0L
+            var lastEmit = 0L
+            activity.contentResolver.openInputStream(docUri)?.use { input ->
+                destFile.outputStream().use { out ->
+                    val buf = ByteArray(256 * 1024)
+                    while (true) {
+                        if (isCancelled?.invoke() == true) {
+                            throw SmbTransferCancelledException()
+                        }
+                        val n = input.read(buf)
+                        if (n <= 0) break
+                        out.write(buf, 0, n)
+                        copied += n
+                        if (onProgress != null) {
+                            val now = System.nanoTime()
+                            if (now - lastEmit >= 100_000_000L || (totalLen > 0L && copied >= totalLen)) {
+                                lastEmit = now
+                                onProgress(copied, totalLen)
+                            }
+                        }
+                    }
+                    out.flush()
                 }
-                out.flush()
+            } ?: throw IllegalStateException("Could not open SAF file for reading")
+        } catch (t: Throwable) {
+            try {
+                if (destFile.exists()) destFile.delete()
+            } catch (_: Throwable) {
             }
-        } ?: throw IllegalStateException("Could not open SAF file for reading")
+            throw t
+        }
     }
 
     private fun deleteFile(treeUri: Uri, relativePath: String): Boolean {

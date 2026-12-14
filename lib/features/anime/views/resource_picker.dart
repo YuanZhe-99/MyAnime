@@ -10,13 +10,17 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../../app/flavor.dart';
 import '../../../shared/utils/detail_layout.dart';
+import '../../../shared/utils/playback_time.dart';
 import '../../../shared/utils/season_label.dart';
 import '../../downloads/services/download_capability.dart';
 import '../../downloads/services/download_service.dart';
 import '../../downloads/views/downloads_page.dart';
+import '../../downloads/views/media_library_page.dart';
 import '../models/anime.dart';
+import '../models/playback_progress.dart';
 import '../services/anime_episode_service.dart';
 import '../services/anime_storage.dart';
+import '../services/playback_progress_store.dart';
 import '../services/resource_refresh.dart';
 import 'anime_match_page.dart';
 
@@ -73,6 +77,8 @@ class _PickerState extends State<ResourcePicker> {
   List<Subject> choices = [];
   List<Release> rows = [];
   final filters = <int, String>{};
+  PlaybackProgressData _playbackProgress = PlaybackProgressData();
+  StreamSubscription<void>? _progressSub;
 
   /// Purpose: Read the persisted numbering offset for the active source.
   /// Inputs: None.
@@ -110,7 +116,18 @@ class _PickerState extends State<ResourcePicker> {
       MyAnimeDownloadService.instance.addListener(_onDownloadsChanged);
       unawaited(MyAnimeDownloadService.instance.ensureInitialized());
     }
+    _progressSub = PlaybackProgressStore.onChanged.listen((_) {
+      unawaited(_reloadPlaybackProgress());
+    });
+    unawaited(_reloadPlaybackProgress());
     openSource(source);
+  }
+
+  Future<void> _reloadPlaybackProgress() async {
+    try {
+      final loaded = await PlaybackProgressStore.load();
+      if (mounted) setState(() => _playbackProgress = loaded);
+    } catch (_) {}
   }
 
   /// Purpose: Refresh Watch badges and download buttons when download state changes.
@@ -174,6 +191,7 @@ class _PickerState extends State<ResourcePicker> {
     if (DownloadCapability.isSupported) {
       MyAnimeDownloadService.instance.removeListener(_onDownloadsChanged);
     }
+    unawaited(_progressSub?.cancel());
     if (AppFlavor.isFull) api.close();
     super.dispose();
   }
@@ -1053,7 +1071,10 @@ class _PickerState extends State<ResourcePicker> {
     );
     final completedEntry =
         task != null && task.status == DownloadTaskStatus.completed
-        ? dlService.state.library.where((e) => e.taskId == task.id).firstOrNull
+        ? dlService
+              .allLibraryEntries()
+              .where((e) => e.taskId == task.id)
+              .firstOrNull
         : null;
 
     if (completedEntry != null) {
@@ -1134,6 +1155,14 @@ class _PickerState extends State<ResourcePicker> {
           builder: (context) {
             final lib = dlService.hub?.libraryById(entry.libraryId);
             final isSmb = lib?.profile.kind == MediaLibraryKind.smb;
+            final resume = MyAnimeDownloadService.effectivePlaybackProgress(
+              entry,
+              _playbackProgress,
+            );
+            final otherTargets = dlService.writableTargetLibraries(
+              excludeLibraryId: entry.libraryId,
+            );
+            final needsCacheToShare = dlService.requiresTempCopyToShare(entry);
             final sourceTag = isSmb
                 ? (entry.libraryName.isNotEmpty
                       ? '${entry.libraryName} (SMB)'
@@ -1153,97 +1182,201 @@ class _PickerState extends State<ResourcePicker> {
               ),
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                child: Row(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      isSmb ? Icons.dns_outlined : Icons.offline_pin_rounded,
-                      color: scheme.primary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            entry.media.fileName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            [
-                              sourceTag,
-                              if (entry.media.sizeBytes > 0)
-                                '${(entry.media.sizeBytes / 1048576).toStringAsFixed(1)} MB',
-                              if (entry.media.subtitles.isNotEmpty)
-                                tr(
-                                  '${entry.media.subtitles.length} 外挂字幕',
-                                  '${entry.media.subtitles.length} sidecar subs',
+                    Row(
+                      children: [
+                        Icon(
+                          isSmb
+                              ? Icons.dns_outlined
+                              : Icons.offline_pin_rounded,
+                          color: scheme.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                entry.media.fileName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: FontWeight.w600,
                                 ),
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                [
+                                  sourceTag,
+                                  if (entry.media.sizeBytes > 0)
+                                    '${(entry.media.sizeBytes / 1048576).toStringAsFixed(1)} MB',
+                                  if (entry.media.subtitles.isNotEmpty)
+                                    tr(
+                                      '${entry.media.subtitles.length} 外挂字幕',
+                                      '${entry.media.subtitles.length} sidecar subs',
+                                    ),
+                                  if (resume != null)
+                                    tr(
+                                      '上次看到 ${formatPlaybackClock(resume.position)}',
+                                      'Resume ${formatPlaybackClock(resume.position)}',
+                                    ),
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.icon(
+                          key: ValueKey('playLocal-${entry.id}'),
+                          style: FilledButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () async {
+                            await dlService.openLocalEntryInPlayer(
+                              context,
+                              entry: entry,
+                              anime: a,
+                              playlistEntries: allAnimeEntries,
+                            );
+                            await _reloadPlaybackProgress();
+                          },
+                          icon: Icon(
+                            resume != null
+                                ? Icons.play_circle
+                                : Icons.play_arrow_rounded,
+                            size: 18,
+                          ),
+                          label: Text(
+                            resume != null
+                                ? tr('续播', 'Resume')
+                                : tr('播放', 'Play'),
+                          ),
+                        ),
+                        PopupMenuButton<String>(
+                          iconSize: 20,
+                          onSelected: (act) async {
+                            if (act == 'copyToLibrary') {
+                              final canDelete =
+                                  entry.managedCopy &&
+                                  !(lib?.profile.readOnly ?? false);
+                              final res = await showCopyToLibraryPickerDialog(
+                                context,
+                                title: entry.media.fileName,
+                                itemCount: 1,
+                                targets: otherTargets,
+                                canDeleteSource: canDelete,
+                              );
+                              if (res == null || !context.mounted) return;
+                              await dlService.enqueueLibraryTransfer(
+                                entry: entry,
+                                targetLibraryId: res.targetId,
+                                deleteSourceAfterCopy: res.deleteSource,
+                              );
+                              if (!context.mounted) return;
+                              ScaffoldMessenger.maybeOf(context)
+                                ?..hideCurrentSnackBar()
+                                ..showSnackBar(
+                                  SnackBar(
+                                    content: Text(
+                                      res.deleteSource
+                                          ? tr(
+                                              '已开始后台移动到目标媒体库',
+                                              'Moving to target library in background',
+                                            )
+                                          : tr(
+                                              '已开始后台复制到目标媒体库',
+                                              'Copying to target library in background',
+                                            ),
+                                    ),
+                                    action: SnackBarAction(
+                                      label: tr('查看进度', 'Progress'),
+                                      onPressed: () {
+                                        if (!context.mounted) return;
+                                        Navigator.of(
+                                          context,
+                                          rootNavigator: true,
+                                        ).push<void>(
+                                          MaterialPageRoute<void>(
+                                            builder: (_) =>
+                                                const MediaLibraryPage(),
+                                          ),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                );
+                            } else if (act == 'reveal') {
+                              await dlService.revealOrShareEntry(
+                                entry,
+                                context: context,
+                              );
+                            } else if (act == 'unlink') {
+                              await dlService.deleteLibraryEntry(
+                                entry.id,
+                                entry: entry,
+                                deleteFiles: false,
+                              );
+                            } else if (act == 'delete') {
+                              await dlService.deleteLibraryEntry(
+                                entry.id,
+                                entry: entry,
+                                deleteFiles: true,
+                              );
+                            }
+                          },
+                          itemBuilder: (_) => [
+                            if (otherTargets.isNotEmpty)
+                              PopupMenuItem(
+                                value: 'copyToLibrary',
+                                child: Text(
+                                  tr('复制到其他媒体库…', 'Copy to another library…'),
+                                ),
+                              ),
+                            PopupMenuItem(
+                              value: 'reveal',
+                              child: Text(
+                                needsCacheToShare
+                                    ? tr(
+                                        '分享 / 发送副本（需先缓存）',
+                                        'Share copy (caches first)',
+                                      )
+                                    : tr('打开位置 / 分享', 'Reveal / Share'),
+                              ),
                             ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    FilledButton.icon(
-                      key: ValueKey('playLocal-${entry.id}'),
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: () => dlService.openLocalEntryInPlayer(
-                        context,
-                        entry: entry,
-                        anime: a,
-                        playlistEntries: allAnimeEntries,
-                      ),
-                      icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                      label: Text(tr('播放', 'Play')),
-                    ),
-                    PopupMenuButton<String>(
-                      iconSize: 20,
-                      onSelected: (act) async {
-                        if (act == 'reveal') {
-                          await dlService.revealOrShareEntry(entry);
-                        } else if (act == 'unlink') {
-                          await dlService.deleteLibraryEntry(
-                            entry.id,
-                            entry: entry,
-                            deleteFiles: false,
-                          );
-                        } else if (act == 'delete') {
-                          await dlService.deleteLibraryEntry(
-                            entry.id,
-                            entry: entry,
-                            deleteFiles: true,
-                          );
-                        }
-                      },
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: 'reveal',
-                          child: Text(tr('打开位置 / 分享', 'Reveal / Share')),
+                            PopupMenuItem(
+                              value: 'unlink',
+                              child: Text(tr('仅取消关联', 'Unlink only')),
+                            ),
+                            if (entry.managedCopy &&
+                                !(lib?.profile.readOnly ?? false))
+                              PopupMenuItem(
+                                value: 'delete',
+                                child: Text(
+                                  isSmb
+                                      ? tr('删除 SMB 副本', 'Delete SMB copy')
+                                      : tr('删除本地副本', 'Delete local copy'),
+                                ),
+                              ),
+                          ],
                         ),
-                        PopupMenuItem(
-                          value: 'unlink',
-                          child: Text(tr('仅取消关联', 'Unlink only')),
-                        ),
-                        if (entry.managedCopy &&
-                            !(lib?.profile.readOnly ?? false))
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text(tr('删除本地副本', 'Delete local copy')),
-                          ),
                       ],
                     ),
+                    if (resume != null) ...[
+                      const SizedBox(height: 6),
+                      LinearProgressIndicator(
+                        value: resume.fraction,
+                        minHeight: 3,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ],
                   ],
                 ),
               ),

@@ -6,6 +6,6 @@ Android `DownloadFilesystem` backed by Kotlin `SmbManager.kt` (`smbj` SMB2/SMB3)
 
 | Declaration | Kind | Tier | Purpose |
 |---|---|---|---|
-| `AndroidSmbFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, `readSidecarFile`, `writeSidecarFile`, `importLocalFile`, `moveFile`, `copyOut`, `deleteFile`) over Android `smbj`. |
+| `AndroidSmbFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, `readSidecarFile`, `writeSidecarFile`, 256 KB streaming progress/cancel-aware `importLocalFile` and `copyOut`, `moveFile`, `deleteFile`) over Android `smbj`. |
 | `AndroidSmbFilesystem.testConnection` | method | B | Verify SMB share authentication and folder reachability. |
 | `AndroidSmbFilesystem.registerStream` | method | A | Obtain an ephemeral loopback HTTP Range URL streaming an SMB video to `media_kit`. |

@@ -15,6 +15,7 @@
 | `_apply` | 静态方法 | B | 执行一个排队的更新。 |
 | `put` | 静态方法 | B | 保存或替换一个续播位置，保留旧条目的未知键。 |
 | `remove` | 静态方法 | B | 删除一个续播位置。 |
+| `onChanged` | 静态 getter | B | 每当 `playback_progress.json` 实际落盘时触发的广播流，供媒体库与观看页即时刷新进度条。 |
 
 `fileName`（`playback_progress.json`，有测试把它钉定为 `playbackProgressFileName`）和队列
 `_tail` 没有 `/// Purpose:` 注释。

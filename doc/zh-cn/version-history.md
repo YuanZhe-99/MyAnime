@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.2 · SMB 传输进度、后台库间复制与媒体库续播进度（2026-12-14）
+
+升级 `MyApps-Downloads` 至 `v1.1.0`（`packages/myapps_downloads`），彻底修复下载到 SMB 媒体库后残留虚假 `Local` 条目及点击播放失败的问题：挂载 `MediaLibraryHub` 后以多库中心作为唯一索引源（`manageInternalLibrary: false`，整理条目直接标记真实目标库），并在启动时自动清理老版本遗留的无实体 `Local` 幽灵条目。为下载完成后的暂存至 SMB/目标库传输阶段补齐实时字节进度条、目标库标记、传输速率与 Android 前台服务通知进度（桌面与 Android SMB/SAF 统一采用 256 KB 分块流式传输并支持取消清理）。在 `MediaLibraryPage` 与 `ResourcePicker` 中新增后台库间复制/移动功能（支持单集与整番批量复制，如 `Local` → SMB，含外挂字幕，可选目标校验落盘后删除源副本），并在媒体库顶部展示可折叠的后台复制进度收纳栏。优化 SMB/SAF 条目的「分享 / 发送副本」与「导出副本」体验，弹出带说明、实时速率与取消按钮的缓存进度框后再调起系统分享。新增随各媒体库 `.myanime_index.json` 流转的便携续播元数据，按最新 `updatedAt` 与同步的 `playback_progress.json` 自动合并，在 `MediaLibraryPage` 与 `ResourcePicker` 实时展示续播进度条与上次观看时间，并在 `AnimePlayerPage` 中为 `libmpv` HTTP/SMB 流补齐首帧单次校验补跳。
+
 ## 2.1.1 · Android 内嵌 aria2c 与桌面程序内部独立安装（2026-12-14）
 
 通过 `tool/build_android_aria2.sh` 为 Android `full` 构建直接内嵌静态链接、PIE 且 16 KB 页对齐的 `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、`x86_64`，API 26；基于官方 `aria2` 1.37.0 + OpenSSL 3.5.10 `no-shared no-module` 静态内建 legacy 提供器 + zlib 1.3.1 交叉编译，CI 缓存并通过 `tool/check_full_has_aria2.sh` 校验，`store` AAB 仍由 Gradle 与 `tool/check_store_no_aria2.sh` 严格排除）。`Aria2ProcessManager` 在 Android 运行时自动从系统 CA 存储聚合生成 `<stateDir>/android_cacerts.pem`（传入 `--ca-certificate` 完成 HTTPS 证书校验）并配置可写的 `dht.dat` 与 `HOME`。为 Windows 与 macOS `full` 构建新增 `DesktopAria2Installer`，在下载设置中同时提供一键程序内部独立安装（经 SHA-256 校验、存放于 `<ApplicationSupportDirectory>/myapps_downloads/bin/`，原生支持 `win32-x64`、`win32-arm64`、`darwin-arm64`、`darwin-x64`，不修改系统 `PATH`、注册表或 Homebrew 且可随时移除）与 `winget` / `brew` 安装选项，同时扩展 Windows 包管理器自动发现（WinGet、Scoop、Chocolatey）并更新开源许可署名与双语文档。

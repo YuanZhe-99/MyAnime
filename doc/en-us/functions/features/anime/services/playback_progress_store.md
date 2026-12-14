@@ -16,6 +16,7 @@ each real write. See [`../../../app/data_modules.md`](../../../app/data_modules.
 | `_apply` | static method | B | Run one queued update. |
 | `put` | static method | B | Store or replace one resume point, keeping the old entry's unknown keys. |
 | `remove` | static method | B | Delete one resume point. |
+| `onChanged` | static getter | B | Broadcast stream emitting whenever `playback_progress.json` is written on disk so UI views refresh immediately. |
 
 `fileName` (`playback_progress.json`, which a test pins to `playbackProgressFileName`) and the queue
 `_tail` carry no `/// Purpose:` comment.
