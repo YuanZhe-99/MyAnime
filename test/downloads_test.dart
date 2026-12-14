@@ -24,6 +24,7 @@ import 'package:my_anime/features/downloads/services/download_capability.dart';
 import 'package:my_anime/features/downloads/services/download_config.dart';
 import 'package:my_anime/features/downloads/services/download_service.dart';
 import 'package:my_anime/features/downloads/services/media_sources_merge.dart';
+import 'package:my_anime/features/downloads/utils/media_display_label.dart';
 import 'package:my_anime/features/downloads/views/download_settings_page.dart';
 import 'package:my_anime/features/downloads/views/download_tasks_page.dart';
 import 'package:my_anime/features/downloads/views/downloads_page.dart';
@@ -1326,6 +1327,304 @@ $pemBody
             MyAnimeDownloadService.instance.requiresTempCopyToShare(localEntry),
             isFalse,
           );
+        },
+      );
+
+      test(
+        'media_display_label formats season+episode headlines with secondary raw filenames',
+        () {
+          final s1Anime = Anime.create(
+            title: '学生会也有洞！',
+            season: 'Season 1',
+            endEpisode: 12,
+          );
+          final s2Anime = Anime.create(
+            title: '葬送的芙莉莲',
+            season: 'Season 2',
+            endEpisode: 12,
+          );
+          final longEntry = LocalLibraryEntry(
+            id: 'e_long',
+            libraryId: 'smb_mac',
+            libraryName: 'Mac mini (2024)',
+            animeId: s1Anime.id,
+            animeTitle: s1Anime.displayTitle,
+            episode: 5,
+            media: const LocalMediaFile(
+              relativePath:
+                  '2026/Q4/学生会也有洞！/E05/[UHA-WINGS][Seitokai ni mo Ana wa Aru!][05][1080P][CHS].mkv',
+              fileName:
+                  '[UHA-WINGS][Seitokai ni mo Ana wa Aru!][05][1080P][CHS].mkv',
+              sizeBytes: 434000000,
+              episode: 5,
+            ),
+            origin: LocalMediaOrigin.downloaded,
+            managedCopy: true,
+            addedAt: DateTime.utc(2026, 12, 14),
+          );
+
+          final zhDisplay = formatLibraryEntryDisplay(
+            longEntry,
+            anime: s1Anime,
+            zh: true,
+          );
+          expect(zhDisplay.headline, '第1季 第5集');
+          expect(zhDisplay.fileName, longEntry.media.fileName);
+
+          final enDisplay = formatLibraryEntryDisplay(
+            longEntry,
+            anime: s1Anime,
+            zh: false,
+          );
+          expect(enDisplay.headline, 'Season 1 · Ep 5');
+          expect(enDisplay.fileName, longEntry.media.fileName);
+
+          // Path-only fallback when anime record is unavailable.
+          final s2Entry = longEntry.copyWith(
+            animeId: s2Anime.id,
+            animeTitle: s2Anime.displayTitle,
+            episode: 3,
+            media: longEntry.media.copyWith(
+              relativePath: '2026/Q1/Frieren/Season 2/E03/ep03.mkv',
+              fileName: 'ep03.mkv',
+            ),
+          );
+          expect(
+            formatLibraryEntryDisplay(s2Entry, zh: true).headline,
+            '第2季 第3集',
+          );
+          expect(
+            formatLibraryGroupTitle(
+              animeTitle: s2Anime.displayTitle,
+              anime: s2Anime,
+              zh: true,
+            ),
+            '葬送的芙莉莲 · 第2季',
+          );
+          expect(
+            formatLibraryGroupTitle(
+              animeTitle: s1Anime.displayTitle,
+              anime: s1Anime,
+              zh: true,
+            ),
+            '学生会也有洞！',
+          );
+
+          final task = DownloadTask(
+            id: 't_long',
+            uri: 'magnet:?xt=urn:btih:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+            kind: DownloadTargetKind.magnet,
+            title:
+                '【TSDM字幕组】[学生会也有洞！][03][MP4][WEB-DL][AVC 8bit 1080p AAC][简日双语内嵌]',
+            anime: const DownloadAnimeHint(
+              animeId: 'a1',
+              title: '学生会也有洞！',
+              seasonLabel: 'Season 1',
+              seasonOrdinal: 1,
+              episode: 3,
+            ),
+            status: DownloadTaskStatus.downloading,
+            createdAt: DateTime.utc(2026, 12, 14),
+            updatedAt: DateTime.utc(2026, 12, 14),
+          );
+          final taskDisplay = formatDownloadTaskDisplay(task, zh: true);
+          expect(taskDisplay.headline, '学生会也有洞！ · 第1季 第3集');
+          expect(taskDisplay.fileName, task.title);
+        },
+      );
+
+      testWidgets(
+        'MediaLibraryPage shows season+episode headline above small filename, and DownloadTasksPage clears completed tasks without deleting files',
+        (tester) async {
+          if (!DownloadCapability.isSupported) return;
+          late Directory tmp;
+          late Directory stateDir;
+          late Directory stagingDir;
+          late Directory libRoot;
+          late Directory cacheDir;
+          late File videoFile;
+          late MediaLibraryHub hub;
+          late DownloadManager mgr;
+
+          final anime = Anime.create(
+            title: '学生会也有洞！',
+            season: 'Season 1',
+            endEpisode: 12,
+          );
+          const longFileName =
+              '[UHA-WINGS][Seitokai ni mo Ana wa Aru!][02][1080P][CHS].mkv';
+          const videoRel =
+              '2026/Q4/学生会也有洞！/E02/[UHA-WINGS][Seitokai ni mo Ana wa Aru!][02][1080P][CHS].mkv';
+
+          await tester.runAsync(() async {
+            tmp = await Directory.systemTemp.createTemp('myanime_ui_v213_');
+            stateDir = Directory(p.join(tmp.path, 'state'))
+              ..createSync(recursive: true);
+            stagingDir = Directory(p.join(tmp.path, 'staging'))
+              ..createSync(recursive: true);
+            libRoot = Directory(p.join(tmp.path, 'library'))
+              ..createSync(recursive: true);
+            cacheDir = Directory(p.join(tmp.path, 'cache'))
+              ..createSync(recursive: true);
+
+            videoFile = File(p.join(libRoot.path, videoRel));
+            await videoFile.parent.create(recursive: true);
+            await videoFile.writeAsBytes(List<int>.filled(4096, 7));
+
+            hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: 'local_default',
+                name: 'Local',
+                kind: MediaLibraryKind.local,
+                localPath: libRoot.path,
+                updatedAt: DateTime.utc(2026, 12, 14),
+              ),
+              filesystem: LocalDirectoryFilesystem(libRoot),
+            );
+            await hub.recordEntry(
+              'local_default',
+              LocalLibraryEntry(
+                id: 'entry_ep2',
+                libraryId: 'local_default',
+                libraryName: 'Local',
+                animeId: anime.id,
+                animeTitle: anime.displayTitle,
+                episode: 2,
+                media: const LocalMediaFile(
+                  relativePath: videoRel,
+                  fileName: longFileName,
+                  sizeBytes: 4096,
+                  episode: 2,
+                ),
+                origin: LocalMediaOrigin.downloaded,
+                managedCopy: true,
+                taskId: 'done_task_1',
+                addedAt: DateTime.utc(2026, 12, 14),
+              ),
+            );
+
+            // Seed one completed task and one paused task in downloads_state.json.
+            await File(
+              p.join(stateDir.path, 'downloads_state.json'),
+            ).writeAsString(
+              jsonEncode({
+                'version': 1,
+                'tasks': [
+                  DownloadTask(
+                    id: 'done_task_1',
+                    uri: 'https://example.invalid/ep02.mkv',
+                    kind: DownloadTargetKind.http,
+                    title: longFileName,
+                    anime: DownloadAnimeHint(
+                      animeId: anime.id,
+                      title: anime.displayTitle,
+                      seasonLabel: anime.season,
+                      seasonOrdinal: 1,
+                      episode: 2,
+                    ),
+                    status: DownloadTaskStatus.completed,
+                    totalBytes: 4096,
+                    completedBytes: 4096,
+                    createdAt: DateTime.utc(2026, 12, 14),
+                    updatedAt: DateTime.utc(2026, 12, 14),
+                    completedAt: DateTime.utc(2026, 12, 14),
+                  ).toJson(),
+                  DownloadTask(
+                    id: 'paused_task_2',
+                    uri: 'https://example.invalid/ep03.mkv',
+                    kind: DownloadTargetKind.http,
+                    title: '[UHA-WINGS][Seitokai ni mo Ana wa Aru!][03].mkv',
+                    anime: DownloadAnimeHint(
+                      animeId: anime.id,
+                      title: anime.displayTitle,
+                      seasonLabel: anime.season,
+                      seasonOrdinal: 1,
+                      episode: 3,
+                    ),
+                    status: DownloadTaskStatus.paused,
+                    totalBytes: 8192,
+                    completedBytes: 2048,
+                    createdAt: DateTime.utc(2026, 12, 14),
+                    updatedAt: DateTime.utc(2026, 12, 14),
+                  ).toJson(),
+                ],
+              }),
+            );
+
+            mgr = DownloadManager(
+              stateDir: stateDir,
+              stagingRoot: stagingDir,
+              filesystem: LocalDirectoryFilesystem(libRoot),
+              manageInternalLibrary: false,
+              persistToDisk: false,
+              pollInterval: const Duration(hours: 1),
+            );
+            await mgr.initialize();
+
+            MyAnimeDownloadService.instance.debugConfigureForTesting(
+              manager: mgr,
+              hub: hub,
+              rootDisplay: libRoot.path,
+            );
+          });
+          try {
+            // 1. MediaLibraryPage (zh locale): displays `第1季 第2集` headline AND raw filename below.
+            await tester.pumpWidget(
+              _wrap(
+                MediaLibraryPage(animesOverride: [anime]),
+                locale: const Locale('zh'),
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+
+            expect(find.text('第1季 第2集'), findsOneWidget);
+            expect(find.text(longFileName), findsOneWidget);
+
+            // 2. DownloadTasksPage (zh locale): displays clear headline + one-tap clear completed button.
+            await tester.pumpWidget(
+              _wrap(
+                DownloadTasksPage(animesOverride: [anime]),
+                locale: const Locale('zh'),
+              ),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+
+            expect(find.text('学生会也有洞！ · 第1季 第2集'), findsOneWidget);
+            expect(find.text('学生会也有洞！ · 第1季 第3集'), findsOneWidget);
+            final clearBtn = find.byKey(
+              const ValueKey('clearCompletedTasksButton'),
+            );
+            expect(clearBtn, findsOneWidget);
+
+            await tester.tap(clearBtn);
+            await tester.pump();
+            await tester.pump();
+
+            // Completed task cleared; paused task remains; library entry & file on disk untouched!
+            expect(
+              MyAnimeDownloadService.instance.state.tasks
+                  .map((t) => t.id)
+                  .toList(),
+              ['paused_task_2'],
+            );
+            expect(
+              find.byKey(const ValueKey('clearCompletedTasksButton')),
+              findsNothing,
+            );
+            expect(find.text('学生会也有洞！ · 第1季 第2集'), findsNothing);
+            expect(find.text('学生会也有洞！ · 第1季 第3集'), findsOneWidget);
+            expect(hub.allEntries().length, 1);
+            expect(videoFile.existsSync(), isTrue);
+          } finally {
+            await tester.runAsync(() async {
+              await MyAnimeDownloadService.instance.debugResetForTesting();
+              await mgr.dispose();
+              if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+            });
+          }
         },
       );
     },

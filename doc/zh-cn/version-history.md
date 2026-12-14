@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.3 · 季集醒目标题、中文括号字幕组识别、跨集保留来源筛选与一键清除已完成任务（2026-12-14）
+
+升级 `MyApps-Resources`（`packages/myapps_resources`）与 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.1.1`。新增 `media_display_label.dart`，将 `MediaLibraryPage`、`DownloadTasksPage` 与观看页（`ResourcePicker`）本地/SMB 卡片统一优化为「第几季 第几集」醒目标题 + 下方小字原始文件名，彻底解决长文件名截断后看不出第几集的问题。在 `myapps_resources` 中新增 `extractFansubTeam`，全面支持 `【...】`、`［...］`、`〖...〗`、`〔...〕` 等中文/全角括号字幕组识别（自动跳过 `【10月新番】` 等季番前缀与纯数字集数标签，并对旧缓存中 `team: '-'` 条目即时生效）。在 `DownloadTasksPage` 新增一键「清除已完成」操作栏（`clearCompletedTasks`），仅清理已完成任务列表记录而不删除任何媒体文件或媒体库条目，同时保证观看页资源卡片的播放按钮通过媒体库 `releaseKey` 持续可用。优化 `ResourcePicker` 切集筛选体验：选好来源筛选后切换集数不再清空筛选，仅在新集数无匹配项时按优先级自动清除对应无匹配维度，离开页面或切换来源时才重置。
+
 ## 2.1.2 · SMB 传输进度、后台库间复制与媒体库续播进度（2026-12-14）
 
 升级 `MyApps-Downloads` 至 `v1.1.0`（`packages/myapps_downloads`），彻底修复下载到 SMB 媒体库后残留虚假 `Local` 条目及点击播放失败的问题：挂载 `MediaLibraryHub` 后以多库中心作为唯一索引源（`manageInternalLibrary: false`，整理条目直接标记真实目标库），并在启动时自动清理老版本遗留的无实体 `Local` 幽灵条目。为下载完成后的暂存至 SMB/目标库传输阶段补齐实时字节进度条、目标库标记、传输速率与 Android 前台服务通知进度（桌面与 Android SMB/SAF 统一采用 256 KB 分块流式传输并支持取消清理）。在 `MediaLibraryPage` 与 `ResourcePicker` 中新增后台库间复制/移动功能（支持单集与整番批量复制，如 `Local` → SMB，含外挂字幕，可选目标校验落盘后删除源副本），并在媒体库顶部展示可折叠的后台复制进度收纳栏。优化 SMB/SAF 条目的「分享 / 发送副本」与「导出副本」体验，弹出带说明、实时速率与取消按钮的缓存进度框后再调起系统分享。新增随各媒体库 `.myanime_index.json` 流转的便携续播元数据，按最新 `updatedAt` 与同步的 `playback_progress.json` 自动合并，在 `MediaLibraryPage` 与 `ResourcePicker` 实时展示续播进度条与上次观看时间，并在 `AnimePlayerPage` 中为 `libmpv` HTTP/SMB 流补齐首帧单次校验补跳。

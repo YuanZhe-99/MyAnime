@@ -11,6 +11,7 @@
 | `MyAnimeDownloadService.pickDownloadDirectory` / `resetDownloadDirectory` | 方法 | A | 通过原生选择器、macOS 书签或 Android SAF 选择或重置下载整理根目录。 |
 | `MyAnimeDownloadService.hintFromAnime` / `candidateFromAnime` | 静态方法 | B | 将 `Anime` 记录投影为 `DownloadAnimeHint` 与 `AnimeMatchCandidate`。 |
 | `MyAnimeDownloadService.enqueueRelease` / `enqueueManualUri` | 方法 | A | 按需惰性启动 aria2 并加入资源下载或手动磁力/HTTP 任务。 |
+| `MyAnimeDownloadService.clearCompletedTasks` | 方法 | A | 一键批量清除下载列表中的全部已完成任务记录，不删除任何媒体文件或媒体库条目。 |
 | `MyAnimeDownloadService.scanForLocalMedia` / `applyOrganizeProposals` | 方法 | A | 扫描下载目录或外部文件夹，自动配对手动复制的视频与字幕，执行整理移动或就地关联。 |
 | `MyAnimeDownloadService.buildPlayableMediaSource` | 方法 | A | 刷新同目录外挂字幕并构建仅驻留内存的 `AnimeMediaSource`（直连路径或 Android SAF 回环流）。 |
 | `MyAnimeDownloadService.logicalUrlFor` | 静态方法 | A | 生成不含路径的 `local://` 逻辑标识，避免本地路径泄露至同步的 `playback_progress.json`。 |

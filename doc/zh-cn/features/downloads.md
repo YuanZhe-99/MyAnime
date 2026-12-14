@@ -42,7 +42,7 @@
 
 自行下载番剧并复制到下载根目录（或桌面端外部目录）后，可前往 **管理 › 媒体库与整理 › 扫描整理**（`/media-library`）点击 **增量扫描**：
 
-- **下载任务**（`/downloads`，`DownloadTasksPage`）与 **媒体库与整理**（`/media-library`，`MediaLibraryPage`）拆分为归属 **管理** 大模块的独立子页面；**设置 › 下载与本地整理**（`DownloadSettingsPage`）仅保留纯配置项。两个子页面顶栏均可互相跳转并直达 `DownloadSettingsPage`。
+- **下载任务**（`/downloads`，`DownloadTasksPage`）与 **媒体库与整理**（`/media-library`，`MediaLibraryPage`）拆分为归属 **管理** 大模块的独立子页面；**设置 › 下载与本地整理**（`DownloadSettingsPage`）仅保留纯配置项。两个子页面顶栏均可互相跳转并直达 `DownloadSettingsPage`。下载任务页提供一键「清除已完成」操作栏（仅清理已完成列表项、绝不删文件），且媒体库、下载任务及观看页本地/SMB 卡片均以「第几季 第几集」为主标题并在下方小字展示原始文件名，避免超长发布名遮挡集数。
 
 - `matchLocalMediaFiles` 解析集数与季度标记，去除封装噪音（`1080p`、`HEVC`、CRC32、字幕组标签），结合文件名与上级目录名对番剧标题、日文标题、`externalMeta` 别名、季序与已保存资源偏移打分，并自动配对同目录或 `Subs/` 下的外挂字幕。
 - 每条结果在移动任何文件前均展示置信度（`高置信`、`待确认`、`未匹配`）及目标路径预览，支持单行手动修正番剧与集数。

@@ -12,9 +12,10 @@ full 版统一观看页。首页与详情页通过根路由的 `openAnimeWatch` 
 | `load` | 可选快速绑定或分页 → future | 通过 `ResourceRefresh.fetchMerged` 拉取并按 InfoHash 去重。 |
 | `correct` | 资源键 → future | 保存或重置单条资源的手动指定集数。 |
 | `openPage` | 已校验 URI → future | 外部打开公开网页链接。 |
+| `_selectEpisode` / `_pruneFiltersForEpisode` | 分组、集数 → void | 切换集数时保留已选来源筛选（字幕组/语言/画质/编码），仅当新集数无匹配时按优先级移除对应无匹配项；离开页面或切换来源时重置。 |
 | `_buildEpisodeSelector` | 主题、分组、集数、localEpisodes → 组件 | 采用全宽等宽列集数网格并为有本地副本的集数显示离线圆点；超过 24 集自动折叠并提供展开/收起按钮。 |
-| `_buildLocalReadyCards` | 主题、本集本地条目、全部本地条目 → 组件列表 | 展示离线就绪播放卡片，含外挂字幕数、定位/分享与取消关联/删除操作。 |
-| `_buildReleaseCard` | 主题、资源、键、偏好 → 组件 | 全宽标题、仅显示有效标签、第二阶段内联下载/进度/播放按钮（`_buildReleaseDownloadButton`）、复制磁力链接（`api.downloadTarget`）、偏好星标与指定剧集。 |
+| `_buildLocalReadyCards` | 主题、本集本地条目、全部本地条目 → 组件列表 | 展示离线/SMB 播放卡片，采用第几季第几集主标题配小字原始文件名，含外挂字幕数、续播进度、复制到其他媒体库、定位/分享与取消关联/删除操作。 |
+| `_buildReleaseCard` | 主题、资源、键、偏好 → 组件 | 全宽标题、仅显示有效标签（支持 ASCII 及 `【...】`/`［...］` 等中文括号字幕组识别）、第二阶段内联下载/进度/播放按钮（`_buildReleaseDownloadButton`，清除已完成下载列表后仍按媒体库 `releaseKey` 保持播放入口）、复制磁力链接（`api.downloadTarget`）、偏好星标与指定剧集。 |
 | `build` | 上下文 → 组件 | 紧凑顶栏展示来源标签与有效的自定义 HTTP(S) 链接标签（屏蔽旧 `anime1.me`），在 `DownloadCapability.isSupported` 时于顶栏展示下载角标并支持无在线绑定时直接离线选集播放；满足 `useDetailTwoPane` 时采用较窄左栏（30%，限宽 `220..280`）。store 版返回 `SizedBox.shrink()`。 |
 
 番剧匹配、多选绑定、自定义观看链接编辑及 `Get / Real` 对齐滑块统一收拢在 [`AnimeMatchPage`](anime_match_page.md) 中，从顶栏 `⚙` 一键进入，让观看页本身保持极简纯粹。

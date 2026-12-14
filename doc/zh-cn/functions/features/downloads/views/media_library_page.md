@@ -1,6 +1,6 @@
 # lib/features/downloads/views/media_library_page.dart
 
-归属于「管理」大模块的独立多媒体库与扫描整理子页面（`/media-library`，受 `DownloadCapability.isSupported` 门控）。包含「媒体库」（按库筛选、一键同步随库 `.myanime_index.json`、可折叠后台复制/移动进度收纳栏、续播进度条显示、单集/整组复制到其他媒体库、离线/SMB 播放、可取消的分享/导出进度与删除）与「扫描整理」（按库增量扫描、行内手动修正番剧/集数、整理移动或就地关联），顶栏可直跳 `DownloadTasksPage` 与 `DownloadSettingsPage`。
+归属于「管理」大模块的独立多媒体库与扫描整理子页面（`/media-library`，受 `DownloadCapability.isSupported` 门控）。包含「媒体库」（按库筛选、一键同步随库 `.myanime_index.json`、可折叠后台复制/移动进度收纳栏、醒目的第几季第几集主标题配小字原始文件名、续播进度条显示、单集/整组复制到其他媒体库、离线/SMB 播放、可取消的分享/导出进度与删除）与「扫描整理」（按库增量扫描、行内手动修正番剧/集数、整理移动或就地关联），顶栏可直跳 `DownloadTasksPage` 与 `DownloadSettingsPage`。
 
 ## 声明
 

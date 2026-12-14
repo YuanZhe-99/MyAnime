@@ -1,6 +1,6 @@
 # lib/features/downloads/views/media_library_page.dart
 
-Dedicated multi-library browser and incremental Scan & Organize sub-page under Management (`/media-library`, gated by `DownloadCapability.isSupported`). Exposes Library (per-library filter chips, 1-tap portable `.myanime_index.json` sync, collapsible background copy/move progress tray, saved playback resume progress bars, per-episode/group Copy-to-library actions, offline/SMB playback, cancelable share/export progress, and delete) and Organize (per-library incremental scan, inline anime/episode override, Organize & Move vs Link in place), plus AppBar shortcuts to `DownloadTasksPage` and `DownloadSettingsPage`.
+Dedicated multi-library browser and incremental Scan & Organize sub-page under Management (`/media-library`, gated by `DownloadCapability.isSupported`). Exposes Library (per-library filter chips, 1-tap portable `.myanime_index.json` sync, collapsible background copy/move progress tray, prominent season+episode headlines with small raw filenames underneath, saved playback resume progress bars, per-episode/group Copy-to-library actions, offline/SMB playback, cancelable share/export progress, and delete) and Organize (per-library incremental scan, inline anime/episode override, Organize & Move vs Link in place), plus AppBar shortcuts to `DownloadTasksPage` and `DownloadSettingsPage`.
 
 ## Declarations
 

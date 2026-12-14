@@ -137,6 +137,7 @@ find lib -name "*.dart" -not -path "lib/l10n/*" | xargs grep -h '/// Purpose:' |
 | `lib/features/downloads/services/macos_downloads_bridge.dart` | [features/downloads/services/macos_downloads_bridge.md](features/downloads/services/macos_downloads_bridge.md) | 3 | 2 |
 | `lib/features/downloads/services/media_sources_merge.dart` | [features/downloads/services/media_sources_merge.md](features/downloads/services/media_sources_merge.md) | 3 | 2 |
 | `lib/features/downloads/services/media_sources_store.dart` | [features/downloads/services/media_sources_store.md](features/downloads/services/media_sources_store.md) | 3 | 1 |
+| `lib/features/downloads/utils/media_display_label.dart` | [features/downloads/utils/media_display_label.md](features/downloads/utils/media_display_label.md) | 5 | 3 |
 | `lib/features/downloads/views/download_settings_page.dart` | [features/downloads/views/download_settings_page.md](features/downloads/views/download_settings_page.md) | 4 | 1 |
 | `lib/features/downloads/views/download_tasks_page.dart` | [features/downloads/views/download_tasks_page.md](features/downloads/views/download_tasks_page.md) | 3 | 1 |
 | `lib/features/downloads/views/downloads_page.dart` | [features/downloads/views/downloads_page.md](features/downloads/views/downloads_page.md) | 1 | 0 |

@@ -1512,6 +1512,20 @@ class MyAnimeDownloadService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Purpose: Clear all completed task records from the download queue list without deleting any media files or library entries.
+  /// Inputs: None.
+  /// Returns: Number of completed task records removed.
+  /// Side effects: Updates `downloads_state.json` and notifies listeners when at least one task was cleared.
+  /// Notes: Active, paused, failed, and canceled tasks remain untouched.
+  Future<int> clearCompletedTasks() async {
+    await ensureInitialized();
+    final removed = await _manager?.clearCompletedTasks() ?? 0;
+    if (removed > 0) {
+      notifyListeners();
+    }
+    return removed;
+  }
+
   /// Purpose: Scan the configured download folder (or a chosen external folder) for manually copied anime files.
   /// Inputs: Optional `externalDirectory` to scan instead of the library root; optional `animes` list override.
   /// Returns: Match proposals + the catalog snapshot used so UI can apply overrides cleanly.

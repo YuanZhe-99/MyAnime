@@ -14,6 +14,7 @@ import '../../../shared/utils/playback_time.dart';
 import '../../../shared/utils/season_label.dart';
 import '../../downloads/services/download_capability.dart';
 import '../../downloads/services/download_service.dart';
+import '../../downloads/utils/media_display_label.dart';
 import '../../downloads/views/downloads_page.dart';
 import '../../downloads/views/media_library_page.dart';
 import '../models/anime.dart';
@@ -392,7 +393,6 @@ class _PickerState extends State<ResourcePicker> {
       cursor = response.next;
       stale = false;
       if (!more) {
-        filters.clear();
         final cache = ResourceRefresh.snapshot(a, cacheKey, response);
         if (cache != null) {
           await save({'cache': cache});
@@ -515,7 +515,7 @@ class _PickerState extends State<ResourcePicker> {
       });
       if (result.ep > 0) {
         selected = result.ep;
-        filters.clear();
+        filters.removeWhere((idx, val) => release.tags[idx] != val);
       }
     } catch (_) {
       failed = true;
@@ -556,6 +556,39 @@ class _PickerState extends State<ResourcePicker> {
       numbered.length,
     );
     return numbered.sublist(pageStart, pageEnd);
+  }
+
+  /// Purpose: Switch to `ep` while preserving active source filters that still match on that episode.
+  /// Inputs: Current episode release buckets `groups` and destination episode index `ep`.
+  /// Returns: None.
+  /// Side effects: Updates `selected` and drops only the specific filter dimensions that would yield zero matches on `ep`.
+  /// Notes: When `ep` has no releases at all, active filters stay intact until the user leaves the page or clears them.
+  void _selectEpisode(Map<int, List<Release>> groups, int ep) {
+    setState(() {
+      selected = ep;
+      _pruneFiltersForEpisode(groups, ep);
+    });
+  }
+
+  /// Purpose: Drop only the specific active filter entries that leave zero matching releases on `ep`.
+  /// Inputs: Episode release buckets `groups` and target episode index `ep`.
+  /// Returns: None.
+  /// Side effects: Mutates `filters` in place.
+  /// Notes: Evaluates in priority order (`Team` → `Language` → `Quality` → `Codec`) so compatible higher-priority choices survive when only a single dimension (e.g. codec) differs.
+  void _pruneFiltersForEpisode(Map<int, List<Release>> groups, int ep) {
+    final nextAll = groups[ep] ?? const <Release>[];
+    if (filters.isEmpty || nextAll.isEmpty) return;
+    var candidates = nextAll;
+    for (var i = 0; i < 4; i++) {
+      final wanted = filters[i];
+      if (wanted == null) continue;
+      final narrowed = candidates.where((r) => r.tags[i] == wanted).toList();
+      if (narrowed.isEmpty) {
+        filters.remove(i);
+      } else {
+        candidates = narrowed;
+      }
+    }
   }
 
   /// Purpose: Build the full-width equal-column episode grid with collapsible long-series support.
@@ -600,10 +633,7 @@ class _PickerState extends State<ResourcePicker> {
                       : tr('待确认', 'Review'),
                   accent: scheme.tertiaryContainer,
                   onAccent: scheme.onTertiaryContainer,
-                  onTap: () => setState(() {
-                    selected = -1;
-                    filters.clear();
-                  }),
+                  onTap: () => _selectEpisode(groups, -1),
                 ),
               ),
             if (extrasCount > 0 || selected == 0)
@@ -617,10 +647,7 @@ class _PickerState extends State<ResourcePicker> {
                       : tr('特别篇', 'Extras'),
                   accent: scheme.secondaryContainer,
                   onAccent: scheme.onSecondaryContainer,
-                  onTap: () => setState(() {
-                    selected = 0;
-                    filters.clear();
-                  }),
+                  onTap: () => _selectEpisode(groups, 0),
                 ),
               ),
           ],
@@ -659,10 +686,8 @@ class _PickerState extends State<ResourcePicker> {
                                   isWatched:
                                       a.episodeStatuses[shown[r * cols + c]] ==
                                       EpisodeStatus.watched,
-                                  onTap: () => setState(() {
-                                    selected = shown[r * cols + c];
-                                    filters.clear();
-                                  }),
+                                  onTap: () =>
+                                      _selectEpisode(groups, shown[r * cols + c]),
                                 )
                               : const SizedBox.shrink(),
                         ),
@@ -1070,12 +1095,16 @@ class _PickerState extends State<ResourcePicker> {
       uri: download.uri.toString(),
     );
     final completedEntry =
-        task != null && task.status == DownloadTaskStatus.completed
-        ? dlService
-              .allLibraryEntries()
-              .where((e) => e.taskId == task.id)
-              .firstOrNull
-        : null;
+        (task != null && task.status == DownloadTaskStatus.completed
+            ? dlService
+                  .allLibraryEntries()
+                  .where((e) => e.taskId == task.id)
+                  .firstOrNull
+            : null) ??
+        dlService
+            .entriesForAnime(a.id)
+            .where((e) => e.releaseKey == releaseKey)
+            .firstOrNull;
 
     if (completedEntry != null) {
       return IconButton(
@@ -1155,6 +1184,8 @@ class _PickerState extends State<ResourcePicker> {
           builder: (context) {
             final lib = dlService.hub?.libraryById(entry.libraryId);
             final isSmb = lib?.profile.kind == MediaLibraryKind.smb;
+            final zh = Localizations.localeOf(context).languageCode == 'zh';
+            final display = formatLibraryEntryDisplay(entry, anime: a, zh: zh);
             final resume = MyAnimeDownloadService.effectivePlaybackProgress(
               entry,
               _playbackProgress,
@@ -1200,13 +1231,26 @@ class _PickerState extends State<ResourcePicker> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                entry.media.fileName,
+                                display.headline,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
+                              if (display.fileName != null) ...[
+                                const SizedBox(height: 1),
+                                Text(
+                                  display.fileName!,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant.withValues(
+                                      alpha: 0.85,
+                                    ),
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 2),
                               Text(
                                 [
@@ -1269,7 +1313,7 @@ class _PickerState extends State<ResourcePicker> {
                                   !(lib?.profile.readOnly ?? false);
                               final res = await showCopyToLibraryPickerDialog(
                                 context,
-                                title: entry.media.fileName,
+                                title: '${a.displayTitle} · ${display.headline}',
                                 itemCount: 1,
                                 targets: otherTargets,
                                 canDeleteSource: canDelete,
@@ -1849,9 +1893,14 @@ class _PickerState extends State<ResourcePicker> {
             padding: const EdgeInsets.symmetric(vertical: 28),
             child: Center(
               child: Text(
-                filters.isNotEmpty
-                    ? tr('没有符合筛选条件的来源', 'No sources match the active filters')
-                    : tr('本集暂无可用来源', 'No sources found for this episode'),
+                all.isEmpty
+                    ? tr('本集暂无可用来源', 'No sources found for this episode')
+                    : (filters.isNotEmpty
+                          ? tr(
+                              '没有符合筛选条件的来源',
+                              'No sources match the active filters',
+                            )
+                          : tr('本集暂无可用来源', 'No sources found for this episode')),
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

@@ -42,7 +42,7 @@ Undated records fall back to `Unsorted`. Segment sanitization strips OS-illegal 
 
 Users who download episodes externally and copy them into the download root (or an external desktop folder) can open **Manage › Media Library › Organize** (`/media-library`) and tap **Incremental scan**:
 
-- Download Tasks (`/downloads`, `DownloadTasksPage`) and Media Library (`/media-library`, `MediaLibraryPage`) live as dedicated sub-pages under the **Manage** tab, while **Settings › Downloads & Organization** (`DownloadSettingsPage`) holds configuration only. Both sub-pages expose direct AppBar shortcuts to each other and to `DownloadSettingsPage`.
+- Download Tasks (`/downloads`, `DownloadTasksPage`) and Media Library (`/media-library`, `MediaLibraryPage`) live as dedicated sub-pages under the **Manage** tab, while **Settings › Downloads & Organization** (`DownloadSettingsPage`) holds configuration only. Both sub-pages expose direct AppBar shortcuts to each other and to `DownloadSettingsPage`. Download Tasks provides a one-tap **Clear completed** bar (removing completed task rows without touching media files), and both pages plus Watch local/SMB cards lead with scannable season+episode headlines above smaller raw filenames so long release names never hide episode numbers.
 
 - `matchLocalMediaFiles` parses episode/season markers, strips release noise (`1080p`, `HEVC`, CRC32, fansub tags), scores filename and parent-folder tokens against every anime's title, Japanese title, `externalMeta` aliases, season ordinal, and saved resource offset, and automatically pairs sibling sidecar subtitles.
 - Every match is previewed with confidence (`Matched`, `Review`, `Unmatched`) and inline anime/episode override before any file moves.

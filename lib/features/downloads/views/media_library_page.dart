@@ -8,11 +8,13 @@ import 'package:myapps_downloads/myapps_downloads.dart';
 import '../../../shared/utils/playback_time.dart';
 import '../../anime/models/anime.dart';
 import '../../anime/models/playback_progress.dart';
+import '../../anime/services/anime_storage.dart';
 import '../../anime/services/playback_progress_store.dart';
 import '../models/library_transfer_task.dart';
 import '../services/android_saf_filesystem.dart';
 import '../services/download_capability.dart';
 import '../services/download_service.dart';
+import '../utils/media_display_label.dart';
 import 'download_settings_page.dart';
 import 'download_tasks_page.dart';
 
@@ -40,6 +42,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
   String? _libraryFilterId;
   bool _refreshingIndexes = false;
   bool _transferTrayExpanded = true;
+  Map<String, Anime> _animesById = const {};
   PlaybackProgressData _playbackProgress = PlaybackProgressData();
   StreamSubscription<void>? _progressSub;
   String _selectedScanLibraryId = 'local_default';
@@ -59,6 +62,9 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
   @override
   void initState() {
     super.initState();
+    if (widget.animesOverride != null) {
+      _animesById = {for (final a in widget.animesOverride!) a.id: a};
+    }
     _tabs = TabController(
       length: 2,
       vsync: this,
@@ -75,11 +81,24 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
     if (!DownloadCapability.isSupported) return;
     await _service.ensureInitialized();
     unawaited(_reloadPlaybackProgress());
+    if (widget.animesOverride == null) {
+      unawaited(_loadAnimes());
+    }
     if (!mounted) return;
     setState(() {});
     if (widget.initialTab == 1) {
       unawaited(_runScan());
     }
+  }
+
+  Future<void> _loadAnimes() async {
+    try {
+      final loaded = (await AnimeStorage.load()).animes;
+      if (!mounted) return;
+      setState(() {
+        _animesById = {for (final a in loaded) a.id: a};
+      });
+    } catch (_) {}
   }
 
   Future<void> _reloadPlaybackProgress() async {
@@ -694,13 +713,26 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
 
     final grouped = <String, List<LocalLibraryEntry>>{};
     for (final entry in visibleEntries) {
-      final key = entry.animeTitle.isNotEmpty
-          ? entry.animeTitle
-          : _tr('未归类', 'Unassigned');
+      final key = (entry.animeId != null && entry.animeId!.isNotEmpty)
+          ? 'id:${entry.animeId}'
+          : (entry.animeTitle.isNotEmpty
+                ? 'title:${entry.animeTitle}'
+                : 'unassigned');
       grouped.putIfAbsent(key, () => []).add(entry);
     }
-    final groups = grouped.entries.toList()
-      ..sort((a, b) => a.key.compareTo(b.key));
+    final groups = grouped.entries.map((e) {
+      final first = e.value.first;
+      final anime = first.animeId != null ? _animesById[first.animeId!] : null;
+      final baseTitle = first.animeTitle.isNotEmpty
+          ? first.animeTitle
+          : (anime?.displayTitle ?? _tr('未归类', 'Unassigned'));
+      final heading = formatLibraryGroupTitle(
+        animeTitle: baseTitle,
+        anime: anime,
+        zh: _zh,
+      );
+      return (key: e.key, title: heading, anime: anime, entries: e.value);
+    }).toList()..sort((a, b) => a.title.compareTo(b.title));
 
     return Column(
       children: [
@@ -712,10 +744,18 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
             itemCount: groups.length,
             itemBuilder: (context, index) {
               final group = groups[index];
-              final entries = List<LocalLibraryEntry>.of(group.value)
-                ..sort(
-                  (a, b) => (a.episode ?? 9999).compareTo(b.episode ?? 9999),
-                );
+              final entries = List<LocalLibraryEntry>.of(group.entries)
+                ..sort((a, b) {
+                  final extraCmp = (a.isExtra ? 1 : 0).compareTo(
+                    b.isExtra ? 1 : 0,
+                  );
+                  if (extraCmp != 0) return extraCmp;
+                  final epCmp = (a.episode ?? 9999).compareTo(
+                    b.episode ?? 9999,
+                  );
+                  if (epCmp != 0) return epCmp;
+                  return a.media.fileName.compareTo(b.media.fileName);
+                });
               final totalBytes = entries.fold<int>(
                 0,
                 (sum, e) => sum + e.media.sizeBytes,
@@ -741,7 +781,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                 child: ExpansionTile(
                   initiallyExpanded: groups.length <= 4,
                   title: Text(
-                    group.key,
+                    group.title,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w600,
                     ),
@@ -753,6 +793,14 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                     for (final entry in entries)
                       Builder(
                         builder: (context) {
+                          final entryAnime = entry.animeId != null
+                              ? _animesById[entry.animeId!]
+                              : group.anime;
+                          final display = formatLibraryEntryDisplay(
+                            entry,
+                            anime: entryAnime,
+                            zh: _zh,
+                          );
                           final resume =
                               MyAnimeDownloadService.effectivePlaybackProgress(
                                 entry,
@@ -786,14 +834,31 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                               ),
                             ),
                             title: Text(
-                              entry.media.fileName,
+                              display.headline,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               mainAxisSize: MainAxisSize.min,
                               children: [
+                                if (display.fileName != null) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    display.fileName!,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: scheme.onSurfaceVariant.withValues(
+                                        alpha: 0.85,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                ],
                                 Text(
                                   [
                                     if (libs.length > 1 &&
@@ -847,6 +912,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                               await _service.openLocalEntryInPlayer(
                                 context,
                                 entry: entry,
+                                anime: entryAnime,
                                 playlistEntries: entries,
                               );
                               await _reloadPlaybackProgress();
@@ -858,13 +924,15 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                                     await _service.openLocalEntryInPlayer(
                                       context,
                                       entry: entry,
+                                      anime: entryAnime,
                                       playlistEntries: entries,
                                     );
                                     await _reloadPlaybackProgress();
                                   case 'copyToLibrary':
                                     await _showCopyToLibraryDialog(
                                       entries: [entry],
-                                      title: entry.media.fileName,
+                                      title:
+                                          '${group.title} · ${display.headline}',
                                     );
                                   case 'reveal':
                                     await _service.revealOrShareEntry(
@@ -936,7 +1004,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                           child: TextButton.icon(
                             onPressed: () => _showCopyToLibraryDialog(
                               entries: entries,
-                              title: group.key,
+                              title: group.title,
                             ),
                             icon: const Icon(
                               Icons.drive_file_move_outlined,

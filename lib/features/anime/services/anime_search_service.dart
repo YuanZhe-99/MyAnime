@@ -9,7 +9,7 @@ export 'package:myapps_resources/myapps_resources.dart'
         MergedAnimeCandidate;
 
 class AnimeSearchService {
-  static const userAgent = 'MyAnime/2.1.2 (anime tracker)';
+  static const userAgent = 'MyAnime/2.1.3 (anime tracker)';
   static final client = MetadataClient(
     userAgent: userAgent,
     toSimplified: ChineseConvert.toSimplified,

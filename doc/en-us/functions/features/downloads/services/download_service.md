@@ -11,6 +11,7 @@ Application singleton (`MyAnimeDownloadService`) bridging `myapps_downloads`'s `
 | `MyAnimeDownloadService.pickDownloadDirectory` / `resetDownloadDirectory` | methods | A | Select or reset the library root via native picker, macOS bookmark, or Android SAF. |
 | `MyAnimeDownloadService.hintFromAnime` / `candidateFromAnime` | static methods | B | Project MyAnime `Anime` records into `DownloadAnimeHint` and `AnimeMatchCandidate`. |
 | `MyAnimeDownloadService.enqueueRelease` / `enqueueManualUri` | methods | A | Lazily attach aria2 when needed and enqueue a release target or manual magnet/HTTP URI. |
+| `MyAnimeDownloadService.clearCompletedTasks` | method | A | Clear all completed task records from the queue list in one batch without deleting any media files or library entries. |
 | `MyAnimeDownloadService.scanForLocalMedia` / `applyOrganizeProposals` | methods | A | Scan download root or external folder, match manually copied videos + subtitles, and move or link in place. |
 | `MyAnimeDownloadService.buildPlayableMediaSource` | method | A | Refresh sidecar subtitles and build session-only `AnimeMediaSource` (direct path or Android SAF loopback stream). |
 | `MyAnimeDownloadService.logicalUrlFor` | static method | A | Produce path-free `local://` identifier so local paths never leak into synced `playback_progress.json`. |

@@ -7,6 +7,7 @@ import '../../anime/models/anime.dart';
 import '../../anime/services/anime_storage.dart';
 import '../services/download_capability.dart';
 import '../services/download_service.dart';
+import '../utils/media_display_label.dart';
 import 'download_settings_page.dart';
 import 'media_library_page.dart';
 
@@ -85,6 +86,23 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     }
   }
 
+  Future<void> _clearCompletedTasks() async {
+    final cleared = await _service.clearCompletedTasks();
+    if (!mounted || cleared <= 0) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            _tr(
+              '已清除 $cleared 条已完成任务（媒体文件已保留）',
+              'Cleared $cleared completed task(s) (media files kept)',
+            ),
+          ),
+        ),
+      );
+  }
+
   static String _formatBytes(int bytes) {
     if (bytes <= 0) return '0 B';
     if (bytes < 1024) return '$bytes B';
@@ -120,6 +138,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
         .fold<int>(0, (sum, t) => sum + t.transferSpeedBytes);
     final showSpeedBanner =
         state.globalDownloadSpeedBytes > 0 || activeTransferSpeed > 0;
+    final completedCount = state.tasks
+        .where((t) => t.status == DownloadTaskStatus.completed)
+        .length;
 
     return Scaffold(
       appBar: AppBar(
@@ -195,69 +216,115 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                 ),
               ),
             )
-          : ListView.builder(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-              itemCount: state.tasks.length + (showSpeedBanner ? 1 : 0),
-              itemBuilder: (context, index) {
-                if (showSpeedBanner && index == 0) {
-                  return Padding(
-                    padding: const EdgeInsets.only(bottom: 10),
-                    child: Card(
-                      elevation: 0,
-                      color: scheme.primaryContainer.withValues(alpha: 0.45),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(
-                              state.globalDownloadSpeedBytes > 0
-                                  ? Icons.downloading
-                                  : Icons.drive_file_move_outlined,
-                              size: 18,
-                              color: scheme.primary,
+          : Column(
+              children: [
+                if (completedCount > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 12, 0),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            _tr(
+                              '已完成 $completedCount 项（清理列表不删文件）',
+                              '$completedCount completed (list only, keeps files)',
                             ),
-                            const SizedBox(width: 8),
-                            if (state.globalDownloadSpeedBytes > 0)
-                              Text(
-                                '↓ ${_formatBytes(state.globalDownloadSpeedBytes)}/s',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            if (state.globalUploadSpeedBytes > 0) ...[
-                              const SizedBox(width: 14),
-                              Text(
-                                '↑ ${_formatBytes(state.globalUploadSpeedBytes)}/s',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                            if (activeTransferSpeed > 0) ...[
-                              if (state.globalDownloadSpeedBytes > 0 ||
-                                  state.globalUploadSpeedBytes > 0)
-                                const SizedBox(width: 14),
-                              Text(
-                                '${_tr('传输', 'Transfer')} ${_formatBytes(activeTransferSpeed)}/s',
-                                style: theme.textTheme.labelLarge?.copyWith(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            ],
-                          ],
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
                         ),
-                      ),
+                        const SizedBox(width: 8),
+                        TextButton.icon(
+                          key: const ValueKey('clearCompletedTasksButton'),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: _clearCompletedTasks,
+                          icon: const Icon(
+                            Icons.cleaning_services_outlined,
+                            size: 16,
+                          ),
+                          label: Text(_tr('清除已完成', 'Clear completed')),
+                        ),
+                      ],
                     ),
-                  );
-                }
-                final task = state.tasks[index - (showSpeedBanner ? 1 : 0)];
-                return _buildTaskCard(task);
-              },
+                  ),
+                Expanded(
+                  child: ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                    itemCount: state.tasks.length + (showSpeedBanner ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (showSpeedBanner && index == 0) {
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Card(
+                            elevation: 0,
+                            color: scheme.primaryContainer.withValues(
+                              alpha: 0.45,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 10,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    state.globalDownloadSpeedBytes > 0
+                                        ? Icons.downloading
+                                        : Icons.drive_file_move_outlined,
+                                    size: 18,
+                                    color: scheme.primary,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  if (state.globalDownloadSpeedBytes > 0)
+                                    Text(
+                                      '↓ ${_formatBytes(state.globalDownloadSpeedBytes)}/s',
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            color: scheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  if (state.globalUploadSpeedBytes > 0) ...[
+                                    const SizedBox(width: 14),
+                                    Text(
+                                      '↑ ${_formatBytes(state.globalUploadSpeedBytes)}/s',
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            color: scheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                  if (activeTransferSpeed > 0) ...[
+                                    if (state.globalDownloadSpeedBytes > 0 ||
+                                        state.globalUploadSpeedBytes > 0)
+                                      const SizedBox(width: 14),
+                                    Text(
+                                      '${_tr('传输', 'Transfer')} ${_formatBytes(activeTransferSpeed)}/s',
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            color: scheme.primary,
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }
+                      final task =
+                          state.tasks[index - (showSpeedBanner ? 1 : 0)];
+                      return _buildTaskCard(task);
+                    },
+                  ),
+                ),
+              ],
             ),
     );
   }
@@ -265,6 +332,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
   Widget _buildTaskCard(DownloadTask task) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final display = formatDownloadTaskDisplay(task, zh: _zh);
     final hasNamedTarget =
         task.targetLibraryName != null &&
         task.targetLibraryName!.isNotEmpty &&
@@ -305,15 +373,34 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: Text(
-                    task.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        display.headline,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (display.fileName != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          display.fileName!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant.withValues(
+                              alpha: 0.85,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),

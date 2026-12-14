@@ -592,6 +592,121 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'ResourcePicker recognizes Chinese-bracket fansub groups and keeps compatible filters across episode switches',
+    (tester) async {
+      if (AppFlavor.isStore) return;
+      final anime = Anime.create(title: '学生会也有洞！', endEpisode: 5).withExtraJson(
+        {
+          'resource:animeGarden': {
+            'binding': '88',
+            'cache': {
+              'query': '88',
+              'at': DateTime.now().toUtc().toIso8601String(),
+              'next': null,
+              'items': [
+                // Episode 1: TSDM (HEVC + AVC) and 喵萌奶茶屋 (HEVC), using Chinese brackets & legacy cached team '-'.
+                {
+                  'title': '【TSDM字幕组】[学生会也有洞！][01][1080P][HEVC][简日双语]',
+                  'team': '-',
+                },
+                {
+                  'title': '【TSDM字幕组】[学生会也有洞！][01][1080P][AVC][简日双语]',
+                  'team': '-',
+                },
+                {
+                  'title': '［喵萌奶茶屋］[学生会也有洞！][01][1080P][HEVC][简日双语]',
+                  'team': '-',
+                },
+                // Episode 2: TSDM still has HEVC -> all active filters survive!
+                {
+                  'title': '【TSDM字幕组】[学生会也有洞！][02][1080P][HEVC][简日双语]',
+                  'team': '-',
+                },
+                {
+                  'title': '［喵萌奶茶屋］[学生会也有洞！][02][1080P][HEVC][简日双语]',
+                  'team': '-',
+                },
+                // Episode 3: TSDM only has AVC, while 喵萌奶茶屋 has HEVC -> only Codec filter clears!
+                {
+                  'title': '【TSDM字幕组】[学生会也有洞！][03][1080P][AVC][简日双语]',
+                  'team': '-',
+                },
+                {
+                  'title': '［喵萌奶茶屋］[学生会也有洞！][03][1080P][HEVC][简日双语]',
+                  'team': '-',
+                },
+                // Episode 4: has zero releases (unaired) -> filters preserved until returning to an aired ep.
+              ],
+            },
+          },
+        },
+      );
+
+      await tester.pumpWidget(MaterialApp(home: ResourcePicker(anime: anime)));
+      await tester.pumpAndSettle();
+
+      // Chinese brackets are parsed as real fansub teams (not '-').
+      expect(find.text('3 sources'), findsOneWidget);
+      expect(find.text('TSDM字幕组'), findsNWidgets(2));
+      expect(find.text('喵萌奶茶屋'), findsOneWidget);
+
+      // Select Team = TSDM字幕组 and Codec = HEVC on Episode 1.
+      await tester.tap(find.text('Team'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('TSDM字幕组').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Codec'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('HEVC').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('1 source'), findsOneWidget);
+      expect(
+        find.text('【TSDM字幕组】[学生会也有洞！][01][1080P][HEVC][简日双语]'),
+        findsOneWidget,
+      );
+
+      // Switch to Episode 2: both Team=TSDM字幕组 and Codec=HEVC match, so BOTH remain active!
+      await tester.tap(find.text('2'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 source'), findsOneWidget);
+      expect(
+        find.text('【TSDM字幕组】[学生会也有洞！][02][1080P][HEVC][简日双语]'),
+        findsOneWidget,
+      );
+      expect(find.text('Team'), findsNothing);
+      expect(find.text('Codec'), findsNothing);
+
+      // Switch to Episode 3: TSDM has AVC only, so ONLY Codec clears while Team=TSDM字幕组 remains active!
+      await tester.tap(find.text('3'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 source'), findsOneWidget);
+      expect(
+        find.text('【TSDM字幕组】[学生会也有洞！][03][1080P][AVC][简日双语]'),
+        findsOneWidget,
+      );
+      expect(find.text('Team'), findsNothing);
+      expect(find.text('Codec'), findsOneWidget);
+
+      // Switch to Episode 4 (no sources at all): Team=TSDM字幕组 stays selected and shows no-sources message.
+      await tester.tap(find.text('4'));
+      await tester.pumpAndSettle();
+      expect(find.text('0 sources'), findsOneWidget);
+      expect(find.text('No sources found for this episode'), findsOneWidget);
+      expect(find.text('Team'), findsNothing);
+
+      // Switching back to Episode 1 still applies retained Team=TSDM字幕组 filter (2 TSDM releases, not 喵萌).
+      await tester.tap(find.text('1'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 sources'), findsOneWidget);
+      expect(
+        find.text('［喵萌奶茶屋］[学生会也有洞！][01][1080P][HEVC][简日双语]'),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _MultiAdapter implements ResourceAdapter {
