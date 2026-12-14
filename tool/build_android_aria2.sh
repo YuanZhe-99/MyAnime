@@ -147,35 +147,43 @@ verify_elf() {
     readelf_bin="$(command -v readelf)"
   fi
 
-  if ! "$readelf_bin" -h "$bin" | grep -Eq 'Type:[[:space:]]+DYN'; then
+  local elf_header
+  elf_header="$("$readelf_bin" -h "$bin")"
+  if ! grep -Eq 'Type:[[:space:]]+DYN' <<< "$elf_header"; then
     echo "FAIL: $bin ($abi) is not a PIE (DYN) ELF executable" >&2
+    echo "$elf_header" >&2
     exit 1
   fi
 
-  local needed
-  needed="$("$readelf_bin" -d "$bin" | awk -F'[][]' '/NEEDED/ {print $2}')"
+  local elf_dynamic needed
+  elf_dynamic="$("$readelf_bin" -d "$bin")"
+  needed="$(awk -F'[][]' '/NEEDED/ {print $2}' <<< "$elf_dynamic")"
   while IFS= read -r lib; do
     [[ -z "$lib" ]] && continue
     case "$lib" in
       libc.so|libm.so|libdl.so|liblog.so) ;;
       *)
         echo "FAIL: $bin ($abi) has disallowed dynamic dependency: $lib" >&2
+        echo "$elf_dynamic" >&2
         exit 1
         ;;
     esac
   done <<< "$needed"
 
   if [[ "$check_16k" == "yes" ]]; then
-    local aligns
-    aligns="$("$readelf_bin" -lW "$bin" | awk '$1 == "LOAD" {print $NF}')"
+    local elf_segments aligns
+    elf_segments="$("$readelf_bin" -lW "$bin")"
+    aligns="$(awk '$1 == "LOAD" {print $NF}' <<< "$elf_segments")"
     if [[ -z "$aligns" ]]; then
       echo "FAIL: could not inspect LOAD segments of $bin ($abi)" >&2
+      echo "$elf_segments" >&2
       exit 1
     fi
     while IFS= read -r align; do
       local align_dec=$((align))
       if (( align_dec < 16384 )); then
         echo "FAIL: $bin ($abi) LOAD segment align $align (< 16384 / 16 KB)" >&2
+        echo "$elf_segments" >&2
         exit 1
       fi
     done <<< "$aligns"
@@ -313,10 +321,17 @@ build_abi() {
 
     make -j"$JOBS" -C lib
     make -j"$JOBS" -C deps
-    make -j"$JOBS" -C src aria2c
+    # Pass `-Wc,-fPIE -Wc,-pie -Wc,-static-libstdc++` via libtool so libtool
+    # does not strip `-pie` or `-static-libstdc++` when linking `aria2c`.
+    make -j"$JOBS" -C src aria2c \
+      LDFLAGS="-L${prefix}/lib -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384 -Wc,-fPIE -Wc,-pie -Wc,-static-libstdc++"
 
+    local built_bin="src/aria2c"
+    if [[ -f "src/.libs/aria2c" ]]; then
+      built_bin="src/.libs/aria2c"
+    fi
     mkdir -p "$OUT_DIR/$abi"
-    cp "src/aria2c" "$OUT_DIR/$abi/libaria2c.so"
+    cp "$built_bin" "$OUT_DIR/$abi/libaria2c.so"
     "$strip_bin" --strip-all "$OUT_DIR/$abi/libaria2c.so"
     chmod 0755 "$OUT_DIR/$abi/libaria2c.so"
   )
