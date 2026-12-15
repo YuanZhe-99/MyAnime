@@ -1,6 +1,6 @@
 # 架构
 
-资源匹配和后续下载阶段的计划见 [v2.0.0 路线图](roadmap.md)。
+第一阶段（`MyApps-Resources`）与第二阶段（`MyApps-Downloads`）里程碑见 [v2 路线图](roadmap.md)。
 
 P3 公共资料实现与适配见 [shared-ui.md](shared-ui.md)，格式和模块顺序保持不变。
 
@@ -22,7 +22,7 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
   - 假名（`/kana`，`kana_page.dart`）——仅当**设置 › 通用 › 五十音速查**开启时出现；自 1.6.0 起默认关闭，关闭时 `/kana` 重定向到 `/home`（见 [`features/kana-reference.md`](features/kana-reference.md)）
   - 设置（`/settings`，`settings_page.dart`）
 
-  非标签路由（动画详情、动画编辑/新增、元数据更新审阅、推荐、重复检查）与外壳路由一起声明，并压栈在它之上（如 `/anime/detail/:id`、`/anime/edit`、`/anime/edit/:id`、`/metadata-updates`、`/recommendations`、`/duplicate-check`）。`/recommendations`（1.6.0）只能从推荐开启时显示的首页应用栏操作进入（见 [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md)）。
+  非标签路由（动画详情、动画编辑/新增或统一匹配、元数据更新审阅、推荐及推荐垃圾箱、重复检查，以及 full 版下载任务 / 媒体库）与外壳路由一起声明，并压栈在它之上（如 `/anime/detail/:id`、`/anime/edit`、`/anime/edit/:id`、`/metadata-updates`、`/recommendations`、`/recommendations/trash`、`/duplicate-check`、`/downloads`、`/media-library`）。在 `full` 构建中，`/anime/edit` 与 `/anime/edit/:id` 打开统一的 `AnimeMatchPage`，而 `store` 构建打开 `AnimeEditPage`。`/recommendations`（1.6.0）只能从推荐开启时显示的首页应用栏操作进入（见 [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md)）；当 `DownloadCapability.isSupported` 为 false（iOS 与全部 `store` 构建）时，`/downloads` 和 `/media-library` 重定向回 `/home`。
 - `lib/app/theme.dart` — 视觉体系：Google Material 3（带 `ColorScheme.fromSeed` 的 `ThemeData`），自 1.7.1 起有两种界面风格——原版 Material 3 与默认的 Expressive 近似；Android 12+ 可通过 `dynamic_color` 用壁纸颜色覆盖种子色。
 - `lib/app/flavor.dart` — 构建风味逻辑（见下文）。
 
@@ -30,12 +30,12 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
 
 风味逻辑位于 `lib/app/flavor.dart`，根据分发渠道控制哪些功能可达：
 
-| 风味 | Dart define | 在线搜索 | 分发渠道 |
+| 风味 | Dart define | 在线搜索、资源与下载 | 分发渠道 |
 | --- | --- | --- | --- |
-| `full` | `--dart-define=FLAVOR=full` | 启用 | GitHub Releases、侧载构建、直接 APK、桌面安装包 |
-| `store` | `--dart-define=FLAVOR=store` | 在面向商店的 UI 中禁用 | Google Play 和 App Store 构建 |
+| `full` | `--dart-define=FLAVOR=full` | 启用（下载支持 Windows/macOS/Android；iOS 暂缓） | GitHub Releases、侧载构建、直接 APK、桌面安装包 |
+| `store` | `--dart-define=FLAVOR=store` | 在面向商店的 UI 中禁用（同时排除 `libaria2c.so`） | Google Play 和 App Store 构建 |
 
-在线动画搜索必须对商店构建保持隐藏。UI 门控使用 `AppFlavor.isFull`（见 `anime_edit_page.dart`）。`AnimeSearchService` 本身**不**强制风味门控——它是共享工具——因此每个新的商店可达调用方都必须显式门控访问。桌面本地 API 服务器（见 [`platform-notes.md`](platform-notes.md)）可以调用 `AnimeSearchService.searchAll()`，因为它是纯桌面功能，不是商店/移动端表面。搜索源本身见 [`features/multi-source-search.md`](features/multi-source-search.md)。
+在线动画搜索、分集资源适配器与第二阶段下载必须对商店构建保持隐藏。UI 门控使用 `AppFlavor.isFull`（下载同时经过 `DownloadCapability.isSupported`）。`AnimeSearchService` 本身**不**强制风味门控——它是共享工具——因此每个新的商店可达调用方都必须显式门控访问。桌面本地 API 服务器（见 [`platform-notes.md`](platform-notes.md)）可以调用 `AnimeSearchService.searchAll()`，因为它是纯桌面功能，不是商店/移动端表面。详见 [`features/multi-source-search.md`](features/multi-source-search.md) 与 [`features/downloads.md`](features/downloads.md)。
 
 ## 状态管理
 
@@ -81,19 +81,25 @@ lib/
         quarter_picker_dialog.dart
         anime_detail_page.dart
         anime_edit_page.dart
+        anime_match_page.dart   # unified cross-source search, edit & binding (2.0.1)
+        anime_player_page.dart  # native media_kit player + controls
         anime_search_dialog.dart
         category_widgets.dart   # category chips and editor (1.6.0)
+        episode_offset_aligner.dart
+        resource_picker.dart    # Watch screen & pluggable resource picker (2.0.0)
         series_widgets.dart     # series card and manage sheet (1.6.0)
     categories/               # automatic categories (1.6.0)
       services/category_service.dart
       widgets/categorize_now_tile.dart
     downloads/                # device-local Phase 2 downloads, multi-library DBs & synced SMB profiles
       models/
+        library_transfer_task.dart
         synced_media_sources.dart
       services/
         android_saf_filesystem.dart
         android_smb_filesystem.dart
         aria2_process_manager.dart
+        desktop_aria2_installer.dart
         desktop_smb_connector.dart
         download_capability.dart
         download_config.dart
@@ -101,6 +107,8 @@ lib/
         macos_downloads_bridge.dart
         media_sources_merge.dart
         media_sources_store.dart
+      utils/
+        media_display_label.dart
       views/
         download_settings_page.dart
         download_tasks_page.dart
@@ -174,15 +182,12 @@ lib/
   队列、节奏控制和输出解析，并按平台测试设置中的各行（1.6.0）。
 - `test/categories_test.dart` — 分类表与 ARB 完整性、类型标签映射、解析顺序、黄金提示词字符串、指纹、AI 缓存的加载/保存/修剪、
   `categories` 的 JSON 往返（包括 `[]` 和未知 id）、分类器的开关门控，以及分类标签与编辑器组件（1.6.0）。
+- `test/garden_test.dart` — Anime Garden 资源适配器、中文/全角括号字幕组识别、`ResourcePicker` 切集智能保留来源筛选、`AnimeMatchPage` 跨源候选合并、交互式 `Get / Real` 偏移对齐、离线缓存过期与 store 门控（2.0.0–2.1.3）。
+- `test/downloads_test.dart` — 第二阶段平台能力与 store 门控、同步/备份/ZIP 严格隔离、无密码 `media_sources.json` 合并、桌面 `DesktopAria2Installer`、Android 系统 CA 证书包提取、SMB 目标库隔离与上传进度、后台跨库复制托盘、便携续播合并、季集排版标签及一键清除已完成任务（2.1.0–2.1.3）。
 
-`tool/` 包含临时脚本（图标生成、搜索源校验、中文转换表生成器），不在发布关键路径上。例外是
-`tool/check_weak_link.sh`，iOS 和 macOS 的 CI 任务会运行它（见 [`ci-cd.md`](ci-cd.md)）。
+`tool/` 包含临时脚本（图标生成、搜索源校验、中文转换表生成器），以及 CI 发布路径上的校验/构建脚本：`tool/check_weak_link.sh`（iOS 与 macOS FoundationModels 弱链接检查）、`tool/build_android_aria2.sh`（16 KB 页对齐 Android `libaria2c.so` 交叉编译）、`tool/check_full_has_aria2.sh` 与 `tool/check_store_no_aria2.sh`（见 [`ci-cd.md`](ci-cd.md)）。
 
-在 `lib/` 之外，仓库在 `packages/` 下带有两个本地 Dart 包，都是 `pubspec.yaml` 中的路径依赖：
-`packages/myapps_data`，即下文所述的共享引擎子模块；以及 `packages/myapps_ai/packages/myapps_ai_platform`（1.6.0），一个纳入版本
-控制的本地 Flutter 插件，在 iOS 和 macOS 上桥接 Apple 的 Foundation Models 框架。Android 上的对应部分是
-`packages/myapps_ai/packages/myapps_ai_platform/android/src/main/kotlin/com/yuanzhe/myapps_ai/GenAiChannel.kt`。见 [`on-device-ai.md`](on-device-ai.md) 和
-[`platform-notes.md`](platform-notes.md)。
+在 `lib/` 之外，`packages/` 下包含六个共享同级 git 子模块——`myapps_data`、`myapps_ui`、`myapps_ai`（含在 iOS/macOS 桥接 Apple Foundation Models、在 Android 通过 `GenAiChannel.kt` 桥接 AICore 的 `packages/myapps_ai/packages/myapps_ai_platform`）、`myapps_widget`、`myapps_resources` 和 `myapps_downloads`——以及两个纳入版本控制的平台覆盖包（`flutter_inappwebview_macos` 与 `media_kit_libs_windows_video`）。见 [`shared-ui.md`](shared-ui.md)、[`shared-ai.md`](shared-ai.md)、[`shared-widget.md`](shared-widget.md)、[`on-device-ai.md`](on-device-ai.md) 和 [`platform-notes.md`](platform-notes.md)。
 
 ## 共享包（`myapps_data`）
 
@@ -190,10 +195,10 @@ WebDAV 同步引擎、备份引擎、ZIP 传输引擎和自动同步调度器**�
 
 - **留在这里的内容：** 所有模型、`AnimeStorage`、`mergeAnimeData` 包装器、Markdown 导出，以及每个页面。
 - **移走的内容：** 传输、锁生命周期、合并流水线、`.sync_base` 快照、图像同步、备份捆绑与 blob 存储、ZIP 允许列表和同步调度。
-- **接缝：** [`functions/app/data_modules.md`](functions/app/data_modules.md) 声明了基于 `AnimeStorage` 的 `StorageAdapter`，以及依次描述 `anime_data.json`、（自 1.6.2 起）`recommendations.json`、（自 1.6.5 起）`playback_progress.json` 和（自 1.7.0 起）`profile.json` 的 `DataModule`（共四个模块）。它是数据文件名和备份模块键的唯一真实来源。
+- **接缝：** [`functions/app/data_modules.md`](functions/app/data_modules.md) 声明了基于 `AnimeStorage` 的 `StorageAdapter`，以及依次描述 `anime_data.json`、（自 1.6.2 起）`recommendations.json`、（自 1.6.5 起）`playback_progress.json`、（自 1.7.0 起）`profile.json` 及（自 2.1.0 起）可选 `media_sources.json`（无密码 SMB 配置）的 `DataModule`（共五个模块）。它是数据文件名和备份模块键的唯一真实来源。
 - **门面：** `WebDAVService`、`BackupService`、`ImportExportService` 和 `AutoSyncService` 保留它们此前的公共 API 并委托给该包。它们的形态被刻意冻结，使调用点和测试继续工作；行为变更属于该包。
 
-`.gitmodules` 使用相对 URL `../MyApps-DATA.git`，因此它按克隆所跟踪的远程解析——Gitea 克隆从 Gitea 拉取，GitHub 克隆从 GitHub 拉取，而且任何主机名都不会被提交。全新克隆需要 `git clone --recurse-submodules` 或 `git submodule update --init`。
+`.gitmodules` 为全部六个子模块均使用相对同级 URL（`../MyApps-*.git`），因此各子模块按克隆所跟踪的远程解析——Gitea 克隆从 Gitea 拉取，GitHub 克隆从 GitHub 拉取，而且任何主机名都不会被提交。全新克隆需要 `git clone --recurse-submodules` 或 `git submodule update --init --recursive`。
 
 ## 核心架构规则
 
@@ -232,3 +237,7 @@ full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查
 ## 2.0.1 · Auto Fetch
 
 MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动任务排序。MyAnime 负责网络策略、数据转换、确认界面和写入。自动任务在前台按缺失字段和等待时间排序，单部番剧至少间隔 30 分钟，滚动 15 分钟最多 12 项、24 小时最多 48 项。次数按任务计算，每项可能访问多个来源。资料刷新、补缺搜索和资源查询分别计时。强制扫描绕过自动预算、时效和退避，保留请求间隔及用户确认。资源自动更新默认关闭，开启后沿用联网策略。只写缓存时保留番剧修改时间。
+
+## 第二阶段 · 下载与多媒体库（2.1.0–2.1.3）
+
+`MyApps-Downloads`（`packages/myapps_downloads`）提供纯 Dart 下载队列（`aria2` JSON-RPC 2.0 + 断点续传 HTTP(S)）、两阶段暂存与模板目录整理、手动复制自动匹配、随库便携 `.myanime_index.json` 索引数据库以及 `MediaLibraryHub`。MyAnime 在 Windows、macOS 和 Android `full` 构建中接入平台桥接（iOS 暂缓；`store` 构建排除下载界面与原生 `aria2c`），在**管理**标签下提供独立的**下载任务**（`/downloads`）与**媒体库**（`/media-library`）子页、后台跨库复制/移动、随库便携与云端同步合并续播，以及可选的无密码 SMB 配置同步（`media_sources.json`）。详见 [`features/downloads.md`](features/downloads.md)。

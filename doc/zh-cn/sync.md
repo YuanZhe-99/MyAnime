@@ -83,7 +83,7 @@ WebDAV 页面上的前台同步操作——手动同步、冲突最终化上传�
 ## 其他重要约束
 
 - `anime_data.json` 按 `id` 和 `modifiedAt` 合并 `Anime` 记录；`recommendations.json`（1.6.2）
-  的合并不会产生冲突——见[推荐文件](#推荐文件)；`playback_progress.json`（1.6.5）同样如此——见[播放进度文件](#播放进度文件)，`profile.json`（1.7.0）也是如此——见[个人资料文件](#个人资料文件)。
+  的合并不会产生冲突——见[推荐文件](#推荐文件)；`playback_progress.json`（1.6.5）同样如此——见[播放进度文件](#播放进度文件)；`profile.json`（1.7.0）同样如此——见[个人资料文件](#个人资料文件)；`media_sources.json`（2.1.0）同样如此——见[媒体来源文件](#媒体来源文件)。
 - 未知的顶层和逐动画 JSON 字段必须在解析、编辑、导入、导出和同步合并中存活（见 [`data-formats.md`](data-formats.md) 中的 `extraJson` 模式）。
 - `_syncing` 防止并发同步运行。
 - `_atomicWrite()` 使用 tmp-重命名，使写入中途崩溃绝不会损坏本地文件。临时文件名唯一，两个重叠的写入者不会共用一个（自 1.6.7 起，应用自己对 `anime_data.json`、`storage_config.json`、`metadata_updates.json` 和 `playback_progress.json` 的写入也使用同一个辅助函数）。
@@ -180,7 +180,7 @@ MyApps-AI v0.6.4 显式拆分运行时、平台、模型、本地 UI 和 llama.c
 
 WebDAV 第 1 版提醒必须在每个设备上确认后，才能测试连接、手动/强制同步或后台同步。记录保存在设备本地 storage_config.json。已有配置保持不变，同步暂停时 WebDAV 页面显示查看提醒横幅。拒绝不保存配置、不发出请求。JSON/图片没有应用层加密；HTTPS 加密传输，HTTP 不加密。线格式、锁和冲突策略保持不变。
 
-在线来源使用共享在线 UI/后端及 MyApps-UI 输入组件。来源记录和明文 API 密钥仅保存在本设备；密钥使用 SecretStore，不进入同步/备份/ZIP。必须明确选择并确认对应接收主机的隐私提醒。提示词包含分类/推荐输入，不自动回退到在线来源。
+在线来源使用共享在线 UI/后端及 MyApps-UI 输入组件。来源记录和明文 API 密钥仅保存在本设备；密钥使用 SecretStore，不进入同步/备份/ZIP。必须明确选择并确认对应接收主机的隐私提醒。提示词包含分类/推荐输入，不自动回退到在线来源。单个在线来源可配置多个模型，选择键为 `online:model:<source>:<model>`，旧的 `provider:<id>` 选择继续有效。
 
 ## Anime Garden · 2.0.0
 

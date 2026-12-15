@@ -8,7 +8,7 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
 
 `.github/workflows/build.yml` 在 `v*` 标签推送和 `workflow_dispatch` 时运行。
 
-每个检出步骤都传 `submodules: recursive`。没有它，`flutter pub get` 会因缺失的 `packages/myapps_data` 路径依赖而失败。相对子模块 URL 在 CI 中解析到公共 GitHub 副本，因此默认的 `GITHUB_TOKEN` 就足够了。
+每个检出步骤都传 `submodules: recursive`。没有它，`flutter pub get` 会因缺失的同级子模块路径依赖（`packages/myapps_data`、`myapps_ui`、`myapps_ai`、`myapps_widget`、`myapps_resources`、`myapps_downloads`）而失败。相对子模块 URL 在 CI 中解析到公共 GitHub 副本，因此默认的 `GITHUB_TOKEN` 就足够了。
 
 ## 任务
 
@@ -60,12 +60,12 @@ iscc /DARM64 installer.iss
 
 ## 全新克隆
 
-共享引擎包是 git 子模块，因此普通 `git clone` 会留下空的 `packages/myapps_data`，`flutter pub get` 失败：
+`packages/myapps_*` 下的六个共享包都是 git 子模块，因此普通 `git clone` 会留下空目录并导致 `flutter pub get` 失败：
 
 ```bash
 git clone --recurse-submodules <app-url>
 # or, after a plain clone:
-git submodule update --init
+git submodule update --init --recursive
 ```
 
 ## `tool/` 脚本

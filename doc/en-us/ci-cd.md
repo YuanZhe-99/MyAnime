@@ -9,8 +9,9 @@ Shared implementation ownership and fresh-clone instructions: [shared-ui.md](sha
 `.github/workflows/build.yml` runs on `v*` tag pushes and `workflow_dispatch`.
 
 Every checkout step passes `submodules: recursive`. Without it `flutter pub get` fails on the missing
-`packages/myapps_data` path dependency. The relative submodule URL resolves to the public GitHub copy
-in CI, so the default `GITHUB_TOKEN` is sufficient.
+sibling submodule path dependencies (`packages/myapps_data`, `myapps_ui`, `myapps_ai`,
+`myapps_widget`, `myapps_resources`, `myapps_downloads`). The relative submodule URLs resolve to
+the public GitHub copies in CI, so the default `GITHUB_TOKEN` is sufficient.
 
 ## Jobs
 
@@ -80,13 +81,13 @@ are unrelated noise.
 
 ## Fresh clone
 
-The shared engine package is a git submodule, so a plain `git clone` leaves
-`packages/myapps_data` empty and `flutter pub get` fails:
+All six shared packages under `packages/myapps_*` are git submodules, so a plain `git clone` leaves
+them empty and `flutter pub get` fails:
 
 ```bash
 git clone --recurse-submodules <app-url>
 # or, after a plain clone:
-git submodule update --init
+git submodule update --init --recursive
 ```
 
 ## `tool/` scripts

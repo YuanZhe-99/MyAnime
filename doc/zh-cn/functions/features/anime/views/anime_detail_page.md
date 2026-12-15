@@ -34,9 +34,8 @@
 |---|---|---|
 | 日文标题、信息行 | 不变 | `_buildHeaderChildren`、`_infoLine` |
 | 分类 | 从操作下方上移，让作品本身的资料排在一起 | `CategoryChips` |
-| 观看行 | 仅在有观看链接时出现：*观看*撑满一个最宽 400 的 `Row`，描边的集数对应图标（完整版、anime1.me 页面链接）在其末端；它从不换行 | `_buildWatchRow` |
+| 观看行 | 仅在有观看链接时出现：*观看*撑满一个最宽 400 的 `Row`，描边的集数对应图标（匹配 `AnimeEpisodeService.isPageUrl` 时）在其末端；它从不换行 | `_buildWatchRow` |
 | 进度 | 进度条和 `已看 / 总数`，不变 | `_buildHeaderChildren` |
-| 站点进度行 | 仅用于 anime1.me 链接：以强调色文字显示对应后的或已保存的进度，与集数左对齐；点击重新检查（完整版）。商店构建在没有已保存数据时不显示这一行，而不是显示一个禁用按钮 | `_buildSiteProgress` |
 
 *信息*和*刷新资料库信息*移到了资料库信息卡片的标题行，紧挨它们所刷新的日期（见 [`_buildExternalMetaCard`](#_buildexternalmetacard)）。构建风味门禁不变。
 

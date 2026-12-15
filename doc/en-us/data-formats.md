@@ -367,6 +367,7 @@ migrates data files, backups, and images.
 | Recommendation trash bins and related lists | `recommendations.json` | Yes | Since 1.6.2: the global trash, trashed missing-sequel cards, and each record's persisted Related list with its own trash; since 1.6.3 also pins and each missing sequel's synopsis and cover thumbnail; since 1.8.12 each related AI reason records the model identity that wrote it (`aiReasonModel`); conflict-free set merge; created only when first needed |
 | Playback progress | `playback_progress.json` | Yes | Since 1.6.5: the resume point of each episode played in the app; newer position wins per key, finished episodes stay deleted; conflict-free; created only when first needed |
 | Profile (display name and avatar) | `profile.json` | Yes | Since 1.7.0: the user's display name and avatar path, each with its own timestamp; last writer wins per field; conflict-free; created only when first set |
+| Synced SMB media source profiles | `media_sources.json` | Yes | Since 2.1.0: optional fifth module carrying password-free SMB server profiles (`host`, `port`, `share`, `basePath`, `username`, `domain`, `layout`, `readOnly`); conflict-free per-id LWW merge; created only when an SMB library is saved |
 | Cover images and avatar | `images/` | Yes | Referenced-only additive sync by filename; since 1.7.0 also the profile avatar (`images/avatar_<uuid>.jpg`) |
 | Theme mode | `storage_config.json` | No | Device-specific preference |
 | Locale | `storage_config.json` | No | Device-specific preference |
@@ -394,7 +395,7 @@ migrates data files, backups, and images.
 | Home-screen widget text size | `storage_config.json` | No | Device-specific `widgetTextScale` (1.9.4): a number from 0.9 to 1.5; absent means 1.0. Since 1.9.7 it applies to the large (2×2) widget only. Copied into the widget snapshot as `textScale` |
 | Strip widget text size | `storage_config.json` | No | Device-specific `widgetStripTextScale` (1.9.7): a number from 0.9 to 1.5 for the 2×1 strip; absent means "same as `widgetTextScale`", so it is always written once set, including 1.0. Copied into the widget payload as `stripTextScale` |
 | WebDAV configuration | `webdav_config.json` | No | Local secret/config only |
-| Sync base snapshots | `.sync_base/anime_data.json`, `.sync_base/recommendations.json`, `.sync_base/playback_progress.json`, `.sync_base/profile.json` | No | Local merge tracking, one per module |
+| Sync base snapshots | `.sync_base/anime_data.json`, `.sync_base/recommendations.json`, `.sync_base/playback_progress.json`, `.sync_base/profile.json`, `.sync_base/media_sources.json` | No | Local merge tracking, one per module |
 | Local backups | `backups/backup_*.json` | No | Local recovery; v2 bundles reference deduplicated image blobs |
 | Backup image blobs | `backups/blobs/` | No | Content-addressed (`sha256`), shared across backups, reference-counted GC |
 | Background update queue | `metadata_updates.json` | No | Per-device attempt/backoff state plus downloaded update candidates; rebuildable cache |
@@ -402,6 +403,7 @@ migrates data files, backups, and images.
 | Background update policy | `storage_config.json` | No | Device-specific `metadataAutoUpdate` (`off`/`noCellular`/`always`; absent means `noCellular` on mobile, `always` on desktop) and `metadataPrefetchCovers` |
 | On-device AI results | `ai_insights.json` | No | Per-device cache of AI category classifications (1.6.0); not backed up; rebuildable; pruned of deleted records on load. Its `hiddenRecommendations` list was the per-device *Not interested* list in 1.6.0–1.6.1 and is migrated to `recommendations.json`, then left empty, since 1.6.2 |
 | AI insight cards | `ai_insight_cards.json` | No | Per-device cache of the Statistics insight cards (1.9.1), keyed `statsSummary` and `statsRanking`: `{"version": 1, "insights": {<view>: <AiInsightEntry>}}`; not backed up; rebuildable; regenerated when its fingerprint changes |
+| Downloads state, credentials & portable indexes | `downloads_config.json`, `downloads_state.json`, `downloads_library.json`, `aria2.session`, `index_cache/`, `<LibraryRoot>/.myanime_index.json` | No | Since 2.1.0: live outside `AnimeStorage.getAppDir()` (under `<ApplicationSupportDirectory>/myapps_downloads/` and each library root); SMB passwords, local paths, staging files, and portable indexes never sync and never enter backups or ZIP exports |
 
 `metadata_updates.json` and `metadata_covers/` are neither synced nor backed up, and that needs no
 special handling: the sync and backup engines only touch the file names registered in
@@ -515,9 +517,11 @@ synced itself — it's the configuration that drives sync, not data sync would t
 ### `.sync_base/`
 
 Holds `.sync_base/anime_data.json`, the last-known-merged snapshot used as the three-way merge
-base on the next sync — and since 1.6.2 `.sync_base/recommendations.json` and since 1.6.5
-`.sync_base/playback_progress.json` and since 1.7.0 `.sync_base/profile.json`, the same for those modules — and `.sync_base/upload_lock.json`, which lets the next launch detect an
-upload that was interrupted mid-flight. See [`sync.md`](sync.md) for how both are used.
+base on the next sync — and since 1.6.2 `.sync_base/recommendations.json`, since 1.6.5
+`.sync_base/playback_progress.json`, since 1.7.0 `.sync_base/profile.json`, and since 2.1.0
+`.sync_base/media_sources.json`, the same for those modules — and `.sync_base/upload_lock.json`,
+which lets the next launch detect an upload that was interrupted mid-flight. See [`sync.md`](sync.md)
+for how both are used.
 
 ### `backups/`
 
@@ -559,7 +563,7 @@ MyApps-AI v0.6.4 is explicitly split into runtime, platform, models, local UI an
 
 WebDAV notice version 1 must be acknowledged on each device before connection testing, manual/force sync or background sync. The record is in device-local storage_config.json. Existing configurations stay intact while sync is paused; the WebDAV page displays a review banner. Declining saves no configuration and makes no request. JSON/images have no application-level encryption; HTTPS protects transit, HTTP does not. Wire format, locks and conflict policy remain unchanged.
 
-Online sources use shared online UI/backend and MyApps-UI inputs. Provider records and plaintext API keys are device-local; keys use SecretStore and never enter sync/backup/ZIP. Explicit selection and host-specific privacy acknowledgement are required. Prompts contain category/recommendation inputs; no online fallback. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working.
+Online sources use shared online UI/backend and MyApps-UI inputs. Provider records and plaintext API keys are device-local; keys use SecretStore and never enter sync/backup/ZIP. Explicit selection and host-specific privacy acknowledgement are required. Prompts contain category/recommendation inputs; no online fallback. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working.
 
 ## Anime Garden · 2.0.0
 

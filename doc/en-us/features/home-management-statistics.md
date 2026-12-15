@@ -59,6 +59,11 @@ model/quarter logic and [`../architecture.md`](../architecture.md) for how these
   `storage_config.json` (`manageViewMode`, `manageSeriesSort`, each written only when not the
   default); expanded rows are remembered only for the session. Search still shows its flat result
   list in either view, and "update this page" covers every visible series member.
+- **Download Tasks & Media Library** (2.1.0, `full` builds on Windows, macOS, and Android only).
+  App-bar actions open dedicated **Download Tasks** (`/downloads`) and **Media Library**
+  (`/media-library`) sub-pages for managing active/queued downloads, one-tap clearing of completed
+  tasks, multi-library local/SAF/SMB browsing, background library-to-library copy/move, and
+  manual-copy incremental scan & organize (see [`downloads.md`](downloads.md)).
 
 ## Statistics (`statistics_page.dart`)
 

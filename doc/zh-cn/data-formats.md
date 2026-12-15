@@ -287,6 +287,7 @@ enum AnimeType {
 | 推荐垃圾箱与相关推荐列表 | `recommendations.json` | 是 | 自 1.6.2 起：全局垃圾箱、移入垃圾箱的缺失续作卡片，以及每条记录持久保存的相关推荐列表及其自己的垃圾箱；自 1.6.3 起还有钉选，以及每部缺失续作的简介和封面缩略图；自 1.8.12 起每条相关 AI 理由记录写出它的模型标识（`aiReasonModel`）；无冲突的集合合并；首次需要时才创建 |
 | 播放进度 | `playback_progress.json` | 是 | 自 1.6.5 起：应用内播放过的每一集的续播位置；每个键以较新的位置为准，看完的集保持删除；无冲突；首次需要时才创建 |
 | 个人资料（名称和头像） | `profile.json` | 是 | 自 1.7.0 起：用户的名称和头像路径，各带自己的时间戳；每个字段后写者胜；无冲突；首次设置时才创建 |
+| 同步的 SMB 媒体库配置 | `media_sources.json` | 是 | 自 2.1.0 起：可选第五个模块，仅保存无密码的 SMB 服务器配置（`host`、`port`、`share`、`basePath`、`username`、`domain`、`layout`、`readOnly`）；按 id 无冲突 LWW 合并；仅在保存 SMB 媒体库时创建 |
 | 封面图像和头像 | `images/` | 是 | 按文件名仅引用添加式同步；自 1.7.0 起也包含个人资料头像（`images/avatar_<uuid>.jpg`） |
 | 主题模式 | `storage_config.json` | 否 | 设备特有偏好 |
 | 语言区域 | `storage_config.json` | 否 | 设备特有偏好 |
@@ -314,7 +315,7 @@ enum AnimeType {
 | 桌面小组件字号 | `storage_config.json` | 否 | 设备特有的 `widgetTextScale`（1.9.4）：0.9 到 1.5 之间的数值；缺省表示 1.0。自 1.9.7 起只作用于大号（2×2）小组件。会以 `textScale` 写入小组件快照 |
 | 横条小组件字号 | `storage_config.json` | 否 | 设备特有的 `widgetStripTextScale`（1.9.7）：2×1 横条的 0.9 到 1.5 之间的数值；缺省表示「与 `widgetTextScale` 相同」，因此一旦设置便始终写入，包括 1.0。会以 `stripTextScale` 写入小组件 payload |
 | WebDAV 配置 | `webdav_config.json` | 否 | 仅本地秘密/配置 |
-| 同步基线快照 | `.sync_base/anime_data.json`, `.sync_base/recommendations.json`, `.sync_base/playback_progress.json`, `.sync_base/profile.json` | 否 | 本地合并跟踪，每个模块一份 |
+| 同步基线快照 | `.sync_base/anime_data.json`, `.sync_base/recommendations.json`, `.sync_base/playback_progress.json`, `.sync_base/profile.json`, `.sync_base/media_sources.json` | 否 | 本地合并跟踪，每个模块一份 |
 | 本地备份 | `backups/backup_*.json` | 否 | 本地恢复；v2 捆绑引用去重后的图像 blob |
 | 备份图像 blob | `backups/blobs/` | 否 | 内容寻址（`sha256`）、跨备份共享、引用计数 GC |
 | 后台更新队列 | `metadata_updates.json` | 否 | 设备本地的尝试/退避状态，以及已下载的更新候选；可重建的缓存 |
@@ -322,6 +323,7 @@ enum AnimeType {
 | 后台更新策略 | `storage_config.json` | 否 | 设备特有的 `metadataAutoUpdate`（`off`/`noCellular`/`always`；缺省表示移动端 `noCellular`、桌面 `always`）与 `metadataPrefetchCovers` |
 | 端侧 AI 结果 | `ai_insights.json` | 否 | 本设备的 AI 分类结果缓存（1.6.0）；不备份；可重建；加载时修剪已删除记录的条目。其中的 `hiddenRecommendations` 列表在 1.6.0–1.6.1 中是本设备的*不感兴趣*列表，自 1.6.2 起迁移到 `recommendations.json`，之后保持为空 |
 | AI 洞察卡片 | `ai_insight_cards.json` | 否 | 统计页洞察卡片的本设备缓存（1.9.1），键为 `statsSummary` 和 `statsRanking`：`{"version": 1, "insights": {<视图>: <AiInsightEntry>}}`；不备份；可重建；指纹变化时重新生成 |
+| 下载状态、凭据与随库便携索引 | `downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`aria2.session`、`index_cache/`、`<LibraryRoot>/.myanime_index.json` | 否 | 自 2.1.0 起：位于 `AnimeStorage.getAppDir()` 之外（`<ApplicationSupportDirectory>/myapps_downloads/` 与各媒体库根目录）；SMB 密码、本地路径、暂存文件与便携索引绝不同步，也不进入备份或 ZIP 导出 |
 
 `metadata_updates.json` 与 `metadata_covers/` 既不同步也不备份，而这不需要任何特殊处理：同步与备份引擎
 只会碰 `ModuleRegistry` 中注册的文件名外加 `images/`，而两者都没有注册进 `lib/app/data_modules.dart`。
@@ -400,7 +402,7 @@ WebDAV 连接详情和同步偏好（服务器 URL、凭据、自动同步开关
 
 ### `.sync_base/`
 
-保存 `.sync_base/anime_data.json`（用作下一次同步三方合并基线的最近已知合并快照）——以及自 1.6.2 起的 `.sync_base/recommendations.json` 、自 1.6.5 起的 `.sync_base/playback_progress.json` 和自 1.7.0 起的 `.sync_base/profile.json`（这些模块的同类快照）——和 `.sync_base/upload_lock.json`（让下一次启动检测到中途被中断的上传）。两者如何被使用见 [`sync.md`](sync.md)。
+保存 `.sync_base/anime_data.json`（用作下一次同步三方合并基线的最近已知合并快照）——以及自 1.6.2 起的 `.sync_base/recommendations.json`、自 1.6.5 起的 `.sync_base/playback_progress.json`、自 1.7.0 起的 `.sync_base/profile.json` 和自 2.1.0 起的 `.sync_base/media_sources.json`（这些模块的同类快照）——和 `.sync_base/upload_lock.json`（让下一次启动检测到中途被中断的上传）。两者如何被使用见 [`sync.md`](sync.md)。
 
 ### `backups/`
 
@@ -428,7 +430,7 @@ MyApps-AI v0.6.4 显式拆分运行时、平台、模型、本地 UI 和 llama.c
 
 WebDAV 第 1 版提醒必须在每个设备上确认后，才能测试连接、手动/强制同步或后台同步。记录保存在设备本地 storage_config.json。已有配置保持不变，同步暂停时 WebDAV 页面显示查看提醒横幅。拒绝不保存配置、不发出请求。JSON/图片没有应用层加密；HTTPS 加密传输，HTTP 不加密。线格式、锁和冲突策略保持不变。
 
-在线来源使用共享在线 UI/后端及 MyApps-UI 输入组件。来源记录和明文 API 密钥仅保存在本设备；密钥使用 SecretStore，不进入同步/备份/ZIP。必须明确选择并确认对应接收主机的隐私提醒。提示词包含分类/推荐输入，不自动回退到在线来源。
+在线来源使用共享在线 UI/后端及 MyApps-UI 输入组件。来源记录和明文 API 密钥仅保存在本设备；密钥使用 SecretStore，不进入同步/备份/ZIP。必须明确选择并确认对应接收主机的隐私提醒。提示词包含分类/推荐输入，不自动回退到在线来源。单个在线来源可配置多个模型，选择键为 `online:model:<source>:<model>`，旧的 `provider:<id>` 选择继续有效。
 
 ## Anime Garden · 2.0.0
 

@@ -151,9 +151,10 @@ next background sync cycle.
 ## Other important constraints
 
 - `anime_data.json` merges `Anime` records by `id` and `modifiedAt`; `recommendations.json` (1.6.2)
-  merges without conflicts — see [The recommendations file](#the-recommendations-file), and
+  merges without conflicts — see [The recommendations file](#the-recommendations-file),
   `playback_progress.json` (1.6.5) likewise — see [The playback progress file](#the-playback-progress-file),
-  and so does `profile.json` (1.7.0) — see [The profile file](#the-profile-file).
+  `profile.json` (1.7.0) likewise — see [The profile file](#the-profile-file), and
+  `media_sources.json` (2.1.0) likewise — see [The media sources file](#the-media-sources-file).
 - Unknown top-level and per-anime JSON fields must survive parsing, editing, importing, exporting,
   and sync merging (see the `extraJson` pattern in [`data-formats.md`](data-formats.md)).
 - `_syncing` prevents concurrent sync runs.
@@ -304,7 +305,7 @@ MyApps-AI v0.6.4 is explicitly split into runtime, platform, models, local UI an
 
 WebDAV notice version 1 must be acknowledged on each device before connection testing, manual/force sync or background sync. The record is in device-local storage_config.json. Existing configurations stay intact while sync is paused; the WebDAV page displays a review banner. Declining saves no configuration and makes no request. JSON/images have no application-level encryption; HTTPS protects transit, HTTP does not. Wire format, locks and conflict policy remain unchanged.
 
-Online sources use shared online UI/backend and MyApps-UI inputs. Provider records and plaintext API keys are device-local; keys use SecretStore and never enter sync/backup/ZIP. Explicit selection and host-specific privacy acknowledgement are required. Prompts contain category/recommendation inputs; no online fallback. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working.
+Online sources use shared online UI/backend and MyApps-UI inputs. Provider records and plaintext API keys are device-local; keys use SecretStore and never enter sync/backup/ZIP. Explicit selection and host-specific privacy acknowledgement are required. Prompts contain category/recommendation inputs; no online fallback. An online source holds several models; selections are `online:model:<source>:<model>`, and earlier `provider:<id>` selections keep working.
 
 ## Anime Garden · 2.0.0
 

@@ -1,6 +1,6 @@
 # Architecture
 
-See the [v2.0.0 roadmap](roadmap.md) for planned resource matching and the later download phase.
+See the [v2 roadmap](roadmap.md) for Phase 1 (`MyApps-Resources`) and Phase 2 (`MyApps-Downloads`) milestones.
 
 P3 shared profile ownership and adapters: [shared-ui.md](shared-ui.md). Existing formats and module order are retained.
 
@@ -29,12 +29,17 @@ Architecture" section. See [`data-formats.md`](data-formats.md) for the data mod
     [`features/kana-reference.md`](features/kana-reference.md))
   - Settings (`/settings`, `settings_page.dart`)
 
-  Non-tab routes (anime detail, anime edit/add, metadata-update review, recommendations,
-  duplicate-check) are declared alongside the shell route and pushed on top of it (e.g.
-  `/anime/detail/:id`, `/anime/edit`, `/anime/edit/:id`, `/metadata-updates`, `/recommendations`,
-  `/duplicate-check`). `/recommendations` (1.6.0) is reached only from the Home app-bar action shown
+  Non-tab routes (anime detail, anime edit/add or unified match, metadata-update review,
+  recommendations and recommendation trash, duplicate-check, and full-build downloads / media
+  library) are declared alongside the shell route and pushed on top of it (e.g. `/anime/detail/:id`,
+  `/anime/edit`, `/anime/edit/:id`, `/metadata-updates`, `/recommendations`,
+  `/recommendations/trash`, `/duplicate-check`, `/downloads`, `/media-library`). In `full` builds,
+  `/anime/edit` and `/anime/edit/:id` open the unified `AnimeMatchPage` while `store` builds open
+  `AnimeEditPage`. `/recommendations` (1.6.0) is reached only from the Home app-bar action shown
   while recommendations are on (see
-  [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md)).
+  [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md));
+  `/downloads` and `/media-library` redirect to `/home` when `DownloadCapability.isSupported` is
+  false (iOS and all `store` builds).
 - `lib/app/theme.dart` — the visual system: Google Material 3 (`ThemeData` with `ColorScheme.fromSeed`) in two interface styles since 1.7.1, stock Material 3 and the default Expressive approximation; Android 12+ may override the seed with wallpaper colors through `dynamic_color`.
 - `lib/app/flavor.dart` — build flavor logic (see below).
 
@@ -43,18 +48,19 @@ Architecture" section. See [`data-formats.md`](data-formats.md) for the data mod
 Flavor logic lives in `lib/app/flavor.dart` and gates which features are reachable depending on
 distribution channel:
 
-| Flavor | Dart define | Online search | Distribution |
+| Flavor | Dart define | Online search, resources & downloads | Distribution |
 | --- | --- | --- | --- |
-| `full` | `--dart-define=FLAVOR=full` | Enabled | GitHub Releases, sideload builds, direct APK, desktop installers |
-| `store` | `--dart-define=FLAVOR=store` | Disabled in store-facing UI | Google Play and App Store builds |
+| `full` | `--dart-define=FLAVOR=full` | Enabled (downloads on Windows/macOS/Android; iOS deferred) | GitHub Releases, sideload builds, direct APK, desktop installers |
+| `store` | `--dart-define=FLAVOR=store` | Disabled in store-facing UI (`libaria2c.so` excluded) | Google Play and App Store builds |
 
-Online anime search must stay hidden from store builds. UI gates use `AppFlavor.isFull` (see
-`anime_edit_page.dart`). `AnimeSearchService` itself does **not** enforce flavor gating — it's a
-shared utility — so every new store-reachable caller must gate access explicitly. The desktop
-local API server (see [`platform-notes.md`](platform-notes.md)) can call
-`AnimeSearchService.searchAll()` because it's a desktop-only feature, not a store/mobile surface.
-See [`features/multi-source-search.md`](features/multi-source-search.md) for the search sources
-themselves.
+Online anime search, episode resource adapters, and Phase 2 downloads must stay hidden from store
+builds. UI gates use `AppFlavor.isFull` (and `DownloadCapability.isSupported` for downloads).
+`AnimeSearchService` itself does **not** enforce flavor gating — it's a shared utility — so every
+new store-reachable caller must gate access explicitly. The desktop local API server (see
+[`platform-notes.md`](platform-notes.md)) can call `AnimeSearchService.searchAll()` because it's a
+desktop-only feature, not a store/mobile surface. See
+[`features/multi-source-search.md`](features/multi-source-search.md) and
+[`features/downloads.md`](features/downloads.md).
 
 ## State management
 
@@ -101,19 +107,25 @@ lib/
         quarter_picker_dialog.dart
         anime_detail_page.dart
         anime_edit_page.dart
+        anime_match_page.dart   # unified cross-source search, edit & binding (2.0.1)
+        anime_player_page.dart  # native media_kit player + controls
         anime_search_dialog.dart
         category_widgets.dart   # category chips and editor (1.6.0)
+        episode_offset_aligner.dart
+        resource_picker.dart    # Watch screen & pluggable resource picker (2.0.0)
         series_widgets.dart     # series card and manage sheet (1.6.0)
     categories/               # automatic categories (1.6.0)
       services/category_service.dart
       widgets/categorize_now_tile.dart
     downloads/                # device-local Phase 2 downloads, multi-library DBs & synced SMB profiles
       models/
+        library_transfer_task.dart
         synced_media_sources.dart
       services/
         android_saf_filesystem.dart
         android_smb_filesystem.dart
         aria2_process_manager.dart
+        desktop_aria2_installer.dart
         desktop_smb_connector.dart
         download_capability.dart
         download_config.dart
@@ -121,6 +133,8 @@ lib/
         macos_downloads_bridge.dart
         media_sources_merge.dart
         media_sources_store.dart
+      utils/
+        media_display_label.dart
       views/
         download_settings_page.dart
         download_tasks_page.dart
@@ -205,18 +219,28 @@ Primary tests (mirroring the structure above where relevant):
   resolution order, golden prompt strings, fingerprinting, the AI cache load/save/prune, the
   `categories` JSON round trip (including `[]` and unknown ids), the classifier's gates and the
   chips and editor widgets (1.6.0).
+- `test/garden_test.dart` — Anime Garden resource adapters, Chinese/CJK fansub bracket recognition,
+  `ResourcePicker` sticky cross-episode filters, `AnimeMatchPage` merged candidate picking,
+  interactive `Get / Real` offset alignment, offline cache expiry, and store gating (2.0.0–2.1.3).
+- `test/downloads_test.dart` — Phase 2 capability and store gating, strict sync/backup/ZIP
+  isolation, password-free `media_sources.json` merge, desktop `DesktopAria2Installer`, Android CA
+  bundle extraction, SMB target isolation and upload progress, background library copy tray,
+  portable resume merging, season+episode display labels, and one-tap Clear completed tasks
+  (2.1.0–2.1.3).
 
 `tool/` contains ad hoc scripts (icon generation, search-source validation, the Chinese
-conversion-table generator) that are not part of
-the release-critical path. The exception is `tool/check_weak_link.sh`, which the iOS and macOS CI
-jobs run (see [`ci-cd.md`](ci-cd.md)).
+conversion-table generator) plus CI release-path scripts: `tool/check_weak_link.sh` (iOS and macOS
+FoundationModels weak-link verification), `tool/build_android_aria2.sh` (16 KB-aligned Android
+`libaria2c.so` cross-compilation), `tool/check_full_has_aria2.sh`, and
+`tool/check_store_no_aria2.sh` (see [`ci-cd.md`](ci-cd.md)).
 
-Outside `lib/`, the repo carries two local Dart packages under `packages/`, both path dependencies
-in `pubspec.yaml`: `packages/myapps_data`, the shared engine submodule described below, and
-`packages/myapps_ai/packages/myapps_ai_platform` (1.6.0), a tracked local Flutter plugin that bridges Apple's
-Foundation Models framework on iOS and macOS. The Android counterpart is
-`packages/myapps_ai/packages/myapps_ai_platform/android/src/main/kotlin/com/yuanzhe/myapps_ai/GenAiChannel.kt`. See
-[`on-device-ai.md`](on-device-ai.md) and [`platform-notes.md`](platform-notes.md).
+Outside `lib/`, `packages/` holds six shared sibling git submodules — `myapps_data`, `myapps_ui`,
+`myapps_ai` (including `packages/myapps_ai/packages/myapps_ai_platform`, bridging Apple Foundation
+Models and Android AICore via `GenAiChannel.kt`), `myapps_widget`, `myapps_resources`, and
+`myapps_downloads` — plus two tracked vendored platform overrides (`flutter_inappwebview_macos` and
+`media_kit_libs_windows_video`). See [`shared-ui.md`](shared-ui.md), [`shared-ai.md`](shared-ai.md),
+[`shared-widget.md`](shared-widget.md), [`on-device-ai.md`](on-device-ai.md), and
+[`platform-notes.md`](platform-notes.md).
 
 ## Shared package (`myapps_data`)
 
@@ -231,15 +255,17 @@ what keeps their wire format, backup format, and lock semantics interoperable.
   backup bundle and blob store, ZIP allowlist, and sync scheduling.
 - **The seam:** [`functions/app/data_modules.md`](functions/app/data_modules.md) declares the
   `StorageAdapter` over `AnimeStorage` plus the `DataModule`s describing `anime_data.json`, since
-  1.6.2 `recommendations.json`, since 1.6.5 `playback_progress.json` and since 1.7.0 `profile.json`, in that order (four modules). It is the
-  single source of truth for the data-file names and backup module keys.
+  1.6.2 `recommendations.json`, since 1.6.5 `playback_progress.json`, since 1.7.0 `profile.json`,
+  and since 2.1.0 the optional `media_sources.json` (password-free SMB profiles), in that order
+  (five modules). It is the single source of truth for the data-file names and backup module keys.
 - **The facades:** `WebDAVService`, `BackupService`, `ImportExportService`, and `AutoSyncService`
   keep their previous public APIs and delegate to the package. Their shapes are deliberately frozen
   so call sites and tests keep working; behavior changes belong in the package.
 
-`.gitmodules` uses the relative URL `../MyApps-DATA.git`, so it resolves against whichever remote a
-clone tracks — Gitea clones fetch from Gitea, GitHub clones from GitHub, and no host name is ever
-committed. Fresh clones need `git clone --recurse-submodules` or `git submodule update --init`.
+`.gitmodules` uses relative sibling URLs (`../MyApps-*.git`) for all six submodules so each resolves
+against whichever remote a clone tracks — Gitea clones fetch from Gitea, GitHub clones from GitHub,
+and no host name is ever committed. Fresh clones need `git clone --recurse-submodules` or
+`git submodule update --init --recursive`.
 
 ## Core architectural rules
 
@@ -290,3 +316,7 @@ Each source implements `ResourceAdapter` and registers a factory in `resourceSou
 ## 2.0.1 · Auto Fetch
 
 MyApps-Resources owns five metadata adapters, title matching and automatic task ranking. MyAnime owns connectivity, conversion, review and persistence. Foreground tasks prioritize missing fields and time waiting. Each anime has a 30-minute cooldown. Rolling limits are 12 tasks per 15 minutes and 48 per 24 hours. One task can contact multiple sources. Refresh, discovery and resource attempts have independent clocks. Force scan bypasses automatic budgets, freshness and backoff while preserving pacing and review. Resource updates are opt-in and inherit network policy. Cache-only writes preserve anime timestamps.
+
+## Phase 2 · Downloads & Multi-Library (2.1.0–2.1.3)
+
+`MyApps-Downloads` (`packages/myapps_downloads`) provides the pure-Dart download queue (`aria2` JSON-RPC 2.0 + resumable HTTP(S)), two-stage staging and template organization, manual-copy auto-matching, portable per-library `.myanime_index.json` databases, and `MediaLibraryHub`. MyAnime integrates platform bridges for Windows, macOS, and Android `full` builds (iOS deferred; `store` builds exclude download UI and native `aria2c`), dedicated **Download Tasks** (`/downloads`) and **Media Library** (`/media-library`) sub-pages under **Manage**, background library-to-library copy/move, portable + synced playback resume, and optional password-free SMB profile sync (`media_sources.json`). See [`features/downloads.md`](features/downloads.md).

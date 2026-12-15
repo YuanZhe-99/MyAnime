@@ -29,18 +29,25 @@ points at content-addressed image blobs under `backups/blobs/<sha256><ext>`.
 - **Legacy v1 bundles** with inline base64 `_images` remain restorable — restore checks for
   `_imageRefs` (v2) first, then falls back to the legacy `_images` map (v1) if absent.
 - **What is in a bundle:** every registered data module — `anime_data.json` and, since 1.6.2,
-  `recommendations.json` (the recommendation trash bins and Related lists) and, since 1.6.5,
-  `playback_progress.json` (resume points of in-app playback) and, since 1.7.0,
-  `profile.json` (display name and avatar) when they exist — plus
+  `recommendations.json` (the recommendation trash bins and Related lists), since 1.6.5,
+  `playback_progress.json` (resume points of in-app playback), since 1.7.0,
+  `profile.json` (display name and avatar), and since 2.1.0, `media_sources.json` (optional
+  password-free SMB server profiles) when they exist — plus
   `images/`, which holds the avatar file (`images/avatar_<uuid>.jpg`) along with the covers. The per-module restore dialog offers each module the bundle contains, so a 1.6.1 bundle
   offers only the anime data, and restoring it leaves the current `recommendations.json` untouched;
-  likewise a bundle from 1.6.4 or earlier never touches `playback_progress.json`, and a bundle from 1.6.7 or earlier never touches `profile.json`. The restore dialog labels the module "Profile" (`backupModuleProfile`, person icon).
+  likewise a bundle from 1.6.4 or earlier never touches `playback_progress.json`, a bundle from
+  1.6.7 or earlier never touches `profile.json`, and a bundle from before 2.1.0 never touches
+  `media_sources.json`. The restore dialog labels the profile module "Profile" (`backupModuleProfile`, person icon).
 - **What is not in a bundle:** only registered data modules and `images/` are backed up. The
-  device-local caches — `metadata_updates.json`, `metadata_covers/` and, since 1.6.0, the on-device
-  AI cache `ai_insights.json` — are not registered in `lib/app/data_modules.dart`, so they are
-  never backed up and a restore neither overwrites nor clears them. They are rebuildable. The
-  user's own `categories` field is part of each record, so it *is* backed up. See
-  [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md).
+  device-local caches and Phase 2 download state — `metadata_updates.json`, `metadata_covers/`,
+  the on-device AI caches (`ai_insights.json`, `ai_insight_cards.json`), local AI model weights
+  (`ai_models/`), and all device-local download/library artifacts (`downloads_config.json` including
+  SMB passwords, `downloads_state.json`, `downloads_library.json`, `aria2.session`, `index_cache/`,
+  staging folders, media files, and `<LibraryRoot>/.myanime_index.json`) — are not registered in
+  `lib/app/data_modules.dart`, so they are never backed up and a restore neither overwrites nor
+  clears them. The user's own `categories` field is part of each record, so it *is* backed up. See
+  [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md) and
+  [`features/downloads.md`](features/downloads.md).
 
 ## Atomic writes
 
@@ -111,8 +118,9 @@ After a successful restore, the caller (`backup_page.dart`):
 ## ZIP export/import
 
 `import_export_service.dart` exports a ZIP containing every registered data file that exists —
-`anime_data.json` and, since 1.6.2, `recommendations.json`, and since 1.6.5 `playback_progress.json`, and since 1.7.0 `profile.json`
-— and `images/` (including the avatar file). An archive without one of the later files imports without touching the local one.
+`anime_data.json`, since 1.6.2 `recommendations.json`, since 1.6.5 `playback_progress.json`, since
+1.7.0 `profile.json`, and since 2.1.0 `media_sources.json` (password-free SMB profiles only)
+— and `images/` (including the avatar file). An archive without one of the later files imports without touching the local one. Download tasks, credentials, staging folders, portable `.myanime_index.json` DBs, and media files never enter ZIP exports.
 
 - Import enforces path-traversal protection: only **allowlisted entries** are extracted —
   the registered data files and flat files directly under `images/` — and the resolved output path must

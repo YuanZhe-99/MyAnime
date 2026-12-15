@@ -58,3 +58,10 @@
 ## 2.0.1 · Watch
 
 首页和详情页共用 `openAnimeWatch`。full 版在同一页面选择已保存的 HTTP(S) 链接或分集资源，保留传入的集数。store 版只打开有效的自定义网页。跳过已停服的 `anime1.me` 及其子域名。清空或更换链接会清除旧的集数映射，保留独立的资源绑定。后续播放和下载通过同一入口扩展。
+
+## 2.1.0–2.1.3 · 离线播放、字幕与资源选择体验
+
+- **本地与 SMB 离线播放：** 在任一启用的本地、Android SAF 或 SMB/NAS 媒体库中已有文件的剧集，会在 `ResourcePicker` 集数网格显示徽标，并展示以醒目季集主标题加小字原始文件名排版的**本地就绪 / SMB**卡片（`media_display_label.dart`），同时显示续播进度条与时间点。
+- **内嵌与外挂字幕：** 原生播放器（`AnimePlayerPage`、`MediaKitAnimePlayer`、`AnimePlayerControls`）支持切换 MKV/MP4 内嵌字幕轨，并自动加载经 `MyAnimeDownloadService.buildPlayableMediaSource` 刷新的同目录 `.ass`/`.ssa`/`.srt`/`.vtt` 外挂字幕。
+- **随库便携与云端同步续播：** 本地/SMB 播放向 `playback_progress.json` 写入不含路径的 `local://` 键，并同步写入所在媒体库的 `.myanime_index.json`（按最新 `updatedAt` 合并，超过 95% 自动清除）；`AnimePlayerPage` 对 HTTP/SMB 流执行一次性首帧 seek 校验。
+- **字幕组识别与跨集智能筛选保留：** `MyApps-Resources v1.1.1` 自动识别中英文与全角字幕组括号（`[...]`、`【...】`、`［...］`、`〖...〗`、`〔...〕`），`ResourcePicker` 切集时保留已选来源筛选，仅清除在目标集数下无匹配的特定维度，离开页面或切换资源源时重置。详见 [`downloads.md`](downloads.md)。

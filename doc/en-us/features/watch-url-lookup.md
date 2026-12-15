@@ -72,3 +72,10 @@ Temporary media URLs and credentials are session-only, never synced, backed up o
 ## 2.0.1 · Watch
 
 Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.
+
+## 2.1.0–2.1.3 · Offline Playback, Subtitles & Resource Picker UX
+
+- **Local & SMB offline playback:** Episodes available in any enabled local, Android SAF, or SMB/NAS library display an indicator badge on the `ResourcePicker` episode grid and a **Local Ready / SMB** card leading with a localized season+episode headline above the smaller raw filename (`media_display_label.dart`), alongside a resume progress bar and timestamp.
+- **Embedded & external subtitles:** Native playback (`AnimePlayerPage`, `MediaKitAnimePlayer`, `AnimePlayerControls`) supports switching embedded MKV/MP4 subtitle tracks and auto-loading sibling `.ass`/`.ssa`/`.srt`/`.vtt` sidecar files refreshed by `MyAnimeDownloadService.buildPlayableMediaSource`.
+- **Portable + synced resume:** Local/SMB playback records path-free `local://` keys in `playback_progress.json` and mirrors resume metadata inside each library's `.myanime_index.json` (merged by newest `updatedAt`; cleared past 95%), with one-shot live-frame seek verification in `AnimePlayerPage` for HTTP/SMB streams.
+- **Fansub parsing & sticky cross-episode filters:** `MyApps-Resources v1.1.1` recognizes ASCII and Chinese/CJK fansub brackets (`[...]`, `【...】`, `［...］`, `〖...〗`, `〔...〕`), and `ResourcePicker` preserves active source filters across episode switches—pruning only dimensions that yield zero matches on the newly selected episode and resetting only when leaving the page or changing sources. See [`downloads.md`](downloads.md).

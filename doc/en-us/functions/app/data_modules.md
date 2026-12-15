@@ -2,13 +2,15 @@
 
 **The seam between this app and the shared `myapps_data` package**, and the single source of truth
 for MyAnime's data files. Every hardcoded `anime_data.json` list and backup-module map the app used
-to carry now reads from the registry declared here. Since 1.7.0 the registry holds four modules:
+to carry now reads from the registry declared here. Since 2.1.0 the registry holds five modules:
 `anime_data.json`, then `recommendations.json` (the recommendation trash bins and related lists;
 see [`../features/recommendations/services/recommendation_store.md`](../features/recommendations/services/recommendation_store.md)),
 then `playback_progress.json` (resume points of in-app playback, 1.6.5; see
 [`../features/anime/services/playback_progress_store.md`](../features/anime/services/playback_progress_store.md)),
 then `profile.json` (the synced display name and avatar, 1.7.0; see
-[`../features/profile/services/profile_store.md`](../features/profile/services/profile_store.md)).
+[`../features/profile/services/profile_store.md`](../features/profile/services/profile_store.md)),
+and finally the optional `media_sources.json` (password-free SMB server profiles, 2.1.0; see
+[`../features/downloads/services/media_sources_store.md`](../features/downloads/services/media_sources_store.md)).
 
 ## Declarations
 
@@ -33,6 +35,8 @@ then `profile.json` (the synced display name and avatar, 1.7.0; see
 | [`validateProfileJson(json)`](#validateprofilejson) | function | A | Throw unless the payload is a JSON object (1.7.0). |
 | [`profileReferencedImages(json)`](#profilereferencedimages) | function | A | The avatar basename the profile references, so the avatar travels with the images (1.7.0). |
 | [`buildProfileModule()`](#buildprofilemodule) | function | A | Build the profile `DataModule`; conflict-free merge, avatar as its only image (1.7.0). |
+| [`validateMediaSourcesJson(json)`](#validatemediasourcesjson) | function | A | Throw unless the payload parses as `SyncedMediaSourcesData` (2.1.0). |
+| [`buildMediaSourcesModule()`](#buildmediasourcesmodule) | function | A | Build the optional SMB media-sources `DataModule`; conflict-free per-id LWW merge, no passwords or images (2.1.0). |
 | [`animeModuleRegistry`](#animemoduleregistry) | field | A | The app's `ModuleRegistry`. |
 
 ## Documentation
@@ -54,7 +58,9 @@ then `profile.json` (the synced display name and avatar, 1.7.0; see
   `recommendationsModuleId` (`'recommendations'`), under the same rule; they are named in the
   Constants section rather than as rows. 1.6.5 added `playbackProgressFileName`
   (`'playback_progress.json'`) and `playbackModuleId` (`'playback'`) under the same rule. 1.7.0 added
-  `profileFileName` (`'profile.json'`) and `profileModuleId` (`'profile'`), again frozen.
+  `profileFileName` (`'profile.json'`) and `profileModuleId` (`'profile'`), again frozen. 2.1.0 added
+  `mediaSourcesFileName` (`'media_sources.json'`) and `mediaSourcesModuleId` (`'mediaSources'`) for
+  optional password-free SMB server profiles.
 
 ### `validateAnimeJson(json)` <a id="validateanimejson"></a>
 - **Throws:** Whatever `jsonDecode` or `AnimeData.fromJson` throws.
@@ -118,12 +124,27 @@ then `profile.json` (the synced display name and avatar, 1.7.0; see
   request this file, so adding it leaves them unaffected. Costs one extra `GET profile.json` per
   sync.
 
+### `validateMediaSourcesJson(json)` <a id="validatemediasourcesjson"></a>
+- **Throws:** `FormatException` or cast error when the payload is not a valid JSON object for
+  `SyncedMediaSourcesData`.
+- **Notes:** Carries only password-free SMB server profiles; local paths, passwords, and portable
+  media indexes never enter this module.
+
+### `buildMediaSourcesModule()` <a id="buildmediasourcesmodule"></a>
+- **Returns:** The optional media-sources `DataModule` (`mediaSourcesFileName`,
+  `mediaSourcesModuleId`, `validateMediaSourcesJson`) whose merge returns a complete outcome from
+  `mergeMediaSourcesJson`
+  ([`../features/downloads/services/media_sources_merge.md`](../features/downloads/services/media_sources_merge.md)).
+- **Notes:** Conflict-free per-id LWW merge (`baseJson` preserves removals); created only when the
+  user configures an SMB share. Builds older than 2.1.0 never request this file.
+
 ### `animeModuleRegistry` <a id="animemoduleregistry"></a>
 - **Notes:** Built once. Registry order is behaviorally significant for sync order, progress
   reporting, and backup key order. `anime_data.json` stays first, so its progress index and
   its conflicts come before anything else; `recommendations.json` follows, then
-  `playback_progress.json` (1.6.5), then `profile.json` (1.7.0, appended last so existing indices
-  do not shift). None of the later modules ever reports a conflict.
+  `playback_progress.json` (1.6.5), then `profile.json` (1.7.0), and then `media_sources.json`
+  (2.1.0, appended last so existing indices do not shift). None of the later modules ever reports a
+  conflict.
 
 ## Where the contract documentation lives
 
