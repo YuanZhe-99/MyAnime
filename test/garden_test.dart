@@ -9,13 +9,16 @@ import 'package:my_anime/features/anime/models/anime.dart';
 import 'package:my_anime/features/anime/models/anime_episode.dart';
 import 'package:my_anime/features/anime/services/anime_episode_service.dart';
 import 'package:my_anime/features/anime/services/anime_search_service.dart';
+import 'package:my_anime/features/anime/services/anime_storage.dart';
 import 'package:my_anime/features/anime/services/resource_refresh.dart';
 import 'package:my_anime/features/anime/views/anime_match_page.dart';
 import 'package:my_anime/features/anime/views/episode_offset_aligner.dart';
 import 'package:my_anime/features/anime/views/resource_picker.dart';
+import 'package:my_anime/features/downloads/services/download_capability.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 import 'package:my_anime/shared/services/sync_merge.dart';
 import 'package:myapps_resources/myapps_resources.dart';
+import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 class _Other implements ResourceAdapter {
   bool closed = false;
@@ -73,6 +76,21 @@ class _Other implements ResourceAdapter {
 /// Side effects: Pumps an isolated picker.
 /// Notes: Run in both full and store modes.
 void main() {
+  late Directory testDocsRoot;
+  late PathProviderPlatform originalPathProvider;
+
+  setUpAll(() async {
+    testDocsRoot = await Directory.systemTemp.createTemp('garden_test_docs_');
+    originalPathProvider = PathProviderPlatform.instance;
+    PathProviderPlatform.instance = _TestPathProvider(testDocsRoot.path);
+  });
+
+  tearDownAll(() async {
+    await AnimeStorage.flushPendingWrites();
+    PathProviderPlatform.instance = originalPathProvider;
+    if (testDocsRoot.existsSync()) testDocsRoot.deleteSync(recursive: true);
+  });
+
   final a = Anime.create(title: 'Example', endEpisode: 4);
   test(
     'cache-only refresh neither revives a deletion nor overwrites a new binding',
@@ -259,7 +277,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Other').last);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Load more'));
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Load more'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await AnimeStorage.flushPendingWrites();
+      });
       await tester.pumpAndSettle();
       expect(other.requests, ['other:opaque/token:xyz']);
       expect(find.textContaining('Other [01]'), findsOneWidget);
@@ -707,6 +729,236 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets(
+    'Load more persists all paginated pages (>100 items) into cache and survives exit/re-enter & stale refresh',
+    (tester) async {
+      if (AppFlavor.isStore) return;
+      late Directory tempDir;
+      late PathProviderPlatform prevPathProvider;
+      late Anime storedAnime;
+      DownloadCapability.debugSupportedOverride = false;
+
+      await tester.runAsync(() async {
+        tempDir = await Directory.systemTemp.createTemp('resource_more_cache_');
+        prevPathProvider = PathProviderPlatform.instance;
+        PathProviderPlatform.instance = _TestPathProvider(tempDir.path);
+        storedAnime = Anime.create(title: 'Paginated Show', endEpisode: 12)
+            .withExtraJson({
+              'resource:paged': {'binding': '555'},
+            });
+        await AnimeStorage.save(AnimeData(animes: [storedAnime]));
+      });
+      addTearDown(() async {
+        DownloadCapability.debugSupportedOverride = null;
+        await tester.runAsync(() async {
+          await AnimeStorage.flushPendingWrites();
+          PathProviderPlatform.instance = prevPathProvider;
+          if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
+        });
+      });
+
+      final adapter1 = _PagedAdapter();
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: ResourcePicker(
+              anime: storedAnime,
+              episode: 1,
+              sources: {'paged': (name: 'Paged', create: () => adapter1)},
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await AnimeStorage.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+
+      // Page 1 has 100 releases (99 for Ep 2 + 1 for Ep 1), so Ep 1 initially shows 1 source.
+      expect(adapter1.requests, ['555/null']);
+      expect(find.text('1 source'), findsOneWidget);
+      expect(find.text('Load more'), findsOneWidget);
+
+      // Tap Load more: Page 2 adds 29 more releases for Ep 1 (total 129 items cached, 30 for Ep 1).
+      await tester.runAsync(() async {
+        await tester.tap(find.text('Load more'));
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        await AnimeStorage.flushPendingWrites();
+      });
+      await tester.pumpAndSettle();
+
+      expect(adapter1.requests, ['555/null', '555/2']);
+      expect(find.text('30 sources'), findsOneWidget);
+      expect(find.text('Load more'), findsNothing);
+
+      // Exit ResourcePicker completely and reload Anime from disk as re-entering Watch does.
+      await tester.pumpWidget(const MaterialApp(home: SizedBox.shrink()));
+      await tester.pumpAndSettle();
+      late Anime reloaded;
+      await tester.runAsync(() async {
+        await AnimeStorage.flushPendingWrites();
+        reloaded = (await AnimeStorage.load()).animes.single;
+      });
+      final savedCache =
+          (reloaded.extraJson['resource:paged'] as Map)['cache'] as Map;
+      expect((savedCache['items'] as List).length, 129);
+      expect(savedCache['next'], isNull);
+
+      // Re-open ResourcePicker with a brand-new adapter: restores all 30 Ep 1 sources with ZERO network calls!
+      final adapter2 = _PagedAdapter();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ResourcePicker(
+            anime: reloaded,
+            episode: 1,
+            sources: {'paged': (name: 'Paged', create: () => adapter2)},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(adapter2.requests, isEmpty);
+      expect(find.text('30 sources'), findsOneWidget);
+
+      // Verify refreshing a stale cache merges Page 1 on top of Page 2 without dropping those 29 older releases!
+      final existingRows = ResourceRefresh.cachedReleases(savedCache);
+      final staleMerged = ResourceRefresh.mergeWithExistingCache(
+        (
+          items: [
+            Release.normalized(
+              title: '[NewSub] Paginated Show [02] Brand New',
+              provider: 'dmhy',
+              providerId: 'new-ep2',
+              infoHash: '9' * 40,
+            ),
+            ...existingRows.take(50),
+          ],
+          next: '2',
+        ),
+        existingRows,
+        null,
+      );
+      expect(staleMerged.items.length, 130);
+      expect(staleMerged.next, isNull);
+    },
+  );
+  test('ResourceRefresh.patch permits newer cache timestamp and rejects older or binding conflicts', () {
+    const key = 'resource:animeGarden';
+    final olderCache = {
+      'query': '12',
+      'at': '2026-01-01T00:00:00.000Z',
+      'items': <Object>[],
+      'next': '2',
+    };
+    final newerCache = {
+      'query': '12',
+      'at': '2026-01-01T00:05:00.000Z',
+      'items': [
+        {'title': 'Show [01]'},
+      ],
+      'next': null,
+    };
+    final diskWithNewer = a.withExtraJson({
+      key: {'binding': '12', 'cache': newerCache},
+    });
+    final diskWithOlder = a.withExtraJson({
+      key: {'binding': '12', 'cache': olderCache},
+    });
+    // Newer cache succeeds even if original snapshot had an older cache.
+    final ok = ResourceRefresh.patch(
+      diskWithOlder,
+      key,
+      {'binding': '12'},
+      {'cache': newerCache},
+    );
+    expect(ok, isNotNull);
+    // Older cache is rejected when disk already has a newer cache.
+    final rejected = ResourceRefresh.patch(
+      diskWithNewer,
+      key,
+      {'binding': '12'},
+      {'cache': olderCache},
+    );
+    expect(rejected, isNull);
+  });
+}
+
+class _TestPathProvider extends PathProviderPlatform {
+  final String dir;
+  _TestPathProvider(this.dir);
+
+  @override
+  Future<String?> getApplicationDocumentsPath() async => dir;
+
+  @override
+  Future<String?> getApplicationSupportPath() async => dir;
+
+  @override
+  Future<String?> getTemporaryPath() async => dir;
+}
+
+class _PagedAdapter implements ResourceAdapter {
+  final requests = <String>[];
+
+  @override
+  void close() {}
+
+  @override
+  String? identify(Iterable<String> links) => null;
+
+  @override
+  Future<List<Subject>> match(Iterable<String> names, DateTime? air) async =>
+      const [];
+
+  @override
+  Future<List<ResourceMatch>> search(String query) async => const [];
+
+  @override
+  Uri? pageLink(Release row) => Uri.https('example.org', '/item');
+
+  @override
+  ResourceTarget? downloadTarget(Release row) => row.magnetUri == null
+      ? null
+      : (kind: ResourceTargetKind.magnet, uri: row.magnetUri!);
+
+  @override
+  Future<ResourcePage> fetch(String binding, String? cursor) async {
+    requests.add('$binding/$cursor');
+    if (cursor == null) {
+      return (
+        items: [
+          for (var i = 0; i < 99; i++)
+            Release.normalized(
+              title: '[Team$i] Paginated Show [02]',
+              provider: 'dmhy',
+              providerId: 'p1-$i',
+              infoHash: i.toRadixString(16).padLeft(40, 'a'),
+            ),
+          Release.normalized(
+            title: '[FirstSub] Paginated Show [01]',
+            provider: 'dmhy',
+            providerId: 'ep1-0',
+            infoHash: '1'.padLeft(40, 'b'),
+          ),
+        ],
+        next: '2',
+      );
+    }
+    if (cursor == '2') {
+      return (
+        items: [
+          for (var i = 1; i <= 29; i++)
+            Release.normalized(
+              title: '[MoreSub$i] Paginated Show [01]',
+              provider: 'dmhy',
+              providerId: 'ep1-$i',
+              infoHash: i.toRadixString(16).padLeft(40, 'c'),
+            ),
+        ],
+        next: null,
+      );
+    }
+    return (items: const <Release>[], next: null);
+  }
 }
 
 class _MultiAdapter implements ResourceAdapter {

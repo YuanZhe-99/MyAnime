@@ -17,8 +17,9 @@ Shared orchestration for provider-specific resource bindings, multi-binding fetc
 | `query` | Resolve legacy single binding or URL-identified ID without network access. |
 | `candidates` | Query adapter candidates from multilingual titles (full builds only). |
 | `confident` | Accept only unique score-100 automatic matches. |
-| `snapshot` | Build a bounded (`<= 256 KiB`) synchronized first-page cache snapshot. |
-| `patch` | Merge resource edits safely; user changes advance `modifiedAt` while cache-only writes preserve it. |
+| `releaseKey` / `mergeReleases` / `mergeWithExistingCache` / `cachedReleases` | Deduplicate releases, merge page-1 refreshes on top of previously paginated cache rows without dropping older episodes, and decode up to `maxCachedItems` (1,000) cached entries. |
+| `snapshot` | Build a bounded (`<= 512 KiB`, `<= 1,000` items) synchronized cache snapshot covering one or multiple loaded pages, trimming only oldest tail rows if oversized. |
+| `patch` | Merge resource edits safely; user changes advance `modifiedAt` while cache-only writes preserve it and allow newer timestamps to supersede older caches when bindings match. |
 | `ended` | Estimate broadcast completion from provider dates/status or episode schedule. |
 | `job` | Compute background `FetchJob` priority from aired episodes and mapped coverage. |
 | `run` | Execute one background refresh across all active bindings without overwriting concurrent edits. |

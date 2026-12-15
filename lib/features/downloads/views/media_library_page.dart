@@ -13,10 +13,53 @@ import '../../anime/services/playback_progress_store.dart';
 import '../models/library_transfer_task.dart';
 import '../services/android_saf_filesystem.dart';
 import '../services/download_capability.dart';
+import '../services/download_config.dart';
 import '../services/download_service.dart';
 import '../utils/media_display_label.dart';
 import 'download_settings_page.dart';
 import 'download_tasks_page.dart';
+
+/// Purpose: Reorder visible anime group keys inside a full persisted custom order without losing keys from filtered-out libraries.
+/// Inputs: Persisted `fullOrder`, currently visible ordered `visibleKeys`, and `ReorderableListView.onReorderItem` indices (`oldIndex`, `newIndex`).
+/// Returns: Updated full ordered key list.
+/// Side effects: None.
+/// Notes: Expects `newIndex` already adjusted for item removal at `oldIndex` (`0 <= newIndex < visibleKeys.length`), matching Flutter's `onReorderItem` callback.
+List<String> reorderCustomLibraryKeys({
+  required List<String> fullOrder,
+  required List<String> visibleKeys,
+  required int oldIndex,
+  required int newIndex,
+}) {
+  if (oldIndex < 0 ||
+      oldIndex >= visibleKeys.length ||
+      newIndex < 0 ||
+      newIndex >= visibleKeys.length ||
+      newIndex == oldIndex) {
+    return List<String>.of(fullOrder);
+  }
+
+  final merged = <String>[];
+  final seen = <String>{};
+  for (final k in fullOrder) {
+    if (k.isNotEmpty && seen.add(k)) merged.add(k);
+  }
+  for (final k in visibleKeys) {
+    if (k.isNotEmpty && seen.add(k)) merged.add(k);
+  }
+
+  final reorderedVisible = List<String>.of(visibleKeys);
+  final moved = reorderedVisible.removeAt(oldIndex);
+  reorderedVisible.insert(newIndex, moved);
+
+  final visibleSet = visibleKeys.toSet();
+  var nextVisibleIdx = 0;
+  for (var i = 0; i < merged.length; i++) {
+    if (visibleSet.contains(merged[i])) {
+      merged[i] = reorderedVisible[nextVisibleIdx++];
+    }
+  }
+  return merged;
+}
 
 /// Dedicated Multi-Library Browser and Incremental Scan & Organize sub-page under Management (`/media-library`).
 class MediaLibraryPage extends StatefulWidget {
@@ -42,6 +85,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
   String? _libraryFilterId;
   bool _refreshingIndexes = false;
   bool _transferTrayExpanded = true;
+  final Set<String> _expandedGroupKeys = {};
   Map<String, Anime> _animesById = const {};
   PlaybackProgressData _playbackProgress = PlaybackProgressData();
   StreamSubscription<void>? _progressSub;
@@ -602,68 +646,278 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
     final visibleEntries = _service.allLibraryEntries(
       libraryId: _libraryFilterId,
     );
+    final sortMode = _service.settings.librarySortMode;
+    final customOrder = _service.settings.libraryCustomOrder;
+    final isCustomSort = sortMode == MediaLibrarySortMode.custom;
 
-    final filterBar = libs.isNotEmpty
+    final grouped = <String, List<LocalLibraryEntry>>{};
+    for (final entry in visibleEntries) {
+      final key = (entry.animeId != null && entry.animeId!.isNotEmpty)
+          ? 'id:${entry.animeId}'
+          : (entry.animeTitle.isNotEmpty
+                ? 'title:${entry.animeTitle}'
+                : 'unassigned');
+      grouped.putIfAbsent(key, () => []).add(entry);
+    }
+    final groups = grouped.entries.map((e) {
+      final first = e.value.first;
+      final anime = first.animeId != null ? _animesById[first.animeId!] : null;
+      final baseTitle = first.animeTitle.isNotEmpty
+          ? first.animeTitle
+          : (anime?.displayTitle ?? _tr('未归类', 'Unassigned'));
+      final heading = formatLibraryGroupTitle(
+        animeTitle: baseTitle,
+        anime: anime,
+        zh: _zh,
+      );
+      var latestAdded = e.value.first.addedAt;
+      for (final item in e.value) {
+        if (item.addedAt.isAfter(latestAdded)) latestAdded = item.addedAt;
+      }
+      return (
+        key: e.key,
+        title: heading,
+        anime: anime,
+        entries: e.value,
+        latestAdded: latestAdded,
+      );
+    }).toList();
+
+    final customRank = <String, int>{
+      for (var i = 0; i < customOrder.length; i++) customOrder[i]: i,
+    };
+    switch (sortMode) {
+      case MediaLibrarySortMode.title:
+        groups.sort((a, b) => a.title.compareTo(b.title));
+      case MediaLibrarySortMode.recent:
+        groups.sort((a, b) {
+          final cmp = b.latestAdded.compareTo(a.latestAdded);
+          return cmp != 0 ? cmp : a.title.compareTo(b.title);
+        });
+      case MediaLibrarySortMode.custom:
+        groups.sort((a, b) {
+          final ra = customRank[a.key];
+          final rb = customRank[b.key];
+          if (ra != null && rb != null) return ra.compareTo(rb);
+          if (ra != null) return -1;
+          if (rb != null) return 1;
+          return a.title.compareTo(b.title);
+        });
+    }
+
+    final sortLabel = switch (sortMode) {
+      MediaLibrarySortMode.title => _tr('按名称', 'Title'),
+      MediaLibrarySortMode.recent => _tr('最新添加', 'Recent'),
+      MediaLibrarySortMode.custom => _tr('自定义', 'Custom'),
+    };
+
+    final sortMenuButton = PopupMenuButton<String>(
+      key: const ValueKey('librarySortButton'),
+      tooltip: _tr('排序方式', 'Sort order'),
+      onSelected: (value) async {
+        switch (value) {
+          case 'title':
+            await _service.setLibrarySortMode(MediaLibrarySortMode.title);
+          case 'recent':
+            await _service.setLibrarySortMode(MediaLibrarySortMode.recent);
+          case 'custom':
+            final seedOrder = customOrder.isEmpty
+                ? [for (final g in groups) g.key]
+                : customOrder;
+            await _service.setLibrarySortMode(
+              MediaLibrarySortMode.custom,
+              customOrder: seedOrder,
+            );
+          case 'resetCustom':
+            await _service.setLibraryCustomOrder(
+              const [],
+              switchToCustom: false,
+            );
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          value: 'title',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                sortMode == MediaLibrarySortMode.title
+                    ? Icons.check
+                    : Icons.sort_by_alpha,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _tr('按名称排序', 'Sort by title'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'recent',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                sortMode == MediaLibrarySortMode.recent
+                    ? Icons.check
+                    : Icons.schedule,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _tr('按最新添加', 'Recently added'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: 'custom',
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                sortMode == MediaLibrarySortMode.custom
+                    ? Icons.check
+                    : Icons.drag_indicator,
+                size: 18,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  _tr('自定义顺序（拖动）', 'Custom order'),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        if (customOrder.isNotEmpty) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem(
+            value: 'resetCustom',
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.restart_alt, size: 18),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    _tr('重置自定义顺序', 'Reset custom order'),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: isCustomSort
+              ? scheme.secondaryContainer
+              : scheme.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              isCustomSort ? Icons.reorder : Icons.sort,
+              size: 16,
+              color: isCustomSort
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              sortLabel,
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: isCustomSort
+                    ? scheme.onSecondaryContainer
+                    : scheme.onSurface,
+                fontWeight: isCustomSort ? FontWeight.w600 : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    final filterBar = (libs.isNotEmpty || visibleEntries.isNotEmpty)
         ? Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 4),
             child: Row(
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        if (libs.length > 1)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              label: Text(_tr('全部库', 'All')),
-                              selected: _libraryFilterId == null,
-                              onSelected: (_) =>
-                                  setState(() => _libraryFilterId = null),
-                            ),
+                  child: libs.isNotEmpty
+                      ? SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              if (libs.length > 1)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    label: Text(_tr('全部库', 'All')),
+                                    selected: _libraryFilterId == null,
+                                    onSelected: (_) =>
+                                        setState(() => _libraryFilterId = null),
+                                  ),
+                                ),
+                              for (final lib in libs)
+                                Padding(
+                                  padding: const EdgeInsets.only(right: 6),
+                                  child: ChoiceChip(
+                                    avatar: Icon(
+                                      lib.profile.kind == MediaLibraryKind.smb
+                                          ? Icons.dns_outlined
+                                          : Icons.folder_outlined,
+                                      size: 16,
+                                    ),
+                                    label: Text(lib.profile.name),
+                                    selected:
+                                        libs.length == 1 ||
+                                        _libraryFilterId == lib.profile.id,
+                                    onSelected: (_) => setState(
+                                      () => _libraryFilterId = libs.length == 1
+                                          ? null
+                                          : lib.profile.id,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
-                        for (final lib in libs)
-                          Padding(
-                            padding: const EdgeInsets.only(right: 6),
-                            child: ChoiceChip(
-                              avatar: Icon(
-                                lib.profile.kind == MediaLibraryKind.smb
-                                    ? Icons.dns_outlined
-                                    : Icons.folder_outlined,
-                                size: 16,
-                              ),
-                              label: Text(lib.profile.name),
-                              selected:
-                                  libs.length == 1 ||
-                                  _libraryFilterId == lib.profile.id,
-                              onSelected: (_) => setState(
-                                () => _libraryFilterId = libs.length == 1
-                                    ? null
-                                    : lib.profile.id,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: _tr(
-                    '同步媒体库索引 (.myanime_index.json)',
-                    'Refresh portable library index DBs',
-                  ),
-                  onPressed: _refreshingIndexes
-                      ? null
-                      : _refreshPortableIndexes,
-                  icon: _refreshingIndexes
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.sync),
+                      : const SizedBox.shrink(),
                 ),
+                const SizedBox(width: 6),
+                sortMenuButton,
+                if (libs.isNotEmpty)
+                  IconButton(
+                    tooltip: _tr(
+                      '同步媒体库索引 (.myanime_index.db)',
+                      'Refresh portable SQLite index DBs',
+                    ),
+                    onPressed: _refreshingIndexes
+                        ? null
+                        : _refreshPortableIndexes,
+                    icon: _refreshingIndexes
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.sync),
+                  ),
               ],
             ),
           )
@@ -711,319 +965,332 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
       );
     }
 
-    final grouped = <String, List<LocalLibraryEntry>>{};
-    for (final entry in visibleEntries) {
-      final key = (entry.animeId != null && entry.animeId!.isNotEmpty)
-          ? 'id:${entry.animeId}'
-          : (entry.animeTitle.isNotEmpty
-                ? 'title:${entry.animeTitle}'
-                : 'unassigned');
-      grouped.putIfAbsent(key, () => []).add(entry);
-    }
-    final groups = grouped.entries.map((e) {
-      final first = e.value.first;
-      final anime = first.animeId != null ? _animesById[first.animeId!] : null;
-      final baseTitle = first.animeTitle.isNotEmpty
-          ? first.animeTitle
-          : (anime?.displayTitle ?? _tr('未归类', 'Unassigned'));
-      final heading = formatLibraryGroupTitle(
-        animeTitle: baseTitle,
-        anime: anime,
-        zh: _zh,
+    Widget buildGroupCard(int index) {
+      final group = groups[index];
+      final entries = List<LocalLibraryEntry>.of(group.entries)
+        ..sort((a, b) {
+          final extraCmp = (a.isExtra ? 1 : 0).compareTo(b.isExtra ? 1 : 0);
+          if (extraCmp != 0) return extraCmp;
+          final epCmp = (a.episode ?? 9999).compareTo(b.episode ?? 9999);
+          if (epCmp != 0) return epCmp;
+          return a.media.fileName.compareTo(b.media.fileName);
+        });
+      final totalBytes = entries.fold<int>(
+        0,
+        (sum, e) => sum + e.media.sizeBytes,
       );
-      return (key: e.key, title: heading, anime: anime, entries: e.value);
-    }).toList()..sort((a, b) => a.title.compareTo(b.title));
+      final canBatchCopy =
+          entries.length > 1 &&
+          entries.any(
+            (e) => _service
+                .writableTargetLibraries(excludeLibraryId: e.libraryId)
+                .isNotEmpty,
+          );
+      return Card(
+        key: ValueKey('animeGroup-${group.key}'),
+        margin: const EdgeInsets.only(bottom: 12),
+        elevation: 0,
+        color: scheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: ExpansionTile(
+          key: ValueKey('libGroupTile-${group.key}'),
+          initiallyExpanded: _expandedGroupKeys.contains(group.key),
+          onExpansionChanged: (expanded) {
+            if (expanded) {
+              _expandedGroupKeys.add(group.key);
+            } else {
+              _expandedGroupKeys.remove(group.key);
+            }
+          },
+          leading: isCustomSort
+              ? ReorderableDragStartListener(
+                  index: index,
+                  child: Tooltip(
+                    message: _tr('拖动调整顺序', 'Drag to reorder'),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 8,
+                        horizontal: 2,
+                      ),
+                      child: Icon(
+                        Icons.drag_handle,
+                        key: ValueKey('dragHandle-${group.key}'),
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          title: Text(
+            group.title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          subtitle: Text(
+            '${entries.length} ${_tr('集', 'eps')} · ${_formatBytes(totalBytes)}',
+          ),
+          children: [
+            for (final entry in entries)
+              Builder(
+                builder: (context) {
+                  final entryAnime = entry.animeId != null
+                      ? _animesById[entry.animeId!]
+                      : group.anime;
+                  final display = formatLibraryEntryDisplay(
+                    entry,
+                    anime: entryAnime,
+                    zh: _zh,
+                  );
+                  final resume =
+                      MyAnimeDownloadService.effectivePlaybackProgress(
+                        entry,
+                        _playbackProgress,
+                      );
+                  final hasOtherTargets = _service
+                      .writableTargetLibraries(
+                        excludeLibraryId: entry.libraryId,
+                      )
+                      .isNotEmpty;
+                  final needsCacheToShare = _service.requiresTempCopyToShare(
+                    entry,
+                  );
+                  return ListTile(
+                    leading: CircleAvatar(
+                      radius: 18,
+                      backgroundColor: resume != null
+                          ? scheme.primaryContainer
+                          : scheme.secondaryContainer,
+                      child: Text(
+                        entry.isExtra
+                            ? 'SP'
+                            : (entry.episode != null
+                                  ? 'E${entry.episode}'
+                                  : '•'),
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: resume != null
+                              ? scheme.onPrimaryContainer
+                              : scheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      display.headline,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (display.fileName != null) ...[
+                          const SizedBox(height: 1),
+                          Text(
+                            display.fileName!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.onSurfaceVariant.withValues(
+                                alpha: 0.85,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                        ],
+                        Text(
+                          [
+                            if (libs.length > 1 && entry.libraryName.isNotEmpty)
+                              entry.libraryName,
+                            _formatBytes(entry.media.sizeBytes),
+                            if (entry.media.subtitles.isNotEmpty)
+                              _tr(
+                                '${entry.media.subtitles.length} 个外挂字幕',
+                                '${entry.media.subtitles.length} sidecar subs',
+                              ),
+                            switch (entry.origin) {
+                              LocalMediaOrigin.downloaded => _tr(
+                                '已下载',
+                                'Downloaded',
+                              ),
+                              LocalMediaOrigin.organizedImport => _tr(
+                                '已整理',
+                                'Organized',
+                              ),
+                              LocalMediaOrigin.linkedInPlace => _tr(
+                                '仅关联',
+                                'Linked',
+                              ),
+                            },
+                          ].join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        if (resume != null) ...[
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: resume.fraction,
+                            minHeight: 3,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            _tr(
+                              '上次看到 ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
+                              'Resume ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
+                            ),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: scheme.primary,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                    onTap: () async {
+                      await _service.openLocalEntryInPlayer(
+                        context,
+                        entry: entry,
+                        anime: entryAnime,
+                        playlistEntries: entries,
+                      );
+                      await _reloadPlaybackProgress();
+                    },
+                    trailing: PopupMenuButton<String>(
+                      onSelected: (action) async {
+                        switch (action) {
+                          case 'play':
+                            await _service.openLocalEntryInPlayer(
+                              context,
+                              entry: entry,
+                              anime: entryAnime,
+                              playlistEntries: entries,
+                            );
+                            await _reloadPlaybackProgress();
+                          case 'copyToLibrary':
+                            await _showCopyToLibraryDialog(
+                              entries: [entry],
+                              title: '${group.title} · ${display.headline}',
+                            );
+                          case 'reveal':
+                            await _service.revealOrShareEntry(
+                              entry,
+                              context: context,
+                            );
+                          case 'export':
+                            await _exportEntry(entry);
+                          case 'delete':
+                            await _confirmDeleteEntry(entry);
+                        }
+                      },
+                      itemBuilder: (_) => [
+                        PopupMenuItem(
+                          value: 'play',
+                          child: Text(
+                            resume != null
+                                ? _tr(
+                                    '续播 (${formatPlaybackClock(resume.position)})',
+                                    'Resume (${formatPlaybackClock(resume.position)})',
+                                  )
+                                : _tr('离线 / 局域网播放', 'Play'),
+                          ),
+                        ),
+                        if (hasOtherTargets)
+                          PopupMenuItem(
+                            value: 'copyToLibrary',
+                            child: Text(
+                              _tr('复制到其他媒体库…', 'Copy to another library…'),
+                            ),
+                          ),
+                        PopupMenuItem(
+                          value: 'reveal',
+                          child: Text(
+                            Platform.isAndroid
+                                ? (needsCacheToShare
+                                      ? _tr(
+                                          '分享 / 发送副本（需先缓存）',
+                                          'Share copy (caches first)',
+                                        )
+                                      : _tr('分享 / 发送副本', 'Share copy'))
+                                : _tr('在文件夹中显示', 'Reveal in folder'),
+                          ),
+                        ),
+                        if (!Platform.isAndroid)
+                          PopupMenuItem(
+                            value: 'export',
+                            child: Text(_tr('导出副本到…', 'Export copy to…')),
+                          ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Text(_tr('移除 / 删除', 'Remove / Delete')),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            if (canBatchCopy)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () => _showCopyToLibraryDialog(
+                      entries: entries,
+                      title: group.title,
+                    ),
+                    icon: const Icon(Icons.drive_file_move_outlined, size: 18),
+                    label: Text(
+                      _tr('将本组复制到其他媒体库…', 'Copy all to another library…'),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
 
     return Column(
       children: [
         ?filterBar,
         ?transferTray,
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            itemCount: groups.length,
-            itemBuilder: (context, index) {
-              final group = groups[index];
-              final entries = List<LocalLibraryEntry>.of(group.entries)
-                ..sort((a, b) {
-                  final extraCmp = (a.isExtra ? 1 : 0).compareTo(
-                    b.isExtra ? 1 : 0,
-                  );
-                  if (extraCmp != 0) return extraCmp;
-                  final epCmp = (a.episode ?? 9999).compareTo(
-                    b.episode ?? 9999,
-                  );
-                  if (epCmp != 0) return epCmp;
-                  return a.media.fileName.compareTo(b.media.fileName);
-                });
-              final totalBytes = entries.fold<int>(
-                0,
-                (sum, e) => sum + e.media.sizeBytes,
-              );
-              final canBatchCopy =
-                  entries.length > 1 &&
-                  entries.any(
-                    (e) => _service
-                        .writableTargetLibraries(excludeLibraryId: e.libraryId)
-                        .isNotEmpty,
-                  );
-              return Card(
-                margin: const EdgeInsets.only(bottom: 12),
-                elevation: 0,
-                color: scheme.surfaceContainerLow,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(
-                    color: scheme.outlineVariant.withValues(alpha: 0.5),
+          child: isCustomSort
+              ? ReorderableListView.builder(
+                  key: const ValueKey('mediaLibraryReorderableList'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  buildDefaultDragHandles: false,
+                  itemCount: groups.length,
+                  onReorderItem: (oldIndex, newIndex) {
+                    final nextOrder = reorderCustomLibraryKeys(
+                      fullOrder: customOrder,
+                      visibleKeys: [for (final g in groups) g.key],
+                      oldIndex: oldIndex,
+                      newIndex: newIndex,
+                    );
+                    unawaited(_service.setLibraryCustomOrder(nextOrder));
+                  },
+                  proxyDecorator: (child, index, animation) => Material(
+                    elevation: 6,
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                    child: child,
                   ),
+                  itemBuilder: (_, index) => buildGroupCard(index),
+                )
+              : ListView.builder(
+                  key: const ValueKey('mediaLibraryList'),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                  itemCount: groups.length,
+                  itemBuilder: (_, index) => buildGroupCard(index),
                 ),
-                clipBehavior: Clip.antiAlias,
-                child: ExpansionTile(
-                  initiallyExpanded: groups.length <= 4,
-                  title: Text(
-                    group.title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    '${entries.length} ${_tr('集', 'eps')} · ${_formatBytes(totalBytes)}',
-                  ),
-                  children: [
-                    for (final entry in entries)
-                      Builder(
-                        builder: (context) {
-                          final entryAnime = entry.animeId != null
-                              ? _animesById[entry.animeId!]
-                              : group.anime;
-                          final display = formatLibraryEntryDisplay(
-                            entry,
-                            anime: entryAnime,
-                            zh: _zh,
-                          );
-                          final resume =
-                              MyAnimeDownloadService.effectivePlaybackProgress(
-                                entry,
-                                _playbackProgress,
-                              );
-                          final hasOtherTargets = _service
-                              .writableTargetLibraries(
-                                excludeLibraryId: entry.libraryId,
-                              )
-                              .isNotEmpty;
-                          final needsCacheToShare = _service
-                              .requiresTempCopyToShare(entry);
-                          return ListTile(
-                            leading: CircleAvatar(
-                              radius: 18,
-                              backgroundColor: resume != null
-                                  ? scheme.primaryContainer
-                                  : scheme.secondaryContainer,
-                              child: Text(
-                                entry.isExtra
-                                    ? 'SP'
-                                    : (entry.episode != null
-                                          ? 'E${entry.episode}'
-                                          : '•'),
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: resume != null
-                                      ? scheme.onPrimaryContainer
-                                      : scheme.onSecondaryContainer,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              display.headline,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (display.fileName != null) ...[
-                                  const SizedBox(height: 1),
-                                  Text(
-                                    display.fileName!,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.onSurfaceVariant.withValues(
-                                        alpha: 0.85,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                ],
-                                Text(
-                                  [
-                                    if (libs.length > 1 &&
-                                        entry.libraryName.isNotEmpty)
-                                      entry.libraryName,
-                                    _formatBytes(entry.media.sizeBytes),
-                                    if (entry.media.subtitles.isNotEmpty)
-                                      _tr(
-                                        '${entry.media.subtitles.length} 个外挂字幕',
-                                        '${entry.media.subtitles.length} sidecar subs',
-                                      ),
-                                    switch (entry.origin) {
-                                      LocalMediaOrigin.downloaded => _tr(
-                                        '已下载',
-                                        'Downloaded',
-                                      ),
-                                      LocalMediaOrigin.organizedImport => _tr(
-                                        '已整理',
-                                        'Organized',
-                                      ),
-                                      LocalMediaOrigin.linkedInPlace => _tr(
-                                        '仅关联',
-                                        'Linked',
-                                      ),
-                                    },
-                                  ].join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                if (resume != null) ...[
-                                  const SizedBox(height: 4),
-                                  LinearProgressIndicator(
-                                    value: resume.fraction,
-                                    minHeight: 3,
-                                    borderRadius: BorderRadius.circular(2),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    _tr(
-                                      '上次看到 ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
-                                      'Resume ${formatPlaybackClock(resume.position)} / ${formatPlaybackClock(resume.duration)}',
-                                    ),
-                                    style: theme.textTheme.labelSmall?.copyWith(
-                                      color: scheme.primary,
-                                    ),
-                                  ),
-                                ],
-                              ],
-                            ),
-                            onTap: () async {
-                              await _service.openLocalEntryInPlayer(
-                                context,
-                                entry: entry,
-                                anime: entryAnime,
-                                playlistEntries: entries,
-                              );
-                              await _reloadPlaybackProgress();
-                            },
-                            trailing: PopupMenuButton<String>(
-                              onSelected: (action) async {
-                                switch (action) {
-                                  case 'play':
-                                    await _service.openLocalEntryInPlayer(
-                                      context,
-                                      entry: entry,
-                                      anime: entryAnime,
-                                      playlistEntries: entries,
-                                    );
-                                    await _reloadPlaybackProgress();
-                                  case 'copyToLibrary':
-                                    await _showCopyToLibraryDialog(
-                                      entries: [entry],
-                                      title:
-                                          '${group.title} · ${display.headline}',
-                                    );
-                                  case 'reveal':
-                                    await _service.revealOrShareEntry(
-                                      entry,
-                                      context: context,
-                                    );
-                                  case 'export':
-                                    await _exportEntry(entry);
-                                  case 'delete':
-                                    await _confirmDeleteEntry(entry);
-                                }
-                              },
-                              itemBuilder: (_) => [
-                                PopupMenuItem(
-                                  value: 'play',
-                                  child: Text(
-                                    resume != null
-                                        ? _tr(
-                                            '续播 (${formatPlaybackClock(resume.position)})',
-                                            'Resume (${formatPlaybackClock(resume.position)})',
-                                          )
-                                        : _tr('离线 / 局域网播放', 'Play'),
-                                  ),
-                                ),
-                                if (hasOtherTargets)
-                                  PopupMenuItem(
-                                    value: 'copyToLibrary',
-                                    child: Text(
-                                      _tr(
-                                        '复制到其他媒体库…',
-                                        'Copy to another library…',
-                                      ),
-                                    ),
-                                  ),
-                                PopupMenuItem(
-                                  value: 'reveal',
-                                  child: Text(
-                                    Platform.isAndroid
-                                        ? (needsCacheToShare
-                                              ? _tr(
-                                                  '分享 / 发送副本（需先缓存）',
-                                                  'Share copy (caches first)',
-                                                )
-                                              : _tr('分享 / 发送副本', 'Share copy'))
-                                        : _tr('在文件夹中显示', 'Reveal in folder'),
-                                  ),
-                                ),
-                                if (!Platform.isAndroid)
-                                  PopupMenuItem(
-                                    value: 'export',
-                                    child: Text(
-                                      _tr('导出副本到…', 'Export copy to…'),
-                                    ),
-                                  ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text(_tr('移除 / 删除', 'Remove / Delete')),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
-                      ),
-                    if (canBatchCopy)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () => _showCopyToLibraryDialog(
-                              entries: entries,
-                              title: group.title,
-                            ),
-                            icon: const Icon(
-                              Icons.drive_file_move_outlined,
-                              size: 18,
-                            ),
-                            label: Text(
-                              _tr(
-                                '将本组复制到其他媒体库…',
-                                'Copy all to another library…',
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
-              );
-            },
-          ),
         ),
       ],
     );
@@ -1406,8 +1673,8 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                 const SizedBox(height: 4),
                 Text(
                   _tr(
-                    '增量扫描已跳过 $_lastSkippedUnchanged 个未变更文件，移除 $_lastRemovedMissing 条失效记录（索引存于 .myanime_index.json）',
-                    'Incremental scan skipped $_lastSkippedUnchanged unchanged files, pruned $_lastRemovedMissing missing (DB: .myanime_index.json)',
+                    '增量扫描已跳过 $_lastSkippedUnchanged 个未变更文件，移除 $_lastRemovedMissing 条失效记录（索引存于 .myanime_index.db）',
+                    'Incremental scan skipped $_lastSkippedUnchanged unchanged files, pruned $_lastRemovedMissing missing (DB: .myanime_index.db)',
                   ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.primary,

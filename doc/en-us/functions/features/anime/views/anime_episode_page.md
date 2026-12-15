@@ -8,7 +8,7 @@ Since 1.6.5 the page follows the app-wide split rule: where `useDetailTwoPane` a
 
 | Declaration | Tier | Purpose |
 |---|---|---|
-| `openAnimeWatch` | B | Open a mapped episode or the shared correction screen. |
+| `openAnimeWatch` | B | Reload the latest stored anime record and open `ResourcePicker` on full builds (or external valid HTTP(S) URL on store builds). |
 | `AnimeEpisodeLinksPage` | B | Present a source-bound episode directory and season corrections. |
 | `createState` | B | Create directory state. |
 | `initState` | B | Load directory and attempt the requested mapped episode. |

@@ -408,7 +408,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Purpose: Mount the primary local folder, any extra local folders, and all synced SMB shares into `_hub`.
   /// Inputs: None.
   /// Returns: Completion.
-  /// Side effects: Loads each library's portable `.myanime_index.json` (or local mirror cache if offline).
+  /// Side effects: Loads each library's portable `.myanime_index.db` (or local mirror cache if offline).
   /// Notes: Never throws if an SMB share is unreachable; mounts offline shares using their cached mirror index.
   Future<void> _mountAllLibraries() async {
     final hub = _hub;
@@ -535,7 +535,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Purpose: Reload all mounted local and synced SMB libraries (e.g. after WebDAV sync or credential change).
   /// Inputs: None.
   /// Returns: Completion.
-  /// Side effects: Remounts libraries, reads `.myanime_index.json`, and updates `DownloadManager`'s target filesystem.
+  /// Side effects: Remounts libraries, reads `.myanime_index.db`, and updates `DownloadManager`'s target filesystem.
   /// Notes: Safe to call when offline.
   Future<void> reloadLibraries() async {
     if (!DownloadCapability.isSupported) return;
@@ -553,10 +553,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Purpose: Fast 1-file sync of `.myanime_index.json` across every online library without scanning folders.
+  /// Purpose: Fast 1-file sync of `.myanime_index.db` across every online library without scanning folders.
   /// Inputs: None.
   /// Returns: Count of libraries updated from their portable sidecar DB.
-  /// Side effects: Reads `.myanime_index.json` per online library and notifies UI.
+  /// Side effects: Reads `.myanime_index.db` per online library and notifies UI.
   /// Notes: Picks up episodes organized by other devices on shared SMB/NAS drives instantaneously.
   Future<int> refreshPortableIndexes() async {
     await ensureInitialized();
@@ -668,7 +668,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Inputs: `libraryId` (cannot remove `'local_default'`).
   /// Returns: Completion.
   /// Side effects: Updates `downloads_config.json` or `media_sources.json`, clears local password, unmounts library.
-  /// Notes: Never deletes any media files or `.myanime_index.json` inside the removed folder/share.
+  /// Notes: Never deletes any media files or `.myanime_index.db` inside the removed folder/share.
   Future<void> removeLibrary(String libraryId) async {
     if (libraryId == 'local_default' || !DownloadCapability.isSupported) return;
     await ensureInitialized();
@@ -706,10 +706,48 @@ class MyAnimeDownloadService extends ChangeNotifier {
     await reloadLibraries();
   }
 
+  /// Purpose: Update and persist the anime-group sort mode used by `MediaLibraryPage`.
+  /// Inputs: Target `mode` and optional seed `customOrder` when switching to `custom`.
+  /// Returns: Completion.
+  /// Side effects: Persists `downloads_config.json` locally (when initialized) and notifies listeners without remounting libraries.
+  /// Notes: Strictly device-local; never enters WebDAV sync, backups, or ZIP exports.
+  Future<void> setLibrarySortMode(
+    MediaLibrarySortMode mode, {
+    List<String>? customOrder,
+  }) async {
+    if (!DownloadCapability.isSupported) return;
+    _settings = _settings.copyWith(
+      librarySortMode: mode,
+      libraryCustomOrder: customOrder ?? _settings.libraryCustomOrder,
+    );
+    notifyListeners();
+    await _configStore?.save(_settings);
+  }
+
+  /// Purpose: Persist a user-defined anime-group display order for `MediaLibraryPage`.
+  /// Inputs: Ordered list of anime group keys (`order`) and whether to activate `MediaLibrarySortMode.custom`.
+  /// Returns: Completion.
+  /// Side effects: Persists `downloads_config.json` locally and notifies listeners without remounting libraries.
+  /// Notes: Pass an empty list to reset custom ordering.
+  Future<void> setLibraryCustomOrder(
+    List<String> order, {
+    bool switchToCustom = true,
+  }) async {
+    if (!DownloadCapability.isSupported) return;
+    _settings = _settings.copyWith(
+      librarySortMode: switchToCustom
+          ? MediaLibrarySortMode.custom
+          : _settings.librarySortMode,
+      libraryCustomOrder: List<String>.unmodifiable(order),
+    );
+    notifyListeners();
+    await _configStore?.save(_settings);
+  }
+
   /// Purpose: Run an incremental scan on one mounted library (`local` or `smb`) skipping unchanged indexed files.
   /// Inputs: `libraryId`, optional `fullRescan` and test `animesOverride`.
   /// Returns: `{report, catalog}`.
-  /// Side effects: Pulls `.myanime_index.json`, prunes deleted files, matches only new/changed videos.
+  /// Side effects: Pulls `.myanime_index.db`, prunes deleted files, matches only new/changed videos.
   /// Notes: Dramatically reduces scanning work on large local drives and SMB NAS shares.
   Future<({IncrementalScanReport report, List<AnimeMatchCandidate> catalog})>
   scanLibraryIncremental(
@@ -744,10 +782,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
     );
   }
 
-  /// Purpose: Apply confirmed proposals inside one specific library and persist its portable `.myanime_index.json`.
+  /// Purpose: Apply confirmed proposals inside one specific library and persist its portable `.myanime_index.db`.
   /// Inputs: `libraryId`, `proposals`, `catalog`, `moveFiles`.
   /// Returns: Created/updated `LocalLibraryEntry` list.
-  /// Side effects: Moves files (if writable & requested) and updates `<LibraryRoot>/.myanime_index.json` + mirror cache.
+  /// Side effects: Moves files (if writable & requested) and updates `<LibraryRoot>/.myanime_index.db` + mirror cache.
   /// Notes: Falls back to `DownloadManager` if running under unit tests without `_hub`.
   Future<List<LocalLibraryEntry>> applyLibraryProposals({
     required String libraryId,
@@ -1613,7 +1651,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Purpose: Delete or unlink a local or SMB library entry.
   /// Inputs: `entryId` (or optional `entry`) and `deleteFiles` flag.
   /// Returns: `true` if removed.
-  /// Side effects: Deletes files when writable and `deleteFiles` is true; updates `.myanime_index.json`.
+  /// Side effects: Deletes files when writable and `deleteFiles` is true; updates `.myanime_index.db`.
   /// Notes: Checks both `_hub` (multi-library) and `_manager` (legacy).
   Future<bool> deleteLibraryEntry(
     String entryId, {
@@ -1950,7 +1988,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Purpose: Enqueue a background copy (or move) of one indexed entry (video + sidecar subtitles) into another writable mounted library.
   /// Inputs: Source `entry`, `targetLibraryId`, and optional `deleteSourceAfterCopy` (default `false`).
   /// Returns: Created or existing active `LibraryTransferTask`.
-  /// Side effects: Starts the non-blocking background transfer queue, updates target `.myanime_index.json` on completion, and keeps Android foreground service active.
+  /// Side effects: Starts the non-blocking background transfer queue, updates target `.myanime_index.db` on completion, and keeps Android foreground service active.
   /// Notes: Safe to close any picker dialog immediately; progress is tracked in `libraryTransfers`.
   Future<LibraryTransferTask> enqueueLibraryTransfer({
     required LocalLibraryEntry entry,
@@ -2496,7 +2534,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
       );
       await hub.recordEntry(targetLib.profile.id, copiedEntry);
 
-      // Only delete source copy AFTER target copy + `.myanime_index.json` write succeeded!
+      // Only delete source copy AFTER target copy + `.myanime_index.db` write succeeded!
       if (startTask.deleteSourceAfterCopy) {
         await hub.deleteEntry(entry, deleteFiles: true);
       }
@@ -2544,11 +2582,11 @@ class MyAnimeDownloadService extends ChangeNotifier {
 
   // ── Portable & Synced Playback Progress Integration ────────────────────────
 
-  /// Purpose: Resolve the freshest playback resume point for `entry`, merging synced `playback_progress.json` with the library's portable `.myanime_index.json`.
+  /// Purpose: Resolve the freshest playback resume point for `entry`, merging synced `playback_progress.json` with the library's portable `.myanime_index.db`.
   /// Inputs: `entry` and loaded `PlaybackProgressData`.
   /// Returns: Freshest valid `PlaybackProgressEntry` or null.
   /// Side effects: None.
-  /// Notes: Works both with WebDAV-synced `playback_progress.json` and standalone shared SMB/USB `.myanime_index.json` libraries (including unassigned videos).
+  /// Notes: Works both with WebDAV-synced `playback_progress.json` and standalone shared SMB/USB `.myanime_index.db` libraries (including unassigned videos).
   static PlaybackProgressEntry? effectivePlaybackProgress(
     LocalLibraryEntry entry,
     PlaybackProgressData storeData,
@@ -2592,10 +2630,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
     return storeEntry ?? portableEntry;
   }
 
-  /// Purpose: Record or clear portable playback progress on `entry` inside its library's `.myanime_index.json`.
+  /// Purpose: Record or clear portable playback progress on `entry` inside its library's `.myanime_index.db`.
   /// Inputs: `entry`, `position`, `duration`, `rule`, and whether to flush to library root immediately.
   /// Returns: Completion.
-  /// Side effects: Updates entry metadata in `_hub` (and saves `.myanime_index.json` when `persist == true`).
+  /// Side effects: Updates entry metadata in `_hub` (and saves `.myanime_index.db` when `persist == true`).
   /// Notes: Safe no-op when `_hub` is unmounted.
   Future<void> recordEntryPlaybackProgress(
     LocalLibraryEntry entry, {

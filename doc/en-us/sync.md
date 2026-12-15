@@ -292,7 +292,7 @@ three, under the same `.lock`, with its own `.sync_base/profile.json`.
 Phase 2 registers an optional fifth module, `media_sources.json` (`mediaSources`), created only when the user configures an SMB/NAS media library (see [`features/downloads.md`](features/downloads.md)). It runs under the same `.lock` with its own `.sync_base/media_sources.json`.
 
 - **Conflict-free merge.** Entries are keyed by SMB library `id` and merged with `mergeKeyedSet` (later UTC `updatedAt` wins; a removal against `.sync_base/media_sources.json` stays removed; unknown keys survive).
-- **Non-secret only.** Only SMB share coordinates, display names, usernames, read-only flags, and organization layouts sync. SMB passwords stay strictly device-local in `downloads_config.json`; local folders, download tasks, sessions, media files, and per-library portable index DBs (`.myanime_index.json`) never enter `media_sources.json`.
+- **Non-secret only.** Only SMB share coordinates, display names, usernames, read-only flags, and organization layouts sync. SMB passwords stay strictly device-local in `downloads_config.json`; local folders, download tasks, sessions, media files, and per-library portable SQLite index DBs (`.myanime_index.db`) never enter `media_sources.json`.
 - **Cost and compatibility.** Adds one `GET media_sources.json` per sync (a 404 when no SMB share is configured); older builds ignore it. `sync_first` and `sync_conflict_finalize` goldens were re-recorded with only that single request added.
 
 ## Episode corrections (1.6.4)
@@ -309,7 +309,7 @@ Online sources use shared online UI/backend and MyApps-UI inputs. Provider recor
 
 ## Anime Garden · 2.0.0
 
-Source bindings, corrections, preferences and first-page cache merge with their anime. Concurrent edits retain existing conflict prompts. The WebDAV directory layout and locking are unchanged. See [data formats](data-formats.md).
+Source bindings, corrections, preferences and bounded paginated resource cache merge with their anime. Concurrent edits retain existing conflict prompts. The WebDAV directory layout and locking are unchanged. See [data formats](data-formats.md).
 
 ## 2.0.1 · Auto Fetch
 

@@ -17,8 +17,9 @@
 | `query` | 在不联网的前提下解析单条绑定或 URL 识别出的 ID。 |
 | `candidates` | 按多语言别名向适配器查询候选（仅 full 版）。 |
 | `confident` | 仅接受唯一的 100 分自动匹配结果。 |
-| `snapshot` | 构建受限于 256 KiB 以内的首页同步缓存快照。 |
-| `patch` | 安全合并资源变更：用户修改推进 `modifiedAt`，仅写缓存时保持时间戳不变。 |
+| `releaseKey` / `mergeReleases` / `mergeWithExistingCache` / `cachedReleases` | 对资源按 InfoHash/后备键去重、将首页刷新合并到已分页缓存之上以避免丢失历史集数，并读取最多 `maxCachedItems`（1,000）条缓存记录。 |
+| `snapshot` | 构建受限于 `<= 512 KiB`、`<= 1,000` 条的同步缓存快照，覆盖单页或多页加载结果，超限时仅裁剪尾部最旧条目。 |
+| `patch` | 安全合并资源变更：用户修改推进 `modifiedAt`，仅写缓存时保持时间戳不变，且在绑定一致时允许更新的缓存覆盖旧缓存。 |
 | `ended` | 结合资料库完结日期/状态与排期估算番剧是否已完结。 |
 | `job` | 根据已播集数与已覆盖资源计算后台 `FetchJob` 优先级。 |
 | `run` | 为当前全部激活绑定执行一次后台刷新，且不覆盖并发用户编辑。 |

@@ -12,4 +12,4 @@ Android MethodChannel 桥接（`AndroidDownloadsBridge`）及基于持久化 SAF
 | `AndroidDownloadsBridge.registerTransferProgress` / `unregisterTransferProgress` / `cancelTransfer` | 静态方法 | A | 将 Kotlin 端 `onTransferProgress` 字节进度路由至 Dart 回调，并支持即时取消进行中的 SAF/SMB 传输。 |
 | `AndroidDownloadsBridge.updateForegroundService` | 静态方法 | B | 按活动下载/库间传输任务启停或更新 `DownloadForegroundService`（`dataSync`），支持自定义通知标题。 |
 | `AndroidDownloadsBridge.registerStream` | 静态方法 | A | 向 Kotlin `SafStreamServer` 注册 SAF 视频，获取本机回环 HTTP Range 播放地址。 |
-| `AndroidSafFilesystem` | class | A | 基于 SAF 实现 `DownloadFilesystem`（`listFilesRecursive`、支持进度与取消的 `importLocalFile` 与 `copyOut`、`moveFile`、`deleteFile`）。 |
+| `AndroidSafFilesystem` | class | A | 基于 SAF 实现 `DownloadFilesystem`（`listFilesRecursive`、供 `.myanime_index.db` 与旧版迁移使用的二进制/文本侧车读写删、支持进度与取消的 `importLocalFile` 与 `copyOut`、`moveFile`、`deleteFile`）。 |

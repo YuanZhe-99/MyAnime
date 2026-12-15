@@ -29,6 +29,7 @@ notifies `AutoSyncService`/`ReminderService` after every save. See
 | [`_writeData`](#writedata) | static method (`AnimeStorage`) | A | The unqueued library write: unique-temp atomic write, then auto-sync, reminder and home-widget notifications. |
 | `_exclusiveData` | static method (`AnimeStorage`) | B | Run a read-modify-write on the library inside `_dataQueue` and return its result. |
 | [`updateRecord`](#updaterecord) | static method (`AnimeStorage`) | A | Replace one record computed from the freshly stored copy; no write for a missing id or a `null` result. |
+| [`flushPendingWrites`](#flushpendingwrites) | static method (`AnimeStorage`) | B | Await a no-op barrier on `_dataQueue` so any earlier queued `anime_data.json` writes finish before reading. |
 | [`updateLibrary`](#updatelibrary) | static method (`AnimeStorage`) | A | Rewrite the library from a freshly re-read copy, keeping unknown top-level fields. |
 | [`save`](#save) | static method (`AnimeStorage`) | A | Persist an `AnimeData` through the write queue, then notify auto-sync and reminders. |
 | [`patchExternalMeta`](#patchexternalmeta) | static method (`AnimeStorage`) | A | Refresh cached external metadata **without** marking records edited. |
@@ -319,6 +320,10 @@ notifies `AutoSyncService`/`ReminderService` after every save. See
   ```
   (`lib/features/anime/views/home_page.dart`)
 - **Notes:** A malformed (non-empty but invalid) JSON file propagates the `jsonDecode`/`FormatException` to the caller rather than being caught here — every UI call site that calls `load()` directly does so inside its own `initState`/async-load flow without a surrounding try/catch specific to this failure mode.
+
+### `static Future<void> flushPendingWrites()` <a id="flushpendingwrites"></a>
+- **Returns:** `Future<void>` completing once every earlier queued write on `_dataQueue` has settled.
+- **Notes:** Used by `openAnimeWatch` right before `AnimeStorage.load()` so fire-and-forget resource cache writes from a just-closed `ResourcePicker` are guaranteed visible on immediate re-entry.
 
 ### `static Future<void> save(AnimeData data)` <a id="save"></a>
 - **Kind:** static method of `AnimeStorage`

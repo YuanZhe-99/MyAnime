@@ -63,7 +63,7 @@ class AnimePlayerPage extends StatefulWidget {
   /// Notes: Since 1.6.5 native playback records a synced resume point and
   /// marks a numbered episode watched past 95%; without `animeId` nothing is
   /// written to `playback_progress.json`, while `onProgressChanged` may still
-  /// update portable `.myanime_index.json` progress. The website player records nothing. Local playback uses
+  /// update portable `.myanime_index.db` progress. The website player records nothing. Local playback uses
   /// path-free `local://` logical URLs so filesystem paths never enter synced progress.
   const AnimePlayerPage({
     super.key,

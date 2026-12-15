@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.4 · 观看页多页来源缓存持久化、SQLite 媒体库数据库与默认收起/自定义排序（2026-12-14）
+
+升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.0` 并接入 `sqlite3`（基于 Dart Build Hooks 原生支持 Windows x64/ARM64、macOS x64/ARM64、16 KB 页对齐 Android 与 iOS）。将随库索引由 `.myanime_index.json` 升级为规范化的 SQLite 3 数据库（`.myanime_index.db`，含 `library_meta`、`media_entries`、级联删除 `media_subtitles`、`file_fingerprints` 表及 `(anime_id, is_extra, episode)`、`release_key`、`task_id` 索引），实时事务始终在本机 `index_cache/index_<id>.db` 上执行并通过新增二进制侧车接口（`readSidecarBytes` / `writeSidecarBytes` / `deleteSidecarFile`）在 POSIX、Android SAF 与桌面/Android SMB 间原子同步单文件 `.db`；挂载或刷新时自动将既有 `<LibraryRoot>/.myanime_index.json` 与本机 `index_*.json` 完整迁移为 `.db`（仅在确认 `.db` 落盘后清理旧 JSON，只读共享自动降级至本机镜像，多设备滚动升级期间自动吸收更新的旧版 JSON）。修复观看页（`ResourcePicker`）点击「加载更多」后退出重进只剩首页缓存的问题：「加载更多」现实时去重并持久化累计分页（上限提升至 1,000 条 / 512 KiB，超限时仅裁剪尾部而非丢弃整份缓存），移除 `ResourcePicker`、`ResourceRefresh.job` 与 `AnimeMatchPage` 的 100 条截断，交互与后台首页刷新均在既有分页缓存之上合并去重，`openAnimeWatch` 在进入前刷新排队写入（`AnimeStorage.flushPendingWrites()`）并重读最新记录，`AnimeMatchPage` 保存时亦保留原有分页游标。将 `MediaLibraryPage` 番剧分组改为默认全部收起，并新增本机持久化的排序方式切换（按名称 / 最新添加 / 拖动自定义顺序，基于 `ReorderableListView.builder` `onReorderItem`，按单库筛选拖动时自动保留被筛掉媒体库番剧的顺序位置）。
+
 ## 2.1.3 · 季集醒目标题、中文括号字幕组识别、跨集保留来源筛选与一键清除已完成任务（2026-12-14）
 
 升级 `MyApps-Resources`（`packages/myapps_resources`）与 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.1.1`。新增 `media_display_label.dart`，将 `MediaLibraryPage`、`DownloadTasksPage` 与观看页（`ResourcePicker`）本地/SMB 卡片统一优化为「第几季 第几集」醒目标题 + 下方小字原始文件名，彻底解决长文件名截断后看不出第几集的问题。在 `myapps_resources` 中新增 `extractFansubTeam`，全面支持 `【...】`、`［...］`、`〖...〗`、`〔...〕` 等中文/全角括号字幕组识别（自动跳过 `【10月新番】` 等季番前缀与纯数字集数标签，并对旧缓存中 `team: '-'` 条目即时生效）。在 `DownloadTasksPage` 新增一键「清除已完成」操作栏（`clearCompletedTasks`），仅清理已完成任务列表记录而不删除任何媒体文件或媒体库条目，同时保证观看页资源卡片的播放按钮通过媒体库 `releaseKey` 持续可用。优化 `ResourcePicker` 切集筛选体验：选好来源筛选后切换集数不再清空筛选，仅在新集数无匹配项时按优先级自动清除对应无匹配维度，离开页面或切换来源时才重置。

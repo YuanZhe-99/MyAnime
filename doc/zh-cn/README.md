@@ -18,7 +18,7 @@
 - `packages/myapps_ai` — 共享系统 / 本地（`llama.cpp`） / 在线 AI 运行时与界面（[`shared-ai.md`](shared-ai.md)）。
 - `packages/myapps_widget` — 共享桌面小组件外层封装传输层（[`shared-widget.md`](shared-widget.md)）。
 - `packages/myapps_resources` — 与来源解耦的元数据聚合、候选合并、分集资源适配器（Anime Garden）及自动抓取规划（`packages/myapps_resources/README.md`）。
-- `packages/myapps_downloads` — 纯 Dart `aria2` JSON-RPC / HTTP(S) 下载管理器、可配置目录整理、手动复制匹配器、随库便携索引 DB（`.myanime_index.json`）及多媒体库中枢（`packages/myapps_downloads/README.md`）。
+- `packages/myapps_downloads` — 纯 Dart `aria2` JSON-RPC / HTTP(S) 下载管理器、可配置目录整理、手动复制匹配器、随库便携 SQLite 索引 DB（`.myanime_index.db`）及多媒体库中枢（`packages/myapps_downloads/README.md`）。
 
 ## 目录
 
@@ -49,7 +49,7 @@
 - [`features/multi-source-search.md`](features/multi-source-search.md) — 多源动画搜索、去重、模糊匹配、跨源候选合并和风味门控。
 - [`features/metadata-auto-update.md`](features/metadata-auto-update.md) — 后台资料刷新与探索队列、可选资源自动抓取、限流退避、网络策略及更新建议审阅。
 - [`features/watch-url-lookup.md`](features/watch-url-lookup.md) — 分集播放、映射、原生播放器控件、内嵌/外挂字幕、同步与便携续播及 `ResourcePicker` 观看集成（Anime1.me 已于 1.9.9 移除）。
-- [`features/downloads.md`](features/downloads.md) — 第二阶段下载、两阶段整理、Android 内置 / 桌面隔离 `aria2c`、本地/SAF/SMB 多媒体库、随库 `.myanime_index.json` 便携 DB、后台跨库复制/移动、手动复制自动匹配及无密码 `media_sources.json` 同步。
+- [`features/downloads.md`](features/downloads.md) — 第二阶段下载、两阶段整理、Android 内置 / 桌面隔离 `aria2c`、本地/SAF/SMB 多媒体库、随库 `.myanime_index.db` 便携 SQLite DB（自动迁移旧版 `.myanime_index.json`）、后台跨库复制/移动、手动复制自动匹配及无密码 `media_sources.json` 同步。
 - [`features/share-and-import.md`](features/share-and-import.md) — 分享/导出流程和 `.myanimeitem` 文件导入/导出。
 - [`features/duplicate-detection.md`](features/duplicate-detection.md) — 重复分组和合并逻辑。
 - [`features/reminders.md`](features/reminders.md) — 移动/桌面提醒通知调度。

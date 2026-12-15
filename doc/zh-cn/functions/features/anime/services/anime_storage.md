@@ -20,6 +20,7 @@
 | [`_writeData`](#writedata) | 静态方法（`AnimeStorage`） | A | 不入队的资料库写入：唯一临时文件原子写入，然后通知自动同步、提醒和桌面小组件。 |
 | `_exclusiveData` | 静态方法（`AnimeStorage`） | B | 在 `_dataQueue` 内执行一次资料库读-改-写并返回其结果。 |
 | [`updateRecord`](#updaterecord) | 静态方法（`AnimeStorage`） | A | 以刚读出的存储副本计算并替换一条记录；id 不存在或结果为 `null` 时不写入。 |
+| [`flushPendingWrites`](#flushpendingwrites) | 静态方法（`AnimeStorage`） | B | 在 `_dataQueue` 上等待一个空操作屏障，确保先前的排队写入落盘后再读取 `anime_data.json`。 |
 | [`updateLibrary`](#updatelibrary) | 静态方法（`AnimeStorage`） | A | 以刚重新读出的副本重写资料库，并保留未知的顶层字段。 |
 | [`save`](#save) | 静态方法（`AnimeStorage`） | A | 经写入队列持久化 `AnimeData`，然后通知自动同步和提醒。 |
 | [`patchExternalMeta`](#patchexternalmeta) | 静态方法（`AnimeStorage`） | A | 刷新缓存的外部元数据，**不**把记录标记为已编辑。 |
@@ -296,6 +297,10 @@
   ```
   （`lib/features/anime/views/home_page.dart`）
 - **备注：** 格式错误（非空但无效）的 JSON 文件把 `jsonDecode`/`FormatException` 传播给调用方，而不是在这里被捕获——每个直接调用 `load()` 的 UI 调用点都在自己的 `initState`/异步加载流程内，没有针对此失败模式的专门 try/catch。
+
+### `static Future<void> flushPendingWrites()` <a id="flushpendingwrites"></a>
+- **返回：** `Future<void>`，在 `_dataQueue` 上所有更早排队的写入完成后结束。
+- **备注：** 由 `openAnimeWatch` 在 `AnimeStorage.load()` 之前调用，确保刚关闭的 `ResourcePicker` 发起的异步资源缓存写入在立即重新进入观看页时立即可见。
 
 ### `static Future<void> save(AnimeData data)` <a id="save"></a>
 - **种类：** `AnimeStorage` 的静态方法

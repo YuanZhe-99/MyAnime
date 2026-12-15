@@ -7,9 +7,9 @@ Clean unified Watch screen for full builds. Home and details open it through `op
 | `ResourcePicker` | Anime, optional episode and registry → widget | Defaults to `resourceSources`. |
 | `createState` | → `_PickerState` | Allocates one isolated session per page. |
 | `storageKey` | Selected source key → extension name | Isolates providers under `resource:<key>`. |
-| `openSource` | Registry key → void | Restores multi-bindings, fresh cache and refreshes stale results. |
+| `openSource` | Registry key → void | Restores multi-bindings and full paginated fresh cache (up to 1,000 rows), refreshing stale results on top of cached pages. |
 | `openConfigure` | Optional step → future | Opens `AnimeMatchPage` (Tab 2) for matching, multi-select and alignment, then reloads on return. |
-| `load` | Optional quick bind / pagination → future | Fetches and deduplicates releases via `ResourceRefresh.fetchMerged`. |
+| `load` | Optional quick bind / pagination → future | Fetches and deduplicates releases via `ResourceRefresh.fetchMerged`, merges page-1 refreshes over existing cached pages, and persists both initial and **Load more** pages via `_saveCache`. |
 | `correct` | Release key → future | Persists or resets a per-release episode override. |
 | `openPage` | Validated URI → future | Opens public web link externally. |
 | `_selectEpisode` / `_pruneFiltersForEpisode` | Groups, episode → void | Switch episodes while preserving active source filters (`Team`/`Language`/`Quality`/`Codec`), dropping only the specific dimensions that would yield zero matches on the new episode; filters clear on leaving the page or switching sources. |

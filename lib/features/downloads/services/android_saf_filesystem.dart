@@ -349,4 +349,43 @@ class AndroidSafFilesystem implements DownloadFilesystem {
       return false;
     }
   }
+
+  @override
+  Future<Uint8List?> readSidecarBytes(String fileName) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>('readSidecarBytes', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+      });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> writeSidecarBytes(String fileName, Uint8List bytes) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('writeSidecarBytes', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+        'bytes': bytes,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSidecarFile(String fileName) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('deleteSidecarFile', {
+        'treeUri': treeUri,
+        'fileName': fileName,
+      });
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

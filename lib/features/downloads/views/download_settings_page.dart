@@ -1514,8 +1514,8 @@ class _SmbLibraryDialogState extends State<_SmbLibraryDialog> {
             children: [
               Text(
                 _tr(
-                  '服务器地址、共享名、路径与用户名会随 WebDAV 同步；密码与媒体库索引 (.myanime_index.json) 仅保留在本地/媒体库内，不上传 WebDAV。',
-                  'Host, share, subfolder and username sync via WebDAV; passwords stay device-local and index DBs (.myanime_index.json) live with each library.',
+                  '服务器地址、共享名、路径与用户名会随 WebDAV 同步；密码与媒体库索引 (.myanime_index.db) 仅保留在本地/媒体库内，不上传 WebDAV。',
+                  'Host, share, subfolder and username sync via WebDAV; passwords stay device-local and SQLite index DBs (.myanime_index.db) live with each library.',
                 ),
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,

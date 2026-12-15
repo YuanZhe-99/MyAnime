@@ -27,6 +27,18 @@ enum DownloadEngineMode {
   remoteRpc,
 }
 
+/// Sort order for anime groups on `MediaLibraryPage`.
+enum MediaLibrarySortMode {
+  /// Alphabetical by anime display title.
+  title,
+
+  /// Newest added episode first.
+  recent,
+
+  /// User-defined drag-and-drop custom order persisted locally.
+  custom,
+}
+
 /// Strictly device-local download settings (never synced, backed up, or exported in ZIP archives).
 class DownloadSettings {
   final String? rootPath;
@@ -52,9 +64,11 @@ class DownloadSettings {
   final String defaultTargetLibraryId;
   final List<MediaLibraryProfile> extraLocalLibraries;
   final Map<String, String> smbPasswords;
+  final MediaLibrarySortMode librarySortMode;
+  final List<String> libraryCustomOrder;
 
-  /// Purpose: Carry device-local folder, multi-library local folders, SMB passwords, layout, and aria2 tuning settings.
-  /// Inputs: Primary folder path/URI, Android SAF flag, macOS bookmark, `LibraryLayoutConfig`, auto-organize flag, engine mode, paths/RPC credentials, concurrency/speed/seeding/tracker options, `defaultTargetLibraryId`, `extraLocalLibraries`, and device-local `smbPasswords`.
+  /// Purpose: Carry device-local folder, multi-library local folders, SMB passwords, layout, library sort preferences, and aria2 tuning settings.
+  /// Inputs: Primary folder path/URI, Android SAF flag, macOS bookmark, `LibraryLayoutConfig`, auto-organize flag, engine mode, paths/RPC credentials, concurrency/speed/seeding/tracker options, `defaultTargetLibraryId`, `extraLocalLibraries`, device-local `smbPasswords`, `librarySortMode`, and `libraryCustomOrder`.
   /// Returns: Immutable `DownloadSettings`.
   /// Side effects: None.
   /// Notes: Persisted strictly in device-local app-support storage; never enters WebDAV sync, backups, or ZIP exports.
@@ -82,6 +96,8 @@ class DownloadSettings {
     this.defaultTargetLibraryId = 'local_default',
     this.extraLocalLibraries = const [],
     this.smbPasswords = const {},
+    this.librarySortMode = MediaLibrarySortMode.title,
+    this.libraryCustomOrder = const [],
   });
 
   /// Effective deduplicated tracker list passed to aria2 (`customTrackers` + `cachedTrackers`, else fallback).
@@ -133,6 +149,8 @@ class DownloadSettings {
     String? defaultTargetLibraryId,
     List<MediaLibraryProfile>? extraLocalLibraries,
     Map<String, String>? smbPasswords,
+    MediaLibrarySortMode? librarySortMode,
+    List<String>? libraryCustomOrder,
   }) => DownloadSettings(
     rootPath: clearRootPath ? null : (rootPath ?? this.rootPath),
     rootLabel: clearRootLabel ? null : (rootLabel ?? this.rootLabel),
@@ -173,6 +191,8 @@ class DownloadSettings {
         defaultTargetLibraryId ?? this.defaultTargetLibraryId,
     extraLocalLibraries: extraLocalLibraries ?? this.extraLocalLibraries,
     smbPasswords: smbPasswords ?? this.smbPasswords,
+    librarySortMode: librarySortMode ?? this.librarySortMode,
+    libraryCustomOrder: libraryCustomOrder ?? this.libraryCustomOrder,
   );
 
   /// Purpose: Serialize settings to device-local JSON.
@@ -209,6 +229,9 @@ class DownloadSettings {
         for (final lib in extraLocalLibraries) lib.toLocalJson(),
       ],
     if (smbPasswords.isNotEmpty) 'smbPasswords': smbPasswords,
+    if (librarySortMode != MediaLibrarySortMode.title)
+      'librarySortMode': librarySortMode.name,
+    if (libraryCustomOrder.isNotEmpty) 'libraryCustomOrder': libraryCustomOrder,
   };
 
   /// Purpose: Parse device-local download settings from JSON.
@@ -256,6 +279,10 @@ class DownloadSettings {
         (raw['trackerListUrl'] as String?)?.trim().isNotEmpty == true
         ? (raw['trackerListUrl'] as String).trim()
         : defaultAria2TrackerListUrl;
+    final sortMode = MediaLibrarySortMode.values.firstWhere(
+      (m) => m.name == raw['librarySortMode'],
+      orElse: () => MediaLibrarySortMode.title,
+    );
     return DownloadSettings(
       rootPath: (raw['rootPath'] as String?)?.trim().isNotEmpty == true
           ? (raw['rootPath'] as String).trim()
@@ -306,6 +333,8 @@ class DownloadSettings {
       defaultTargetLibraryId: defaultTarget,
       extraLocalLibraries: extras,
       smbPasswords: pwds,
+      librarySortMode: sortMode,
+      libraryCustomOrder: parseStrings(raw['libraryCustomOrder']),
     );
   }
 }

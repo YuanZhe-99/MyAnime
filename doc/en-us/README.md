@@ -40,7 +40,7 @@ Shared engines and foundations live in six sibling git submodules under `package
 - `packages/myapps_resources` — provider-independent metadata aggregation, candidate merging,
   episode resource adapters (Anime Garden), and auto-fetch planning (`packages/myapps_resources/README.md`).
 - `packages/myapps_downloads` — pure-Dart `aria2` JSON-RPC / HTTP(S) download manager,
-  configurable directory organization, manual-copy matcher, portable `.myanime_index.json` DB, and
+  configurable directory organization, manual-copy matcher, portable `.myanime_index.db` SQLite DB, and
   multi-library hub (`packages/myapps_downloads/README.md`).
 
 ## Contents
@@ -100,8 +100,8 @@ Shared engines and foundations live in six sibling git submodules under `package
   native player controls, embedded/external subtitles, synced + portable playback resume, and
   `ResourcePicker` watch integration (Anime1.me removed in 1.9.9).
 - [`features/downloads.md`](features/downloads.md) — Phase 2 downloads, two-stage organization,
-  bundled Android / isolated desktop `aria2c`, multi-library local/SAF/SMB support, portable
-  `.myanime_index.json` DB, background library copy/move, manual-copy auto-matching, and
+  bundled Android / isolated desktop `aria2c`, multi-library local/SAF/SMB support, portable SQLite
+  `.myanime_index.db` DB (auto-migrating legacy `.myanime_index.json`), background library copy/move, manual-copy auto-matching, and
   password-free `media_sources.json` sync.
 - [`features/share-and-import.md`](features/share-and-import.md) — share/export flows and
   `.myanimeitem` file import/export.

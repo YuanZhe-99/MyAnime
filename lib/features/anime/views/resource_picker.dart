@@ -162,17 +162,12 @@ class _PickerState extends State<ResourcePicker> {
     if (data['cache'] case {
       'query': String cachedKey,
       'at': String at,
-      'items': List items,
+      'items': List _,
       'next': final next,
     } when cachedKey == cacheKey && cacheKey.isNotEmpty) {
       final time = DateTime.tryParse(at);
       if (time != null) {
-        rows = items
-            .whereType<Json>()
-            .where((r) => r['title'] is String)
-            .take(100)
-            .map(Release.new)
-            .toList();
+        rows = ResourceRefresh.cachedReleases(data['cache']);
         cursor = next is String ? next : null;
         final age = DateTime.now().toUtc().difference(time);
         stale = age.isNegative || age >= const Duration(hours: 1);
@@ -306,6 +301,27 @@ class _PickerState extends State<ResourcePicker> {
     a = a.withExtraJson({...a.extraJson, storageKey: data});
   }
 
+  /// Purpose: Persist a refreshed or paginated cache snapshot without blocking UI or failing isolated tests.
+  /// Inputs: Bounded cache map from `ResourceRefresh.snapshot`.
+  /// Returns: None.
+  /// Side effects: Updates in-memory `data` / `a` immediately and enqueues a queued `anime_data.json` write via `AnimeStorage.updateRecord`.
+  /// Notes: Never bumps `modifiedAt` and refuses to overwrite concurrent user binding edits; persists even if the route pops immediately.
+  void _saveCache(Json cache) {
+    if (!AppFlavor.isFull) return;
+    final prevData = data;
+    final key = storageKey;
+    final animeId = a.id;
+    final nextData = {...data, 'cache': cache};
+    data = nextData;
+    a = a.withExtraJson({...a.extraJson, key: nextData});
+    unawaited(
+      AnimeStorage.updateRecord(
+        animeId,
+        (fresh) => ResourceRefresh.patch(fresh, key, prevData, {'cache': cache}),
+      ).catchError((_) => false),
+    );
+  }
+
   /// Purpose: Open the unified match, multi-binding and alignment page and reload on return.
   /// Inputs: Optional starting step (`configure` on Resources tab by default).
   /// Returns: Completion.
@@ -389,14 +405,28 @@ class _PickerState extends State<ResourcePicker> {
         cursor: more ? cursor : null,
       );
       if (!mounted) return;
-      rows = [if (more) ...rows, ...response.items];
-      cursor = response.next;
+      if (more) {
+        rows = ResourceRefresh.mergeReleases(rows, response.items);
+        cursor = response.next;
+      } else if (quickBind == null && rows.isNotEmpty) {
+        final merged = ResourceRefresh.mergeWithExistingCache(
+          response,
+          rows,
+          cursor,
+        );
+        rows = merged.items;
+        cursor = merged.next;
+      } else {
+        rows = ResourceRefresh.mergeReleases(response.items, const []);
+        cursor = response.next;
+      }
       stale = false;
-      if (!more) {
-        final cache = ResourceRefresh.snapshot(a, cacheKey, response);
-        if (cache != null) {
-          await save({'cache': cache});
-        }
+      final cache = ResourceRefresh.snapshot(a, cacheKey, (
+        items: rows,
+        next: cursor,
+      ));
+      if (cache != null) {
+        _saveCache(cache);
       }
     } catch (_) {
       failed = true;

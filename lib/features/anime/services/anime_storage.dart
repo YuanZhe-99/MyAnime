@@ -218,6 +218,13 @@ class AnimeStorage {
     return result;
   }
 
+  /// Purpose: Wait for any in-flight queued `anime_data.json` writes to finish.
+  /// Inputs: None.
+  /// Returns: Completion once earlier queued writes have settled.
+  /// Side effects: Enqueues a no-op barrier on `_dataQueue`.
+  /// Notes: Call before reading `anime_data.json` when a fire-and-forget cache write may still be completing.
+  static Future<void> flushPendingWrites() => _dataQueue.enqueue(() async {});
+
   /// Purpose: Persist the whole library.
   /// Inputs: `data`.
   /// Returns: None.

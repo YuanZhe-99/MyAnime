@@ -206,6 +206,22 @@ class DownloadsChannel(
                 val content = call.argument<String>("content")!!
                 writeSafSidecarFile(treeUri, fileName, content)
             }
+            "readSidecarBytes" -> runIo(result) {
+                val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                val fileName = call.argument<String>("fileName")!!
+                readSafSidecarBytes(treeUri, fileName)
+            }
+            "writeSidecarBytes" -> runIo(result) {
+                val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                val fileName = call.argument<String>("fileName")!!
+                val bytes = call.argument<ByteArray>("bytes")!!
+                writeSafSidecarBytes(treeUri, fileName, bytes)
+            }
+            "deleteSidecarFile" -> runIo(result) {
+                val treeUri = Uri.parse(call.argument<String>("treeUri")!!)
+                val fileName = call.argument<String>("fileName")!!
+                deleteSafSidecarFile(treeUri, fileName)
+            }
             // ── SMB2/SMB3 operations ──
             "smbTestConnection" -> runIo(result) {
                 smbManager.testConnection(parseSmbTarget(call))
@@ -230,6 +246,19 @@ class DownloadsChannel(
                 val fileName = call.argument<String>("fileName")!!
                 val content = call.argument<String>("content")!!
                 smbManager.writeSidecarFile(parseSmbTarget(call), fileName, content)
+            }
+            "smbReadSidecarBytes" -> runIo(result) {
+                val fileName = call.argument<String>("fileName")!!
+                smbManager.readSidecarBytes(parseSmbTarget(call), fileName)
+            }
+            "smbWriteSidecarBytes" -> runIo(result) {
+                val fileName = call.argument<String>("fileName")!!
+                val bytes = call.argument<ByteArray>("bytes")!!
+                smbManager.writeSidecarBytes(parseSmbTarget(call), fileName, bytes)
+            }
+            "smbDeleteSidecarFile" -> runIo(result) {
+                val fileName = call.argument<String>("fileName")!!
+                smbManager.deleteSidecarFile(parseSmbTarget(call), fileName)
             }
             "smbImportLocalFile" -> runIo(result) {
                 val localSourcePath = call.argument<String>("localSourcePath")!!
@@ -711,20 +740,20 @@ class DownloadsChannel(
         domain = call.argument<String>("domain")
     )
 
-    private fun readSafSidecarFile(treeUri: Uri, fileName: String): String? {
-        if (fileName.isEmpty() || fileName.contains('/') || fileName.contains('\\')) return null
+    private fun readSafSidecarBytes(treeUri: Uri, fileName: String): ByteArray? {
+        if (fileName.isEmpty() || fileName == "." || fileName == ".." || fileName.contains('/') || fileName.contains('\\')) return null
         val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
         val match = listChildren(treeUri, rootDocId).firstOrNull {
             !it.isDir && it.name.equals(fileName, ignoreCase = true)
         } ?: return null
         val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, match.documentId)
         return activity.contentResolver.openInputStream(docUri)?.use { input ->
-            input.bufferedReader(Charsets.UTF_8).readText()
+            input.readBytes()
         }
     }
 
-    private fun writeSafSidecarFile(treeUri: Uri, fileName: String, content: String): Boolean {
-        if (fileName.isEmpty() || fileName.contains('/') || fileName.contains('\\')) return false
+    private fun writeSafSidecarBytes(treeUri: Uri, fileName: String, bytes: ByteArray): Boolean {
+        if (fileName.isEmpty() || fileName == "." || fileName == ".." || fileName.contains('/') || fileName.contains('\\')) return false
         return try {
             val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
             val existing = listChildren(treeUri, rootDocId).firstOrNull {
@@ -742,7 +771,7 @@ class DownloadsChannel(
                 ) ?: return false
             }
             activity.contentResolver.openOutputStream(targetUri, "wt")?.use { out ->
-                out.write(content.toByteArray(Charsets.UTF_8))
+                out.write(bytes)
                 out.flush()
             } ?: return false
             true
@@ -750,6 +779,26 @@ class DownloadsChannel(
             false
         }
     }
+
+    private fun deleteSafSidecarFile(treeUri: Uri, fileName: String): Boolean {
+        if (fileName.isEmpty() || fileName == "." || fileName == ".." || fileName.contains('/') || fileName.contains('\\')) return false
+        return try {
+            val rootDocId = DocumentsContract.getTreeDocumentId(treeUri)
+            val existing = listChildren(treeUri, rootDocId).firstOrNull {
+                !it.isDir && it.name.equals(fileName, ignoreCase = true)
+            } ?: return false
+            val targetUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, existing.documentId)
+            DocumentsContract.deleteDocument(activity.contentResolver, targetUri)
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    private fun readSafSidecarFile(treeUri: Uri, fileName: String): String? =
+        readSafSidecarBytes(treeUri, fileName)?.toString(Charsets.UTF_8)
+
+    private fun writeSafSidecarFile(treeUri: Uri, fileName: String, content: String): Boolean =
+        writeSafSidecarBytes(treeUri, fileName, content.toByteArray(Charsets.UTF_8))
 
     private fun mimeTypeFor(fileName: String): String {
         return when (fileName.substringAfterLast('.', "").lowercase()) {

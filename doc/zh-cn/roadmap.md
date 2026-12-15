@@ -1,6 +1,6 @@
 # MyAnime v2 路线图
 
-基线为 `1.9.10+96`（`aab867d`）。两个共享包（`packages/myapps_resources` 与 `packages/myapps_downloads`）均以独立纯 Dart 库起步，目前已随 `v2.1.3` 交付（`MyApps-Resources v1.1.1`、`MyApps-Downloads v1.1.1`）。实机与多设备联调检查项持续记录如下。
+基线为 `1.9.10+96`（`aab867d`）。两个共享包（`packages/myapps_resources` 与 `packages/myapps_downloads`）均以独立纯 Dart 库起步，目前已随 `v2.1.4` 交付（`MyApps-Resources v1.1.1`、`MyApps-Downloads v1.2.0`）。实机与多设备联调检查项持续记录如下。
 
 ## 第一阶段 · MyApps-Resources · v2.0.0
 
@@ -22,7 +22,7 @@ Android 16（Pixel 9a 模拟器）已验证自动查询、手动绑定、分集�
 
 - [x] 第二阶段前置磁力接口：`Release.magnetUri` 与 `ResourceAdapter.downloadTarget` 暴露规范化无私有 tracker 的 BEP-9 磁力链接（及未来 HTTP 媒体直链），不把敏感参数写入同步缓存。
 - [x] 第二阶段前置播放器字幕接口：`AnimeMediaSource.externalSubtitles`、`AnimeSubtitleTrack`、`MediaKitAnimePlayer`、`AnimePlayerControls` 与 `AnimePlayerPage` 已就绪内嵌 MKV/MP4 字幕轨切换与 `.ass`/`.ssa`/`.srt`/`.vtt` 外挂字幕加载。
-- [x] 核心 `MyApps-Downloads` 包（`packages/myapps_downloads`，`v1.0.0`–`v1.1.1`）：支持磁力 `followedBy` GID 追踪与重启恢复的 aria2 JSON-RPC 2.0 客户端、纯 Dart HTTP(S) 断点续传下载器、可配置 `年份/季度/番剧/集数` 目录整理模板（`QuarterFormat` × `EpisodeLayout`）、自动外挂字幕发现、手动复制文件自动配对整理（`matchLocalMediaFiles`）、含续播元数据的随库便携增量索引 DB（`.myanime_index.json`）、多媒体库中枢（`MediaLibraryHub`）、256 KB 流式进度回调、导出、一键 `clearCompletedTasks()` 与受管副本清理。
+- [x] 核心 `MyApps-Downloads` 包（`packages/myapps_downloads`）：支持磁力 `followedBy` GID 追踪与重启恢复的 aria2 JSON-RPC 2.0 客户端、纯 Dart HTTP(S) 断点续传下载器、可配置 `年份/季度/番剧/集数` 目录整理模板（`QuarterFormat` × `EpisodeLayout`）、自动外挂字幕发现、手动复制文件自动配对整理（`matchLocalMediaFiles`）、含续播元数据的随库便携 SQLite 增量索引 DB（`.myanime_index.db`，自动迁移旧版 `.myanime_index.json`）、多媒体库中枢（`MediaLibraryHub`）、256 KB 流式进度回调、导出、一键 `clearCompletedTasks()` 与受管副本清理。
 - [x] 平台集成与 `aria2c` 分发（`v2.1.0`–`v2.1.1`，Windows、macOS、Android `full` 构建；iOS 暂不支持，`store` 排除）：多媒体库支持（主本地目录 + 额外本地目录 + 多个 SMB/NAS 共享，非敏感配置经 `media_sources.json` 同步、密码仅存本机）、内置 16 KB 页对齐 Android `libaria2c.so`（`tool/build_android_aria2.sh`、`tool/check_full_has_aria2.sh`、`tool/check_store_no_aria2.sh`）并自动导出系统 CA 证书包、桌面 SHA-256 校验的应用私有 `DesktopAria2Installer` 及 `winget`/`brew` 指引、macOS 安全作用域书签与 NetFS SMB 挂载、Windows UNC SMB 与 ARM64 本地视频系统播放器回退、Android SAF（`ACTION_OPEN_DOCUMENT_TREE`，默认提示 `Movies/`）、Android `smbj` SMB2/SMB3 与回环 HTTP Range 流（`SafStreamServer` / `SmbStreamServer`）及 `DownloadForegroundService`，以及不含路径的 `local://` 同步进度键。
 - [x] 可靠性与体验打磨（`v2.1.2`–`v2.1.3`）：由 `MediaLibraryHub` 单一接管媒体库索引以消除下载到 SMB 后产生幽灵「本地」条目、下载完成后向 SMB/媒体库传输时的实时字节/速率进度、不阻塞 UI 的后台跨库复制/移动及 `MediaLibraryPage` 折叠进度托盘、SMB/SAF 分享导出时的实时可取消缓存对话框、随库便携与云端同步合并的续播进度条及首帧 seek 校验、醒目季集主标题加小字原始文件名排版（`media_display_label.dart`）、中文/全角括号字幕组识别（`extractFansubTeam`，`MyApps-Resources v1.1.1`）、下载任务一键清除已完成（仅清列表不删文件）以及 `ResourcePicker` 切集智能保留来源筛选。
 

@@ -12,6 +12,85 @@ typedef ResourceBinding = ({String id, String label, int offset});
 abstract final class ResourceRefresh {
   static const setting = 'autoFetchResources';
 
+  /// Maximum releases retained per provider cache snapshot.
+  static const int maxCachedItems = 1000;
+
+  /// Maximum UTF-8 byte budget per provider cache snapshot inside `anime_data.json`.
+  static const int maxCacheBytes = 524288;
+
+  /// Purpose: Build a stable deduplication key for one release.
+  /// Inputs: `Release` instance.
+  /// Returns: Normalized lowercase infoHash or provider/providerId/title JSON tuple.
+  /// Side effects: None.
+  /// Notes: Shared across pagination, cache merging, and UI grouping.
+  static String releaseKey(Release r) =>
+      r.hash ?? jsonEncode([r.provider, r.providerId, r.title]);
+
+  /// Purpose: Merge two release lists without duplicates, preserving primary order first.
+  /// Inputs: Higher-priority `primary` iterable and fallback `secondary` iterable.
+  /// Returns: Deduplicated `List<Release>`.
+  /// Side effects: None.
+  /// Notes: Used when appending paginated pages and when refreshing page 1 over cached pages.
+  static List<Release> mergeReleases(
+    Iterable<Release> primary,
+    Iterable<Release> secondary,
+  ) {
+    final out = <Release>[];
+    final seen = <String>{};
+    for (final r in primary) {
+      if (seen.add(releaseKey(r))) out.add(r);
+    }
+    for (final r in secondary) {
+      if (seen.add(releaseKey(r))) out.add(r);
+    }
+    return out;
+  }
+
+  /// Purpose: Merge a fresh first page on top of previously cached pages for the same binding.
+  /// Inputs: Fresh page 1 `fresh`, previously cached `existingRows`, and `existingCursor`.
+  /// Returns: Combined `ResourcePage` retaining previously paginated older releases.
+  /// Side effects: None.
+  /// Notes: Preserves `existingCursor` (including `null` for exhausted feeds) when page 1 overlaps with existing cached items so refreshes never drop older episodes loaded via "Load more".
+  static ResourcePage mergeWithExistingCache(
+    ResourcePage fresh,
+    List<Release> existingRows,
+    String? existingCursor,
+  ) {
+    final freshDedup = mergeReleases(fresh.items, const []);
+    if (existingRows.isEmpty) return (items: freshDedup, next: fresh.next);
+    final existingKeys = {for (final r in existingRows) releaseKey(r)};
+    final overlaps = freshDedup.any((r) => existingKeys.contains(releaseKey(r)));
+    final merged = mergeReleases(freshDedup, existingRows);
+    String? next = fresh.next;
+    if (overlaps) {
+      if (existingCursor == null) {
+        next = null;
+      } else {
+        final prevPage = int.tryParse(existingCursor);
+        final freshPage = int.tryParse(fresh.next ?? '');
+        if (prevPage != null && freshPage != null && prevPage > freshPage) {
+          next = existingCursor;
+        }
+      }
+    }
+    return (items: merged, next: next);
+  }
+
+  /// Purpose: Decode cached release rows from a saved provider cache map.
+  /// Inputs: Optional raw `cache` JSON map.
+  /// Returns: Validated `List<Release>` capped at `maxCachedItems`.
+  /// Side effects: None.
+  /// Notes: Avoids the legacy 100-item truncation so multi-page caches restore intact.
+  static List<Release> cachedReleases(Object? cache) {
+    if (cache is! Json || cache['items'] is! List) return const [];
+    return (cache['items'] as List)
+        .whereType<Json>()
+        .where((r) => r['title'] is String)
+        .take(maxCachedItems)
+        .map(Release.new)
+        .toList();
+  }
+
   /// Purpose: Read all configured bindings for a provider, with single-binding fallback.
   /// Inputs: Adapter, anime record and source extension map.
   /// Returns: Ordered deduplicated list of active bindings (empty when lookup is needed).
@@ -244,27 +323,54 @@ abstract final class ResourceRefresh {
       ? choices.first.id
       : null;
 
-  /// Purpose: Build a bounded synchronized snapshot.
-  /// Inputs: Record, query and normalized first page.
-  /// Returns: Safe metadata or null when oversized.
+  /// Purpose: Build a bounded synchronized cache snapshot covering one or multiple loaded pages.
+  /// Inputs: Record, canonical query key, and normalized `ResourcePage` (accumulated items + next cursor).
+  /// Returns: Bounded JSON map fitting within `maxCacheBytes`, or null if metadata alone exceeds budget.
   /// Side effects: Reads UTC time.
-  /// Notes: Further pages remain transient.
+  /// Notes: Deduplicates items and trims only oldest tail entries when exceeding `maxCacheBytes` instead of discarding the whole cache.
   static Json? snapshot(Anime a, String query, ResourcePage response) {
-    final cache = {
-      'identity': identity(a),
+    final deduped = mergeReleases(
+      response.items,
+      const [],
+    ).take(maxCachedItems).toList();
+    final encodedItems = [for (final r in deduped) r.toJson()];
+    final nowIso = DateTime.now().toUtc().toIso8601String();
+    final idStr = identity(a);
+
+    Json buildMap(List<Json> items, String? nextCursor) => {
+      'identity': idStr,
       'query': query,
-      'at': DateTime.now().toUtc().toIso8601String(),
-      'next': response.next,
-      'items': response.items.map((r) => r.toJson()).toList(),
+      'at': nowIso,
+      'next': nextCursor,
+      'items': items,
     };
-    return utf8.encode(jsonEncode(cache)).length <= 262144 ? cache : null;
+
+    final full = buildMap(encodedItems, response.next);
+    if (utf8.encode(jsonEncode(full)).length <= maxCacheBytes) return full;
+
+    // Binary search for the longest prefix fitting within `maxCacheBytes`.
+    var lo = 0;
+    var hi = encodedItems.length;
+    while (lo < hi) {
+      final mid = (lo + hi + 1) >> 1;
+      final candidate = buildMap(encodedItems.sublist(0, mid), response.next);
+      if (utf8.encode(jsonEncode(candidate)).length <= maxCacheBytes) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    final trimmed = buildMap(encodedItems.sublist(0, lo), response.next);
+    return utf8.encode(jsonEncode(trimmed)).length <= maxCacheBytes
+        ? trimmed
+        : null;
   }
 
   /// Purpose: Apply a resource patch without marking cached data as an edit.
   /// Inputs: Fresh record, namespace, original extension and changed fields.
   /// Returns: Updated record or null on a stale write.
   /// Side effects: None.
-  /// Notes: User edits advance modifiedAt. Cache-only writes preserve it.
+  /// Notes: User edits advance modifiedAt. Cache-only writes preserve it and allow newer timestamps to supersede older caches when bindings match.
   static Anime? patch(Anime fresh, String key, Json original, Json changes) {
     final existing = fresh.extraJson[key];
     if (existing != null && existing is! Json) return null;
@@ -284,7 +390,17 @@ abstract final class ResourceRefresh {
     final cacheOnly = changes.length == 1 && changes.containsKey('cache');
     if (cacheOnly &&
         jsonEncode(old['cache']) != jsonEncode(original['cache'])) {
-      return null;
+      final oldCache = old['cache'];
+      final newCache = changes['cache'];
+      final oldAt = oldCache is Json
+          ? DateTime.tryParse('${oldCache['at'] ?? ''}')?.toUtc()
+          : null;
+      final newAt = newCache is Json
+          ? DateTime.tryParse('${newCache['at'] ?? ''}')?.toUtc()
+          : null;
+      final allowNewer =
+          oldAt != null && newAt != null && !newAt.isBefore(oldAt);
+      if (!allowNewer) return null;
     }
     return (cacheOnly ? fresh : fresh.copyWith()).withExtraJson({
       ...fresh.extraJson,
@@ -358,10 +474,7 @@ abstract final class ResourceRefresh {
       final season = data['season'] is int
           ? data['season'] as int
           : seasonOrdinal(a.season);
-      final releases = [
-        for (final row in (cache['items'] as List).whereType<Json>().take(100))
-          if (row['title'] is String) Release(row),
-      ];
+      final releases = cachedReleases(cache);
       final inferredTeams = inferTeamOffsets(
         releases,
         start: a.startEpisode,
@@ -437,7 +550,19 @@ abstract final class ResourceRefresh {
         list = [(id: id, label: id, offset: off)];
       }
       final keyName = cacheKey(list);
-      final cache = snapshot(a, keyName, await fetchMerged(api, list));
+      final freshPage = await fetchMerged(api, list);
+      final existingCache = original['cache'];
+      final mergedPage =
+          existingCache is Json && existingCache['query'] == keyName
+          ? mergeWithExistingCache(
+              freshPage,
+              cachedReleases(existingCache),
+              existingCache['next'] is String
+                  ? existingCache['next'] as String
+                  : null,
+            )
+          : freshPage;
+      final cache = snapshot(a, keyName, mergedPage);
       if (cache == null) return false;
       return await AnimeStorage.updateRecord(
         a.id,

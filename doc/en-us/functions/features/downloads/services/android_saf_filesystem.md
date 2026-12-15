@@ -12,4 +12,4 @@ Android MethodChannel bridge (`AndroidDownloadsBridge`) and `DownloadFilesystem`
 | `AndroidDownloadsBridge.registerTransferProgress` / `unregisterTransferProgress` / `cancelTransfer` | static methods | A | Route native Kotlin `onTransferProgress` byte updates to Dart callbacks and abort in-flight SAF/SMB transfers cleanly. |
 | `AndroidDownloadsBridge.updateForegroundService` | static method | B | Start/update or stop `DownloadForegroundService` (`dataSync`) based on active downloads/transfers, supporting custom `contentTitle`. |
 | `AndroidDownloadsBridge.registerStream` | static method | A | Register a SAF video with Kotlin `SafStreamServer` for loopback HTTP Range playback. |
-| `AndroidSafFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, progress/cancel-aware `importLocalFile` and `copyOut`, `moveFile`, `deleteFile`) over SAF. |
+| `AndroidSafFilesystem` | class | A | Implement `DownloadFilesystem` (`listFilesRecursive`, binary/text sidecar read/write/delete for `.myanime_index.db` and legacy migration, progress/cancel-aware `importLocalFile` and `copyOut`, `moveFile`, `deleteFile`) over SAF. |

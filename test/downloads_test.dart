@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
@@ -1297,7 +1298,7 @@ $pemBody
             1,
           );
 
-          // Mount MediaLibraryPage: verifies collapsible transfer tray & portable resume display.
+          // Mount MediaLibraryPage: verifies collapsible transfer tray, default-collapsed anime groups, & portable resume display after expanding.
           await tester.pumpWidget(_wrap(const MediaLibraryPage()));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 50));
@@ -1306,6 +1307,10 @@ $pemBody
             find.byKey(const ValueKey('libraryTransferTray')),
             findsOneWidget,
           );
+          // Anime groups start collapsed by default.
+          expect(find.textContaining('Resume 10:00 / 24:00'), findsNothing);
+          await tester.tap(find.byKey(const ValueKey('libGroupTile-id:anime_show')));
+          await tester.pumpAndSettle();
           expect(find.textContaining('Resume 10:00 / 24:00'), findsWidgets);
 
           // Collapse & expand the tray, then clear finished items.
@@ -1569,7 +1574,7 @@ $pemBody
             );
           });
           try {
-            // 1. MediaLibraryPage (zh locale): displays `第1季 第2集` headline AND raw filename below.
+            // 1. MediaLibraryPage (zh locale): anime group starts collapsed by default, then expanding shows `第1季 第2集` headline AND raw filename below.
             await tester.pumpWidget(
               _wrap(
                 MediaLibraryPage(animesOverride: [anime]),
@@ -1579,6 +1584,10 @@ $pemBody
             await tester.pump();
             await tester.pump(const Duration(milliseconds: 50));
 
+            expect(find.text('第1季 第2集'), findsNothing);
+            expect(find.text(longFileName), findsNothing);
+            await tester.tap(find.byKey(ValueKey('libGroupTile-id:${anime.id}')));
+            await tester.pumpAndSettle();
             expect(find.text('第1季 第2集'), findsOneWidget);
             expect(find.text(longFileName), findsOneWidget);
 
@@ -1627,6 +1636,202 @@ $pemBody
           }
         },
       );
+
+      test(
+        'DownloadSettings librarySortMode/libraryCustomOrder round-trip and reorderCustomLibraryKeys preserves hidden libraries',
+        () {
+          final cfg = const DownloadSettings(
+            librarySortMode: MediaLibrarySortMode.custom,
+            libraryCustomOrder: ['id:c', 'id:a', 'id:b'],
+          );
+          final restored = DownloadSettings.fromJson(cfg.toJson());
+          expect(restored.librarySortMode, MediaLibrarySortMode.custom);
+          expect(restored.libraryCustomOrder, ['id:c', 'id:a', 'id:b']);
+
+          // Reordering visible subset `[id:b, id:d]` inside full order `[id:a, id:b, id:c, id:d]`
+          // keeps hidden `id:a` and `id:c` in place.
+          final subsetReordered = reorderCustomLibraryKeys(
+            fullOrder: const ['id:a', 'id:b', 'id:c', 'id:d'],
+            visibleKeys: const ['id:b', 'id:d'],
+            oldIndex: 1,
+            newIndex: 0,
+          );
+          expect(subsetReordered, ['id:a', 'id:d', 'id:c', 'id:b']);
+
+          // Moving downward uses `onReorderItem`'s post-removal target index (`0 -> 2`).
+          final moveDown = reorderCustomLibraryKeys(
+            fullOrder: const ['id:a', 'id:b', 'id:c'],
+            visibleKeys: const ['id:a', 'id:b', 'id:c'],
+            oldIndex: 0,
+            newIndex: 2,
+          );
+          expect(moveDown, ['id:b', 'id:c', 'id:a']);
+        },
+      );
+
+      testWidgets(
+        'MediaLibraryPage collapses all anime groups by default and supports custom ordering & sort modes',
+        (tester) async {
+          if (!DownloadCapability.isSupported) return;
+          late Directory tmp;
+          late MediaLibraryHub hub;
+          late DownloadManager mgr;
+
+          final animeA = Anime.create(title: 'Alpha Show', endEpisode: 12);
+          final animeB = Anime.create(title: 'Beta Show', endEpisode: 12);
+          final animeC = Anime.create(title: 'Gamma Show', endEpisode: 12);
+
+          await tester.runAsync(() async {
+            tmp = await Directory.systemTemp.createTemp('myanime_sort_ui_');
+            final libRoot = Directory(p.join(tmp.path, 'library'))
+              ..createSync(recursive: true);
+            final cacheDir = Directory(p.join(tmp.path, 'cache'))
+              ..createSync(recursive: true);
+            hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: 'local_default',
+                name: 'Local',
+                kind: MediaLibraryKind.local,
+                localPath: libRoot.path,
+                updatedAt: DateTime.utc(2026, 4, 1),
+              ),
+              filesystem: LocalDirectoryFilesystem(libRoot),
+            );
+            await hub.recordEntry(
+              'local_default',
+              LocalLibraryEntry(
+                id: 'e_a',
+                libraryId: 'local_default',
+                libraryName: 'Local',
+                animeId: animeA.id,
+                animeTitle: animeA.displayTitle,
+                episode: 1,
+                media: const LocalMediaFile(
+                  relativePath: 'Alpha/E01/a1.mkv',
+                  fileName: 'a1.mkv',
+                  sizeBytes: 1000,
+                  episode: 1,
+                ),
+                origin: LocalMediaOrigin.downloaded,
+                managedCopy: true,
+                addedAt: DateTime.utc(2026, 4, 1),
+              ),
+            );
+            await hub.recordEntry(
+              'local_default',
+              LocalLibraryEntry(
+                id: 'e_b',
+                libraryId: 'local_default',
+                libraryName: 'Local',
+                animeId: animeB.id,
+                animeTitle: animeB.displayTitle,
+                episode: 1,
+                media: const LocalMediaFile(
+                  relativePath: 'Beta/E01/b1.mkv',
+                  fileName: 'b1.mkv',
+                  sizeBytes: 1000,
+                  episode: 1,
+                ),
+                origin: LocalMediaOrigin.downloaded,
+                managedCopy: true,
+                addedAt: DateTime.utc(2026, 4, 3),
+              ),
+            );
+            await hub.recordEntry(
+              'local_default',
+              LocalLibraryEntry(
+                id: 'e_c',
+                libraryId: 'local_default',
+                libraryName: 'Local',
+                animeId: animeC.id,
+                animeTitle: animeC.displayTitle,
+                episode: 1,
+                media: const LocalMediaFile(
+                  relativePath: 'Gamma/E01/c1.mkv',
+                  fileName: 'c1.mkv',
+                  sizeBytes: 1000,
+                  episode: 1,
+                ),
+                origin: LocalMediaOrigin.downloaded,
+                managedCopy: true,
+                addedAt: DateTime.utc(2026, 4, 2),
+              ),
+            );
+
+            mgr = DownloadManager(
+              stateDir: Directory(p.join(tmp.path, 'state')),
+              stagingRoot: Directory(p.join(tmp.path, 'staging')),
+              filesystem: LocalDirectoryFilesystem(libRoot),
+              manageInternalLibrary: false,
+              persistToDisk: false,
+              pollInterval: const Duration(hours: 1),
+            );
+            await mgr.initialize();
+            MyAnimeDownloadService.instance.debugConfigureForTesting(
+              manager: mgr,
+              hub: hub,
+              rootDisplay: libRoot.path,
+            );
+          });
+
+          try {
+            await tester.pumpWidget(
+              _wrap(MediaLibraryPage(animesOverride: [animeA, animeB, animeC])),
+            );
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 50));
+
+            // 1. All 3 anime groups start collapsed by default (none of the episode filenames visible).
+            expect(find.text('a1.mkv'), findsNothing);
+            expect(find.text('b1.mkv'), findsNothing);
+            expect(find.text('c1.mkv'), findsNothing);
+
+            // Default alphabetical order: Alpha -> Beta -> Gamma.
+            double yOf(String title) => tester.getTopLeft(find.text(title)).dy;
+            expect(yOf('Alpha Show'), lessThan(yOf('Beta Show')));
+            expect(yOf('Beta Show'), lessThan(yOf('Gamma Show')));
+
+            // 2. Switch to Recently added: Beta (Apr 3) -> Gamma (Apr 2) -> Alpha (Apr 1).
+            await tester.tap(find.byKey(const ValueKey('librarySortButton')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Recently added'));
+            await tester.pumpAndSettle();
+            expect(yOf('Beta Show'), lessThan(yOf('Gamma Show')));
+            expect(yOf('Gamma Show'), lessThan(yOf('Alpha Show')));
+
+            // 3. Switch to Custom order -> ReorderableListView and drag handles appear, preserving seeded order.
+            await tester.tap(find.byKey(const ValueKey('librarySortButton')));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Custom order'));
+            await tester.pumpAndSettle();
+            expect(
+              find.byKey(const ValueKey('mediaLibraryReorderableList')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(ValueKey('dragHandle-id:${animeA.id}')),
+              findsOneWidget,
+            );
+
+            // Apply a custom order `Gamma -> Alpha -> Beta` and verify UI reflects it immediately.
+            await MyAnimeDownloadService.instance.setLibraryCustomOrder([
+              'id:${animeC.id}',
+              'id:${animeA.id}',
+              'id:${animeB.id}',
+            ]);
+            await tester.pumpAndSettle();
+            expect(yOf('Gamma Show'), lessThan(yOf('Alpha Show')));
+            expect(yOf('Alpha Show'), lessThan(yOf('Beta Show')));
+          } finally {
+            await tester.runAsync(() async {
+              await MyAnimeDownloadService.instance.debugResetForTesting();
+              await mgr.dispose();
+              if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+            });
+          }
+        },
+      );
     },
   );
 }
@@ -1660,7 +1865,7 @@ class _MockAdapter implements ResourceAdapter {
 
 class _MemoryFilesystem implements DownloadFilesystem {
   final Map<String, int> files;
-  final Map<String, String> sidecars = {};
+  final Map<String, Uint8List> sidecars = {};
 
   _MemoryFilesystem(Map<String, int> initial) : files = Map.of(initial);
 
@@ -1725,11 +1930,28 @@ class _MemoryFilesystem implements DownloadFilesystem {
   String? resolveDirectLocalPath(String relativePath) => null;
 
   @override
-  Future<String?> readSidecarFile(String fileName) async => sidecars[fileName];
+  Future<String?> readSidecarFile(String fileName) async {
+    final b = sidecars[fileName];
+    return b == null ? null : utf8.decode(b);
+  }
 
   @override
   Future<bool> writeSidecarFile(String fileName, String content) async {
-    sidecars[fileName] = content;
+    sidecars[fileName] = Uint8List.fromList(utf8.encode(content));
     return true;
   }
+
+  @override
+  Future<Uint8List?> readSidecarBytes(String fileName) async =>
+      sidecars[fileName];
+
+  @override
+  Future<bool> writeSidecarBytes(String fileName, Uint8List bytes) async {
+    sidecars[fileName] = bytes;
+    return true;
+  }
+
+  @override
+  Future<bool> deleteSidecarFile(String fileName) async =>
+      sidecars.remove(fileName) != null;
 }

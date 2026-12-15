@@ -42,7 +42,7 @@
 
 自行下载番剧并复制到下载根目录（或桌面端外部目录）后，可前往 **管理 › 媒体库与整理 › 扫描整理**（`/media-library`）点击 **增量扫描**：
 
-- **下载任务**（`/downloads`，`DownloadTasksPage`）与 **媒体库与整理**（`/media-library`，`MediaLibraryPage`）拆分为归属 **管理** 大模块的独立子页面；**设置 › 下载与本地整理**（`DownloadSettingsPage`）仅保留纯配置项。两个子页面顶栏均可互相跳转并直达 `DownloadSettingsPage`。下载任务页提供一键「清除已完成」操作栏（仅清理已完成列表项、绝不删文件），且媒体库、下载任务及观看页本地/SMB 卡片均以「第几季 第几集」为主标题并在下方小字展示原始文件名，避免超长发布名遮挡集数。
+- **下载任务**（`/downloads`，`DownloadTasksPage`）与 **媒体库与整理**（`/media-library`，`MediaLibraryPage`）拆分为归属 **管理** 大模块的独立子页面；**设置 › 下载与本地整理**（`DownloadSettingsPage`）仅保留纯配置项。两个子页面顶栏均可互相跳转并直达 `DownloadSettingsPage`。下载任务页提供一键「清除已完成」操作栏（仅清理已完成列表项、绝不删文件）；媒体库页默认收起全部番剧分组，并支持按名称、最新添加与拖动**自定义顺序**排序（本机持久化于 `downloads_config.json`）；媒体库、下载任务及观看页本地/SMB 卡片均以「第几季 第几集」为主标题并在下方小字展示原始文件名，避免超长发布名遮挡集数。
 
 - `matchLocalMediaFiles` 解析集数与季度标记，去除封装噪音（`1080p`、`HEVC`、CRC32、字幕组标签），结合文件名与上级目录名对番剧标题、日文标题、`externalMeta` 别名、季序与已保存资源偏移打分，并自动配对同目录或 `Subs/` 下的外挂字幕。
 - 每条结果在移动任何文件前均展示置信度（`高置信`、`待确认`、`未匹配`）及目标路径预览，支持单行手动修正番剧与集数。
@@ -52,14 +52,15 @@
 
 - 拥有本地或 SMB 副本的集数在观看页（`ResourcePicker`）集数网格中显示标识圆点，并在集数面板顶部展示 **本地就绪 / SMB** 播放卡片（附带已保存的续播进度条与上次观看时间），跨全部已启用媒体库即时播放。
 - 播放前 `MyAnimeDownloadService.buildPlayableMediaSource` 会重新扫描同目录外挂字幕（容忍瞬时列举失败）并填入 `AnimeMediaSource.externalSubtitles`。Android SAF 与 Android SMB 模式下，`SafStreamServer` 和 `SmbStreamServer` 通过仅限回环的 `127.0.0.1` HTTP Range 地址流式输出视频，同时将小型字幕复制到临时会话缓存；Windows 与 macOS 则分别通过 UNC 认证路径与 NetFS 挂载直接播放 SMB。
-- **续播进度记录：** 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。同时，各媒体库根目录的便携索引 `.myanime_index.json` 也会记录可选的单条目续播元数据（`lastPositionMs`、`durationMs`、`lastPlayedAt`，超过 95% 自动清除），按最新 `updatedAt` 与 `playback_progress.json` 自动合并，使续播进度既随 WebDAV 同步也随共享 SMB/USB 媒体库流转，并在 `MediaLibraryPage` 与 `ResourcePicker` 中直接展示。
+- **续播进度记录：** 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。同时，各媒体库根目录的便携 SQLite 数据库 `.myanime_index.db` 也会记录可选的单条目续播元数据（`lastPositionMs`、`durationMs`、`lastPlayedAt`，超过 95% 自动清除），按最新 `updatedAt` 与 `playback_progress.json` 自动合并，使续播进度既随 WebDAV 同步也随共享 SMB/USB 媒体库流转，并在 `MediaLibraryPage` 与 `ResourcePicker` 中直接展示。
 - **后台库间复制/移动与分享/导出进度反馈：** 可在 `MediaLibraryPage` 或 `ResourcePicker` 中将单集或整部番剧从任一已挂载库复制到其他可写库（如 `Local` → SMB），并可选复制校验完成后删除原库文件（移动）。传输在 `MyAnimeDownloadService` 后台串行队列执行（Android 同步保持 `DownloadForegroundService` 运行），无需停留在弹窗；进度以可折叠收纳卡片展示在 `MediaLibraryPage` 顶部。对 SMB 或 Android SAF 文件执行分享或导出时，会先展示可取消的实时缓存进度弹窗并说明原因，缓存完成后自动弹出系统分享面板。
 
-## 多媒体库随库索引 DB 与 SMB 配置同步
+## 多媒体库随库 SQLite DB 与 SMB 配置同步
 
 - **多媒体库支持（`MediaLibraryHub`）：** 支持同时挂载主本地目录、额外本地硬盘/SAF 目录以及多个 SMB/NAS 共享。可任选一个可写库（本地或 SMB）作为新下载的默认落盘目标，所有已启用媒体库共同汇总到观看页与媒体库页（本地离线副本排在 SMB 之前）。
-- **随媒体库存储的便携索引 DB（`.myanime_index.json`）：** 每个媒体库都在自身根目录保存增量索引（`<LibraryRoot>/.myanime_index.json`，采用临时文件原子替换避免 SMB 上 SQLite 锁损坏），并在本机 `<ApplicationSupportDirectory>/myapps_downloads/index_cache/` 保留镜像缓存。
-  - 另一台设备挂载同一 SMB 共享时，只需读取一次 `.myanime_index.json` 即可秒级识别全部已整理剧集，无需重扫文件夹。
+- **随媒体库存储的便携 SQLite 索引 DB（`.myanime_index.db`）：** 每个媒体库都在自身根目录保存规范化的 SQLite 3 数据库（含 `library_meta`、`media_entries`、带 `ON DELETE CASCADE` 外键的 `media_subtitles`、`file_fingerprints` 表以及 `(anime_id, is_extra, episode)`、`release_key`、`task_id` 索引）。实时 SQLite 事务始终在本机工作镜像（`<ApplicationSupportDirectory>/myapps_downloads/index_cache/index_<id>.db`，`PRAGMA journal_mode = DELETE`，提交后立即关闭连接）上执行，再通过 `DownloadFilesystem.writeSidecarBytes` 原子同步单文件快照到 `<LibraryRoot>/.myanime_index.db`，确保 SMB 共享与 Android SAF 绝不会遭遇 SQLite 锁或 WAL/SHM 损坏。
+  - **旧版 JSON 自动迁移为 SQLite：** 挂载或刷新任一含旧版 `<LibraryRoot>/.myanime_index.json`（或本机 `index_<id>.json`）的媒体库时，自动将全部条目、字幕、增量指纹与续播元数据导入 SQLite、写入 `.myanime_index.db`，并仅在 `.db` 确认写盘成功后清理旧版 `.json`。多设备滚动升级期间若旧版设备写入了更新的 `.myanime_index.json`，也会自动合并进 `.myanime_index.db`。
+  - 另一台设备挂载同一 SMB 共享时，只需读取一次 `.myanime_index.db` 即可秒级识别全部已整理剧集，无需重扫文件夹。
   - 增量扫描对比 `(relativePath, sizeBytes, modifiedAtMs)` 指纹，直接跳过未变更文件，仅对新增或变更视频执行配对。
-  - 只读 NAS 共享自动回退为仅更新本机镜像缓存，不会报错。
+  - 只读 NAS 共享将旧版 `.myanime_index.json` 自动迁移到本机 SQLite 镜像缓存，绝不尝试向只读根目录写入或删除。
 - **SMB 配置同步（`media_sources.json`）：** 在 `lib/app/data_modules.dart` 中注册为可选的第 5 个无冲突 LWW 同步模块（仅在添加 SMB 媒体库时创建）。只同步非敏感共享定义（`host`、`port`、`share`、`basePath`、`username`、`domain`、`layout`、`readOnly`）；SMB 密码仅保存在本机 `downloads_config.json`，任务、本地路径、会话、随库 DB 与媒体文件均不参与同步、备份或 ZIP 导出。

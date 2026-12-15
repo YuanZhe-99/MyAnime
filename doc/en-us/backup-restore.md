@@ -43,7 +43,7 @@ points at content-addressed image blobs under `backups/blobs/<sha256><ext>`.
   the on-device AI caches (`ai_insights.json`, `ai_insight_cards.json`), local AI model weights
   (`ai_models/`), and all device-local download/library artifacts (`downloads_config.json` including
   SMB passwords, `downloads_state.json`, `downloads_library.json`, `aria2.session`, `index_cache/`,
-  staging folders, media files, and `<LibraryRoot>/.myanime_index.json`) — are not registered in
+  staging folders, media files, and `<LibraryRoot>/.myanime_index.db`) — are not registered in
   `lib/app/data_modules.dart`, so they are never backed up and a restore neither overwrites nor
   clears them. The user's own `categories` field is part of each record, so it *is* backed up. See
   [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md) and
@@ -120,7 +120,7 @@ After a successful restore, the caller (`backup_page.dart`):
 `import_export_service.dart` exports a ZIP containing every registered data file that exists —
 `anime_data.json`, since 1.6.2 `recommendations.json`, since 1.6.5 `playback_progress.json`, since
 1.7.0 `profile.json`, and since 2.1.0 `media_sources.json` (password-free SMB profiles only)
-— and `images/` (including the avatar file). An archive without one of the later files imports without touching the local one. Download tasks, credentials, staging folders, portable `.myanime_index.json` DBs, and media files never enter ZIP exports.
+— and `images/` (including the avatar file). An archive without one of the later files imports without touching the local one. Download tasks, credentials, staging folders, portable `.myanime_index.db` SQLite DBs, and media files never enter ZIP exports.
 
 - Import enforces path-traversal protection: only **allowlisted entries** are extracted —
   the registered data files and flat files directly under `images/` — and the resolved output path must

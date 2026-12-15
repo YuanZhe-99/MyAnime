@@ -40,6 +40,8 @@ class _ProviderDraft {
   bool loadingMatches = false;
   bool loadingPreview = false;
   bool dirty = false;
+  bool previewFetched = false;
+  String? previewNext;
   List<Release> previewRows = [];
 
   /// Purpose: Hold editable multi-binding, per-binding offset and team override state for one provider.
@@ -336,13 +338,11 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
       for (final b in p.selected) {
         if (b.offset != 0) p.manualOffsetBindings.add(b.id);
       }
-      if (data['cache'] case {'items': List items}) {
-        p.previewRows = items
-            .whereType<Json>()
-            .where((r) => r['title'] is String)
-            .take(100)
-            .map(Release.new)
-            .toList();
+      if (data['cache'] case Json cached when cached['items'] is List) {
+        p.previewRows = ResourceRefresh.cachedReleases(cached);
+        p.previewNext = cached['next'] is String
+            ? cached['next'] as String
+            : null;
       }
       final base = stripSeasonMarkers(record.displayTitle);
       p.searchCtrl.text = base.isNotEmpty ? base : record.displayTitle;
@@ -628,6 +628,8 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
       final endEp = int.tryParse(_endEpCtrl.text.trim());
       setState(() {
         p.previewRows = page.items;
+        p.previewNext = page.next;
+        p.previewFetched = true;
         p.loadingPreview = false;
         // Algorithm-first per-binding offset: if a prior season suggests an offset
         // and it matches strictly more releases for a binding than 1:1, adopt it automatically.
@@ -856,10 +858,12 @@ class _AnimeMatchPageState extends State<AnimeMatchPage> {
             if (nextKey != prevKey) 'corrections': <String, dynamic>{},
             if (nextKey != prevKey) 'cache': null,
           };
-          if (p.previewRows.isNotEmpty && nextKey.isNotEmpty) {
+          if (p.previewRows.isNotEmpty &&
+              nextKey.isNotEmpty &&
+              (nextKey != prevKey || p.previewFetched || old['cache'] == null)) {
             final snap = ResourceRefresh.snapshot(target, nextKey, (
               items: p.previewRows,
-              next: null,
+              next: p.previewNext,
             ));
             if (snap != null) updated['cache'] = snap;
           }

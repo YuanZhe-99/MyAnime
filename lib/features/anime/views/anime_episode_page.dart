@@ -19,8 +19,8 @@ import 'resource_picker.dart';
 /// Purpose: Open the single viewing entry point for home and detail actions.
 /// Inputs: Record and optional local episode.
 /// Returns: Completion when the viewing route closes.
-/// Side effects: Navigation or external URL opening.
-/// Notes: Store builds never instantiate a provider. Full builds use the root window.
+/// Side effects: Reads the latest persisted record from `AnimeStorage`, then navigates or opens external URL.
+/// Notes: Store builds never instantiate a provider. Full builds reload fresh storage before pushing `ResourcePicker` so paginated caches written on previous visits or background refreshes are always visible.
 Future<void> openAnimeWatch(
   BuildContext context,
   Anime anime, {
@@ -31,9 +31,20 @@ Future<void> openAnimeWatch(
     if (url != null) await launchUrl(url, mode: LaunchMode.externalApplication);
     return;
   }
+  var latest = anime;
+  try {
+    await AnimeStorage.flushPendingWrites();
+    final stored = (await AnimeStorage.load()).animes
+        .where((e) => e.id == anime.id)
+        .firstOrNull;
+    if (stored != null) latest = stored;
+  } catch (_) {
+    // Fall back to passed snapshot in isolated tests lacking storage bindings.
+  }
+  if (!context.mounted) return;
   await Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
-      builder: (_) => ResourcePicker(anime: anime, episode: episode),
+      builder: (_) => ResourcePicker(anime: latest, episode: episode),
     ),
   );
 }

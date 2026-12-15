@@ -167,7 +167,7 @@ WebDAV 页面上的前台同步操作——手动同步、冲突最终化上传�
 第二阶段注册了可选的第五个模块 `media_sources.json`（`mediaSources`），仅在用户配置 SMB/NAS 媒体库时创建（见 [`features/downloads.md`](features/downloads.md)）。它处在同一个 `.lock` 下，并拥有独立的 `.sync_base/media_sources.json`。
 
 - **无冲突合并。** 条目按 SMB 媒体库 `id` 索引，使用 `mergeKeyedSet` 合并（较新的 UTC `updatedAt` 胜出；相对 `.sync_base/media_sources.json` 的删除保持删除；未知键保留）。
-- **仅含非敏感配置。** 仅同步 SMB 共享地址、显示名称、用户名、只读标记与整理规则。SMB 密码严格保存在本机 `downloads_config.json`；本地目录、下载任务、会话、媒体文件及随媒体库存储的便携索引 DB（`.myanime_index.json`）绝不进入 `media_sources.json`。
+- **仅含非敏感配置。** 仅同步 SMB 共享地址、显示名称、用户名、只读标记与整理规则。SMB 密码严格保存在本机 `downloads_config.json`；本地目录、下载任务、会话、媒体文件及随媒体库存储的便携 SQLite 索引 DB（`.myanime_index.db`）绝不进入 `media_sources.json`。
 - **开销与兼容性。** 每次同步增加一次 `GET media_sources.json`（未配置 SMB 时返回 404）；旧版构建自动忽略。已重新录制 `sync_first` 与 `sync_conflict_finalize` 黄金文件，仅增加该单条请求。
 
 ## 集数校正（1.6.4）
@@ -184,7 +184,7 @@ WebDAV 第 1 版提醒必须在每个设备上确认后，才能测试连接、�
 
 ## Anime Garden · 2.0.0
 
-来源绑定、修正、偏好和第一页缓存随番剧一起合并。两端同时修改同一记录时保留现有冲突提示。没有新增 WebDAV 目录或锁。详见[数据格式](data-formats.md)。
+来源绑定、修正、偏好和受限分页资源缓存随番剧一起合并。两端同时修改同一记录时保留现有冲突提示。没有新增 WebDAV 目录或锁。详见[数据格式](data-formats.md)。
 
 ## 2.0.1 · Auto Fetch
 

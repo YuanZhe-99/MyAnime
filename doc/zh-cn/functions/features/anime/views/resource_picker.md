@@ -7,9 +7,9 @@ full 版统一观看页。首页与详情页通过根路由的 `openAnimeWatch` 
 | `ResourcePicker` | 番剧、可选集数与注册表 → 组件 | 默认使用 `resourceSources`。 |
 | `createState` | → `_PickerState` | 每个页面分配独立会话。 |
 | `storageKey` | 当前来源键 → 扩展名 | 按 `resource:<key>` 隔离不同来源。 |
-| `openSource` | 注册键 → void | 恢复多选绑定与未过期缓存，过期时自动刷新。 |
+| `openSource` | 注册键 → void | 恢复多选绑定与完整分页未过期缓存（最多 1,000 条），过期时在已缓存旧页之上自动刷新合并。 |
 | `openConfigure` | 可选步骤 → future | 打开 `AnimeMatchPage`（页签 2）进行匹配、多选与集数对齐，返回后重载。 |
-| `load` | 可选快速绑定或分页 → future | 通过 `ResourceRefresh.fetchMerged` 拉取并按 InfoHash 去重。 |
+| `load` | 可选快速绑定或分页 → future | 通过 `ResourceRefresh.fetchMerged` 拉取并去重，首页刷新与已有缓存去重合并，并通过 `_saveCache` 同时持久化首页与「加载更多」的分页结果。 |
 | `correct` | 资源键 → future | 保存或重置单条资源的手动指定集数。 |
 | `openPage` | 已校验 URI → future | 外部打开公开网页链接。 |
 | `_selectEpisode` / `_pruneFiltersForEpisode` | 分组、集数 → void | 切换集数时保留已选来源筛选（字幕组/语言/画质/编码），仅当新集数无匹配时按优先级移除对应无匹配项；离开页面或切换来源时重置。 |

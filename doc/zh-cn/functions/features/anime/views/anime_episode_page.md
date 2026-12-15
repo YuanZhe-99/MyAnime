@@ -8,7 +8,7 @@
 
 | 声明 | 层级 | 用途 |
 |---|---|---|
-| `openAnimeWatch` | B | 共用观看入口；其他来源和 store 沿用外部打开 |
+| `openAnimeWatch` | B | 重读最新持久化番剧记录并在 full 版打开 `ResourcePicker`（store 版外部打开有效 HTTP(S) 链接）。 |
 | `AnimeEpisodeLinksPage` | B | 创建分集对应页 |
 | `createState` | B | 创建界面状态 |
 | `initState` | B | 完整版初始化目录并尝试播放目标集 |

@@ -236,4 +236,42 @@ class AndroidSmbFilesystem implements DownloadFilesystem {
       return false;
     }
   }
+
+  @override
+  Future<Uint8List?> readSidecarBytes(String fileName) async {
+    try {
+      return await _channel.invokeMethod<Uint8List>(
+        'smbReadSidecarBytes',
+        _baseArgs({'fileName': fileName}),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> writeSidecarBytes(String fileName, Uint8List bytes) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'smbWriteSidecarBytes',
+        _baseArgs({'fileName': fileName, 'bytes': bytes}),
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<bool> deleteSidecarFile(String fileName) async {
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'smbDeleteSidecarFile',
+        _baseArgs({'fileName': fileName}),
+      );
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

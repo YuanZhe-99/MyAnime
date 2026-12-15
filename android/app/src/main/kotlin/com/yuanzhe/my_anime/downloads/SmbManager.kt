@@ -208,13 +208,13 @@ class SmbManager {
     }
 
     /**
-     * Purpose: Read a small UTF-8 sidecar file (e.g. `.myanime_index.json`) from the SMB root.
+     * Purpose: Read raw bytes of a root-level sidecar file (e.g. `.myanime_index.db`) from the SMB root.
      * Inputs: `target` and root `fileName`.
-     * Returns: UTF-8 string or null if absent.
+     * Returns: File bytes or null if absent.
      * Side effects: Reads one file over SMB.
      * Notes: Rejects path separators in `fileName`.
      */
-    fun readSidecarFile(target: SmbTarget, fileName: String): String? = withShare(target) { share ->
+    fun readSidecarBytes(target: SmbTarget, fileName: String): ByteArray? = withShare(target) { share ->
         validateSidecarName(fileName)
         val path = target.resolveSmbPath(fileName)
         if (!share.fileExists(path)) return@withShare null
@@ -235,18 +235,18 @@ class SmbManager {
                     baos.write(buf, 0, n)
                 }
             }
-            baos.toString(StandardCharsets.UTF_8.name())
+            baos.toByteArray()
         }
     }
 
     /**
-     * Purpose: Atomically write a small UTF-8 sidecar file (`.myanime_index.json`) in the SMB root.
-     * Inputs: `target`, root `fileName` and UTF-8 `content`.
+     * Purpose: Atomically write raw bytes of a root-level sidecar file (`.myanime_index.db`) in the SMB root.
+     * Inputs: `target`, root `fileName` and binary `bytes`.
      * Returns: `true` if written, `false` if share is read-only or write failed.
-     * Side effects: Writes temp file and replaces target over SMB.
+     * Side effects: Writes temp file and atomically replaces target over SMB.
      * Notes: Never throws so read-only NAS shares fall back cleanly to local mirror cache.
      */
-    fun writeSidecarFile(target: SmbTarget, fileName: String, content: String): Boolean {
+    fun writeSidecarBytes(target: SmbTarget, fileName: String, bytes: ByteArray): Boolean {
         return try {
             validateSidecarName(fileName)
             withShare(target) { share ->
@@ -254,7 +254,6 @@ class SmbManager {
                 if (base.isNotEmpty()) ensureDirs(share, base)
                 val destPath = target.resolveSmbPath(fileName)
                 val tmpPath = target.resolveSmbPath("$fileName.${System.currentTimeMillis()}.tmp")
-                val bytes = content.toByteArray(StandardCharsets.UTF_8)
                 share.openFile(
                     tmpPath,
                     EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
@@ -275,6 +274,47 @@ class SmbManager {
             false
         }
     }
+
+    /**
+     * Purpose: Delete a root-level sidecar file (e.g. legacy `.myanime_index.json` after verified SQLite migration).
+     * Inputs: `target` and root `fileName`.
+     * Returns: `true` if deleted, `false` if absent, read-only, or failed.
+     * Side effects: Removes the file over SMB when present and writable.
+     * Notes: Never throws on read-only shares.
+     */
+    fun deleteSidecarFile(target: SmbTarget, fileName: String): Boolean {
+        return try {
+            validateSidecarName(fileName)
+            withShare(target) { share ->
+                val path = target.resolveSmbPath(fileName)
+                if (!share.fileExists(path)) return@withShare false
+                share.rm(path)
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Purpose: Read a small UTF-8 sidecar file (e.g. legacy `.myanime_index.json`) from the SMB root.
+     * Inputs: `target` and root `fileName`.
+     * Returns: UTF-8 string or null if absent.
+     * Side effects: Reads one file over SMB.
+     * Notes: Rejects path separators in `fileName`.
+     */
+    fun readSidecarFile(target: SmbTarget, fileName: String): String? =
+        readSidecarBytes(target, fileName)?.toString(StandardCharsets.UTF_8)
+
+    /**
+     * Purpose: Atomically write a small UTF-8 sidecar file in the SMB root.
+     * Inputs: `target`, root `fileName` and UTF-8 `content`.
+     * Returns: `true` if written, `false` if share is read-only or write failed.
+     * Side effects: Writes temp file and replaces target over SMB.
+     * Notes: Never throws so read-only NAS shares fall back cleanly to local mirror cache.
+     */
+    fun writeSidecarFile(target: SmbTarget, fileName: String, content: String): Boolean =
+        writeSidecarBytes(target, fileName, content.toByteArray(StandardCharsets.UTF_8))
 
     fun importLocalFile(
         target: SmbTarget,

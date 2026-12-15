@@ -240,4 +240,4 @@ MyApps-Resources 统一管理五个番剧资料适配器、标题匹配和自动
 
 ## 第二阶段 · 下载与多媒体库（2.1.0–2.1.3）
 
-`MyApps-Downloads`（`packages/myapps_downloads`）提供纯 Dart 下载队列（`aria2` JSON-RPC 2.0 + 断点续传 HTTP(S)）、两阶段暂存与模板目录整理、手动复制自动匹配、随库便携 `.myanime_index.json` 索引数据库以及 `MediaLibraryHub`。MyAnime 在 Windows、macOS 和 Android `full` 构建中接入平台桥接（iOS 暂缓；`store` 构建排除下载界面与原生 `aria2c`），在**管理**标签下提供独立的**下载任务**（`/downloads`）与**媒体库**（`/media-library`）子页、后台跨库复制/移动、随库便携与云端同步合并续播，以及可选的无密码 SMB 配置同步（`media_sources.json`）。详见 [`features/downloads.md`](features/downloads.md)。
+`MyApps-Downloads`（`packages/myapps_downloads`）提供纯 Dart 下载队列（`aria2` JSON-RPC 2.0 + 断点续传 HTTP(S)）、两阶段暂存与模板目录整理、手动复制自动匹配、随库便携 `.myanime_index.db` SQLite 索引数据库（自动迁移旧版 `.myanime_index.json`）以及 `MediaLibraryHub`。MyAnime 在 Windows、macOS 和 Android `full` 构建中接入平台桥接（iOS 暂缓；`store` 构建排除下载界面与原生 `aria2c`），在**管理**标签下提供独立的**下载任务**（`/downloads`）与**媒体库**（`/media-library`）子页、后台跨库复制/移动、随库便携与云端同步合并续播，以及可选的无密码 SMB 配置同步（`media_sources.json`）。详见 [`features/downloads.md`](features/downloads.md)。
