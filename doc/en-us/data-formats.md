@@ -1,5 +1,7 @@
 # Data Formats
 
+Since 2.1.5, `library_meta` in schema 1 adds `uuid` and `revision` on write. Primary mirror names include a SHA-256 digest of the effective directory or tree URI. `.myanime_index.lock` coordinates library writers independently of WebDAV. HTTP validators live in staging as `*.validator.part`.
+
 P3 shared profile ownership and adapters: [shared-ui.md](shared-ui.md). Existing formats and module order are retained.
 
 This page describes the `Anime` data model (`lib/features/anime/models/anime.dart`), the

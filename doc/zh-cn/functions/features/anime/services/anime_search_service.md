@@ -734,7 +734,7 @@ client，因此这些映射函数是唯一可行的测试接缝。不要在本�
 
 ## 1.6.4 变更
 
-userAgent 为 MyAnime/1.9.1 (anime tracker)；它跟随应用版本（属于发布时的版本位置）。
+`userAgent` 跟随应用发布版本，格式为 `MyAnime/X.Y.Z (anime tracker)`。
 
 ## 2.0.1 · Auto Fetch
 

@@ -747,7 +747,7 @@ Five static fields carry a plain doc comment but no `Purpose:` block, so they ha
 
 ## Changes in 1.6.4
 
-userAgent is MyAnime/1.9.1 (anime tracker); it follows the app version (a release version location).
+`userAgent` follows the app release version using `MyAnime/X.Y.Z (anime tracker)`.
 
 ## 2.0.1 · Auto Fetch
 

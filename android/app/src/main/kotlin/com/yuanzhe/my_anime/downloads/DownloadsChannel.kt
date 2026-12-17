@@ -247,6 +247,9 @@ class DownloadsChannel(
                 val content = call.argument<String>("content")!!
                 smbManager.writeSidecarFile(parseSmbTarget(call), fileName, content)
             }
+            "smbTryLockIndex" -> runIo(result) {
+                smbManager.tryLockIndex(parseSmbTarget(call), call.argument<String>("fileName")!!)
+            }
             "smbReadSidecarBytes" -> runIo(result) {
                 val fileName = call.argument<String>("fileName")!!
                 smbManager.readSidecarBytes(parseSmbTarget(call), fileName)

@@ -682,7 +682,10 @@ udp://tracker.opentrackr.org:1337/announce
         await emptyDir.create(recursive: true);
         await certDir.create(recursive: true);
 
-        final pemBody = List.filled(20, 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A').join('\n');
+        final pemBody = List.filled(
+          20,
+          'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8A',
+        ).join('\n');
         await File(p.join(certDir.path, '01419da9.0')).writeAsString('''
 Certificate:
     Data:
@@ -897,7 +900,9 @@ $pemBody
         final macPayload = utf8.encode('fake-aria2c-macos-macho');
         final tarArchive = Archive()
           ..addFile(ArchiveFile('aria2c', macPayload.length, macPayload));
-        final tarGzBytes = GZipEncoder().encode(TarEncoder().encode(tarArchive));
+        final tarGzBytes = GZipEncoder().encode(
+          TarEncoder().encode(tarArchive),
+        );
         final tarSha = sha256.convert(tarGzBytes).toString();
         final tarArtifact = DesktopAria2Artifact(
           abi: Abi.macosArm64,
@@ -1069,7 +1074,8 @@ $pemBody
             final now = DateTime.utc(2026, 4, 10);
             final seeded = DownloadTask(
               id: 't_smb_1',
-              uri: 'magnet:?xt=urn:btih:1111111111111111111111111111111111111111',
+              uri:
+                  'magnet:?xt=urn:btih:1111111111111111111111111111111111111111',
               kind: DownloadTargetKind.magnet,
               title: '[UHA-WINGS] Show [09].mkv',
               status: DownloadTaskStatus.organizing,
@@ -1309,7 +1315,9 @@ $pemBody
           );
           // Anime groups start collapsed by default.
           expect(find.textContaining('Resume 10:00 / 24:00'), findsNothing);
-          await tester.tap(find.byKey(const ValueKey('libGroupTile-id:anime_show')));
+          await tester.tap(
+            find.byKey(const ValueKey('libGroupTile-id:anime_show')),
+          );
           await tester.pumpAndSettle();
           expect(find.textContaining('Resume 10:00 / 24:00'), findsWidgets);
 
@@ -1332,6 +1340,110 @@ $pemBody
             MyAnimeDownloadService.instance.requiresTempCopyToShare(localEntry),
             isFalse,
           );
+        },
+      );
+
+      test(
+        'failed move keeps source and retries publication without recopying',
+        () async {
+          if (AppFlavor.isStore) return;
+          final tmp = await Directory.systemTemp.createTemp('move_retry_');
+          addTearDown(() => tmp.delete(recursive: true));
+          final source = LocalDirectoryFilesystem(
+            Directory(p.join(tmp.path, 'source'))..createSync(),
+          );
+          final target = _RejectingIndex(
+            Directory(p.join(tmp.path, 'target'))..createSync(),
+          );
+          final hub = MediaLibraryHub(
+            mirrorCacheDir: Directory(p.join(tmp.path, 'cache')),
+          );
+          for (final fs in [source, target]) {
+            final id = p.basename(fs.rootDir.path);
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: id,
+                name: id,
+                kind: MediaLibraryKind.local,
+                localPath: fs.rootDir.path,
+                updatedAt: DateTime.utc(2026),
+              ),
+              filesystem: fs,
+            );
+          }
+          final video = File(p.join(source.rootDir.path, 'show.mkv'))
+            ..writeAsStringSync('video');
+          final sub = File(p.join(source.rootDir.path, 'show.ass'))
+            ..writeAsStringSync('subtitle');
+          final entry = LocalLibraryEntry(
+            id: 'one',
+            libraryId: 'source',
+            animeTitle: 'Show',
+            episode: 1,
+            media: const LocalMediaFile(
+              relativePath: 'show.mkv',
+              fileName: 'show.mkv',
+              sizeBytes: 5,
+              episode: 1,
+            ),
+            origin: LocalMediaOrigin.downloaded,
+            managedCopy: true,
+            addedAt: DateTime.utc(2026),
+          );
+          await hub.recordEntry('source', entry);
+          final manager = DownloadManager(
+            stateDir: Directory(p.join(tmp.path, 'state')),
+            stagingRoot: Directory(p.join(tmp.path, 'stage')),
+            filesystem: source,
+            persistToDisk: false,
+          );
+          await manager.initialize();
+          addTearDown(manager.dispose);
+          final service = MyAnimeDownloadService.instance;
+          service.debugConfigureForTesting(
+            manager: manager,
+            hub: hub,
+            stagingDir: manager.stagingRoot,
+            rootDisplay: source.rootDir.path,
+          );
+          final task = await service.enqueueLibraryTransfer(
+            entry: entry,
+            targetLibraryId: 'target',
+            deleteSourceAfterCopy: true,
+          );
+          for (final status in [
+            LibraryTransferStatus.failed,
+            LibraryTransferStatus.completed,
+          ]) {
+            for (
+              var i = 0;
+              i < 200 && service.libraryTransfers.single.isActive;
+              i++
+            ) {
+              await Future<void>.delayed(const Duration(milliseconds: 25));
+            }
+            expect(
+              service.libraryTransfers.single.status,
+              status,
+              reason: service.libraryTransfers.single.error,
+            );
+            if (status == LibraryTransferStatus.failed) {
+              expect(video.existsSync() && sub.existsSync(), isTrue);
+              expect(hub.allEntries(libraryId: 'source'), hasLength(1));
+              target.reject = false;
+              await service.retryLibraryTransfer(task.id);
+            }
+          }
+          expect(video.existsSync() || sub.existsSync(), isFalse);
+          expect(
+            target.rootDir
+                .listSync(recursive: true)
+                .whereType<File>()
+                .where((f) => f.path.endsWith('.mkv')),
+            hasLength(1),
+          );
+          await hub.refreshAllPortableIndexes();
+          expect(hub.allEntries().single.media.subtitles, hasLength(1));
         },
       );
 
@@ -1586,7 +1698,9 @@ $pemBody
 
             expect(find.text('第1季 第2集'), findsNothing);
             expect(find.text(longFileName), findsNothing);
-            await tester.tap(find.byKey(ValueKey('libGroupTile-id:${anime.id}')));
+            await tester.tap(
+              find.byKey(ValueKey('libGroupTile-id:${anime.id}')),
+            );
             await tester.pumpAndSettle();
             expect(find.text('第1季 第2集'), findsOneWidget);
             expect(find.text(longFileName), findsOneWidget);
@@ -1861,6 +1975,26 @@ class _MockAdapter implements ResourceAdapter {
 
   @override
   void close() {}
+}
+
+class _RejectingIndex extends LocalDirectoryFilesystem {
+  bool reject = true;
+
+  /// Purpose: Inject an index write failure after real media copies.
+  /// Inputs: Temporary library root.
+  /// Returns: Test filesystem.
+  /// Side effects: None.
+  /// Notes: None.
+  _RejectingIndex(super.rootDir);
+
+  /// Purpose: Reject publication until the test restores access.
+  /// Inputs: Index name and bytes.
+  /// Returns: Publication result.
+  /// Side effects: Writes when enabled.
+  /// Notes: None.
+  @override
+  Future<bool> writeSidecarBytes(String fileName, Uint8List bytes) async =>
+      !reject && await super.writeSidecarBytes(fileName, bytes);
 }
 
 class _MemoryFilesystem implements DownloadFilesystem {

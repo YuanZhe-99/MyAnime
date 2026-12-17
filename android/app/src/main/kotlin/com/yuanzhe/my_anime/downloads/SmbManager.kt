@@ -208,6 +208,31 @@ class SmbManager {
     }
 
     /**
+     * Purpose: Coordinate index publication with desktop and mobile SMB writers.
+     * Inputs: Share target and shared lock name.
+     * Returns: Whether a new lock was acquired.
+     * Side effects: Creates an empty file exclusively.
+     * Notes: FILE_CREATE fails if a competing writer already holds the lock.
+     */
+    fun tryLockIndex(target: SmbTarget, fileName: String): Boolean = withShare(target) { share ->
+        validateSidecarName(fileName)
+        val base = target.normalizedBase()
+        if (base.isNotEmpty()) ensureDirs(share, base)
+        val path = target.resolveSmbPath(fileName)
+        try {
+            share.openFile(
+                path, EnumSet.of(AccessMask.GENERIC_WRITE),
+                EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL), SMB2ShareAccess.ALL,
+                SMB2CreateDisposition.FILE_CREATE, null
+            ).close()
+            true
+        } catch (error: Exception) {
+            if (!share.fileExists(path)) throw error
+            false
+        }
+    }
+
+    /**
      * Purpose: Read raw bytes of a root-level sidecar file (e.g. `.myanime_index.db`) from the SMB root.
      * Inputs: `target` and root `fileName`.
      * Returns: File bytes or null if absent.

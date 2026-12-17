@@ -6,6 +6,8 @@ Application singleton (`MyAnimeDownloadService`) bridging `myapps_downloads`'s `
 
 | Declaration | Kind | Tier | Purpose |
 |---|---|---|---|
+| `MyAnimeDownloadService._filesystemForEntry` | method | A | Return no filesystem for an offline library. Only managers without a hub use the default filesystem. |
+| `MyAnimeDownloadService._executeLibraryTransfer` | method | A | Check destination video and subtitle sizes, verify index publication and recheck cancellation and mount identity before deleting the source. |
 | `MyAnimeDownloadService.ensureInitialized` | method | A | Initialize device-local state/staging, restore bookmarks/SAF, recover interrupted tasks, and probe aria2. |
 | `MyAnimeDownloadService.updateSettings` | method | A | Persist `DownloadSettings` and reconfigure filesystem, layout, or aria2 connection. |
 | `MyAnimeDownloadService.pickDownloadDirectory` / `resetDownloadDirectory` | methods | A | Select or reset the library root via native picker, macOS bookmark, or Android SAF. |

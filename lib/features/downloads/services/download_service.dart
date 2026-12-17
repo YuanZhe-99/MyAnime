@@ -69,6 +69,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   int _lastNotifiedProgress = -2;
   String _lastNotifiedContentTitle = '';
   final List<LibraryTransferTask> _libraryTransfers = [];
+  final _pendingIndexes = <String, (MountedMediaLibrary, LocalLibraryEntry)>{};
   final Set<String> _canceledTransferIds = {};
   final Map<String, String> _activeNativeTransferIds = {};
   bool _pumpingLibraryTransfers = false;
@@ -208,6 +209,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _effectiveRootDisplay = rootDisplay;
     _primaryRootFallback = false;
     _libraryTransfers.clear();
+    _pendingIndexes.clear();
     _canceledTransferIds.clear();
     _activeNativeTransferIds.clear();
     _pumpingLibraryTransfers = false;
@@ -246,6 +248,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _lastNotifiedProgress = -2;
     _lastNotifiedContentTitle = '';
     _libraryTransfers.clear();
+    _pendingIndexes.clear();
     _canceledTransferIds.clear();
     _activeNativeTransferIds.clear();
     _pumpingLibraryTransfers = false;
@@ -510,12 +513,21 @@ class MyAnimeDownloadService extends ChangeNotifier {
           }
         }
       }
-      await hub.mount(
-        profile: profile,
-        filesystem: smbFs,
-        online: online,
-        statusMessage: msg,
-      );
+      try {
+        await hub.mount(
+          profile: profile,
+          filesystem: smbFs,
+          online: online,
+          statusMessage: msg,
+        );
+      } catch (error) {
+        await hub.mount(
+          profile: profile,
+          filesystem: null,
+          online: false,
+          statusMessage: '$error',
+        );
+      }
     }
   }
 
@@ -1092,7 +1104,10 @@ class MyAnimeDownloadService extends ChangeNotifier {
   Future<({bool ok, String message})> installAria2ViaPackageManager() async {
     await ensureInitialized();
     if (_installingAria2) {
-      return (ok: false, message: 'aria2c installation is already in progress.');
+      return (
+        ok: false,
+        message: 'aria2c installation is already in progress.',
+      );
     }
     _installingAria2 = true;
     _aria2InstallProgress = null;
@@ -1727,10 +1742,16 @@ class MyAnimeDownloadService extends ChangeNotifier {
     return mgr.exportEntryToDirectory(entryId, destinationDir);
   }
 
+  /// Purpose: Resolve files strictly against their own library.
+  /// Inputs: Indexed entry.
+  /// Returns: Mounted filesystem or null when offline.
+  /// Side effects: None.
+  /// Notes: Only hubless managers own a fallback filesystem.
   DownloadFilesystem? _filesystemForEntry(LocalLibraryEntry entry) {
-    final libFs = _hub?.libraryById(entry.libraryId)?.filesystem;
-    if (libFs != null) return libFs;
-    return _manager?.filesystem;
+    final hub = _hub;
+    if (hub == null) return _manager?.filesystem;
+    final lib = hub.libraryById(entry.libraryId);
+    return lib?.online == true ? lib?.filesystem : null;
   }
 
   /// Purpose: Clean up stale staging folders and missing library entries across all online mounted libraries.
@@ -1849,9 +1870,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
         canPop: false,
         child: AlertDialog(
           title: Text(
-            zh
-                ? '正在从 $sourceName 准备分享文件'
-                : 'Preparing file from $sourceName',
+            zh ? '正在从 $sourceName 准备分享文件' : 'Preparing file from $sourceName',
           ),
           content: ValueListenableBuilder<({int done, int total, int speed})>(
             valueListenable: progressNotifier,
@@ -1947,7 +1966,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
         ScaffoldMessenger.maybeOf(context)
           ?..hideCurrentSnackBar()
           ..showSnackBar(
-            SnackBar(content: Text(zh ? '已取消分享准备' : 'Share preparation canceled')),
+            SnackBar(
+              content: Text(zh ? '已取消分享准备' : 'Share preparation canceled'),
+            ),
           );
       }
       return;
@@ -2005,7 +2026,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
     }
     final sourceLib = hub.libraryById(entry.libraryId);
     final targetLib = hub.libraryById(targetLibraryId);
-    if (sourceLib == null || !sourceLib.online || sourceLib.filesystem == null) {
+    if (sourceLib == null ||
+        !sourceLib.online ||
+        sourceLib.filesystem == null) {
       throw StateError('Source library is offline');
     }
     if (targetLib == null ||
@@ -2131,6 +2154,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Side effects: Removes terminal task and notifies UI.
   /// Notes: Active tasks must be canceled first.
   void dismissLibraryTransfer(String transferId) {
+    if (_libraryTransfers.any((t) => t.id == transferId && t.isTerminal)) {
+      _pendingIndexes.remove(transferId);
+    }
     _libraryTransfers.removeWhere((t) => t.id == transferId && t.isTerminal);
     notifyListeners();
   }
@@ -2141,6 +2167,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// Side effects: Prunes terminal entries and notifies UI.
   /// Notes: Active/queued transfers stay untouched.
   void clearFinishedLibraryTransfers() {
+    for (final t in _libraryTransfers.where((t) => t.isTerminal)) {
+      _pendingIndexes.remove(t.id);
+    }
     _libraryTransfers.removeWhere((t) => t.isTerminal);
     notifyListeners();
   }
@@ -2173,6 +2202,11 @@ class MyAnimeDownloadService extends ChangeNotifier {
     }
   }
 
+  /// Purpose: Transfer media and verify publication before source cleanup.
+  /// Inputs: Queued transfer ID.
+  /// Returns: None.
+  /// Side effects: Copies files, publishes the index and optionally removes source files.
+  /// Notes: A retry can reuse a verified copy on the same mount.
   Future<void> _executeLibraryTransfer(String transferId) async {
     final startTask = _libraryTransfers
         .where((t) => t.id == transferId)
@@ -2235,12 +2269,8 @@ class MyAnimeDownloadService extends ChangeNotifier {
         entry = await hub.refreshEntrySubtitles(entry);
       } catch (_) {}
 
-      var videoSize = entry.media.sizeBytes;
-      if (videoSize <= 0) {
-        try {
-          videoSize = await sourceFs.fileSize(entry.media.relativePath);
-        } catch (_) {}
-      }
+      final videoSize = await sourceFs.fileSize(entry.media.relativePath);
+      if (videoSize <= 0) throw StateError('Cannot verify source video size');
       final subsTotal = entry.media.subtitles.fold<int>(
         0,
         (s, sub) => s + sub.sizeBytes,
@@ -2408,136 +2438,175 @@ class MyAnimeDownloadService extends ChangeNotifier {
         }
       }
 
-      String localVideoPathToImport;
-      final localSubSources = <({LocalSubtitleFile sub, String localPath})>[];
+      final pending = _pendingIndexes[transferId];
+      late final LocalLibraryEntry copiedEntry;
+      if (pending != null && identical(pending.$1, targetLib)) {
+        copiedEntry = pending.$2;
+      } else {
+        String localVideoPathToImport;
+        final localSubSources = <({LocalSubtitleFile sub, String localPath})>[];
 
-      if (!needsTempStage) {
-        if (!await File(directSourceVideo).exists()) {
-          throw FileSystemException(
-            'Source video file missing',
-            directSourceVideo,
+        if (!needsTempStage) {
+          if (!await File(directSourceVideo).exists()) {
+            throw FileSystemException(
+              'Source video file missing',
+              directSourceVideo,
+            );
+          }
+          localVideoPathToImport = directSourceVideo;
+          for (final sub in entry.media.subtitles) {
+            final subAbs = sourceFs.resolveDirectLocalPath(sub.relativePath);
+            if (subAbs != null && await File(subAbs).exists()) {
+              localSubSources.add((sub: sub, localPath: subAbs));
+            }
+          }
+        } else {
+          final stageRoot = _stagingDir ?? await getTemporaryDirectory();
+          tempDir = Directory(p.join(stageRoot.path, 'transfer_$transferId'));
+          await tempDir.create(recursive: true);
+          final tempVideo = p.join(tempDir.path, entry.media.fileName);
+          await copyOutWithCancel(
+            sourceFs,
+            entry.media.relativePath,
+            tempVideo,
+            onProgress: (done, _) => reportProgress(done),
           );
-        }
-        localVideoPathToImport = directSourceVideo;
-        for (final sub in entry.media.subtitles) {
-          final subAbs = sourceFs.resolveDirectLocalPath(sub.relativePath);
-          if (subAbs != null && await File(subAbs).exists()) {
-            localSubSources.add((sub: sub, localPath: subAbs));
+          completedOffset += videoSize;
+          reportProgress(0);
+          localVideoPathToImport = tempVideo;
+
+          for (final sub in entry.media.subtitles) {
+            if (_canceledTransferIds.contains(transferId)) {
+              throw const TransferCanceledException();
+            }
+            if (!await sourceFs.exists(sub.relativePath)) continue;
+            final tempSub = p.join(tempDir.path, sub.fileName);
+            await copyOutWithCancel(
+              sourceFs,
+              sub.relativePath,
+              tempSub,
+              onProgress: (done, _) => reportProgress(done),
+            );
+            completedOffset += sub.sizeBytes;
+            reportProgress(0);
+            localSubSources.add((sub: sub, localPath: tempSub));
           }
         }
-      } else {
-        final stageRoot = _stagingDir ?? await getTemporaryDirectory();
-        tempDir = Directory(p.join(stageRoot.path, 'transfer_$transferId'));
-        await tempDir.create(recursive: true);
-        final tempVideo = p.join(tempDir.path, entry.media.fileName);
-        await copyOutWithCancel(
-          sourceFs,
-          entry.media.relativePath,
-          tempVideo,
+
+        if (_canceledTransferIds.contains(transferId)) {
+          throw const TransferCanceledException();
+        }
+
+        // Import video into target library.
+        final finalVideoRel = await importWithCancel(
+          targetFs,
+          localVideoPathToImport,
+          plan.relativeDir,
+          plan.fileName,
+          moveSource: needsTempStage,
           onProgress: (done, _) => reportProgress(done),
         );
         completedOffset += videoSize;
         reportProgress(0);
-        localVideoPathToImport = tempVideo;
 
-        for (final sub in entry.media.subtitles) {
+        final finalVideoName = p.posix.basename(finalVideoRel);
+        final finalVideoDir = p.posix.dirname(finalVideoRel);
+        final finalVideoSize = await targetFs.fileSize(finalVideoRel);
+
+        // Import sidecar subtitles alongside the video in target library.
+        final copiedSubs = <LocalSubtitleFile>[];
+        for (final item in localSubSources) {
           if (_canceledTransferIds.contains(transferId)) {
             throw const TransferCanceledException();
           }
-          if (!await sourceFs.exists(sub.relativePath)) continue;
-          final tempSub = p.join(tempDir.path, sub.fileName);
-          await copyOutWithCancel(
-            sourceFs,
-            sub.relativePath,
-            tempSub,
+          final finalSubRel = await importWithCancel(
+            targetFs,
+            item.localPath,
+            finalVideoDir == '.' ? '' : finalVideoDir,
+            item.sub.fileName,
+            moveSource: needsTempStage,
             onProgress: (done, _) => reportProgress(done),
           );
-          completedOffset += sub.sizeBytes;
+          completedOffset += item.sub.sizeBytes;
           reportProgress(0);
-          localSubSources.add((sub: sub, localPath: tempSub));
+          final finalSubName = p.posix.basename(finalSubRel);
+          final meta = inferSubtitleMeta(
+            fileStem(finalVideoName),
+            finalSubName,
+          );
+          copiedSubs.add(
+            LocalSubtitleFile(
+              relativePath: finalSubRel,
+              fileName: finalSubName,
+              language: meta.language,
+              label: meta.label,
+              sizeBytes: item.sub.sizeBytes,
+            ),
+          );
+        }
+
+        copiedEntry = LocalLibraryEntry(
+          id: 'copy_${DateTime.now().toUtc().microsecondsSinceEpoch}_${++_transferSeq}',
+          libraryId: targetLib.profile.id,
+          libraryName: targetLib.profile.name,
+          animeId: entry.animeId,
+          animeTitle: entry.animeTitle,
+          episode: entry.episode,
+          isExtra: entry.isExtra,
+          media: LocalMediaFile(
+            relativePath: finalVideoRel,
+            fileName: finalVideoName,
+            sizeBytes: finalVideoSize > 0 ? finalVideoSize : videoSize,
+            episode: entry.episode,
+            isExtra: entry.isExtra,
+            subtitles: copiedSubs,
+          ),
+          origin: entry.origin,
+          managedCopy: true,
+          taskId: entry.taskId,
+          releaseKey: entry.releaseKey,
+          addedAt: DateTime.now().toUtc(),
+          lastPositionMs: entry.lastPositionMs,
+          durationMs: entry.durationMs,
+          lastPlayedAt: entry.lastPlayedAt,
+        );
+      }
+      if (await targetFs.fileSize(copiedEntry.media.relativePath) !=
+              videoSize ||
+          copiedEntry.media.subtitles.length != entry.media.subtitles.length) {
+        throw StateError('Incomplete destination video or subtitles');
+      }
+      for (var i = 0; i < entry.media.subtitles.length; i++) {
+        final expected = await sourceFs.fileSize(
+          entry.media.subtitles[i].relativePath,
+        );
+        if (expected <= 0 ||
+            await targetFs.fileSize(
+                  copiedEntry.media.subtitles[i].relativePath,
+                ) !=
+                expected) {
+          throw StateError('Destination subtitle size mismatch');
         }
       }
-
+      if (!identical(targetLib, hub.libraryById(targetLib.profile.id))) {
+        throw StateError('Destination library changed during transfer');
+      }
+      _pendingIndexes[transferId] = (targetLib, copiedEntry);
+      await hub.recordEntry(targetLib.profile.id, copiedEntry);
       if (_canceledTransferIds.contains(transferId)) {
         throw const TransferCanceledException();
       }
 
-      // Import video into target library.
-      final finalVideoRel = await importWithCancel(
-        targetFs,
-        localVideoPathToImport,
-        plan.relativeDir,
-        plan.fileName,
-        moveSource: needsTempStage,
-        onProgress: (done, _) => reportProgress(done),
-      );
-      completedOffset += videoSize;
-      reportProgress(0);
-
-      final finalVideoName = p.posix.basename(finalVideoRel);
-      final finalVideoDir = p.posix.dirname(finalVideoRel);
-      final finalVideoSize = await targetFs.fileSize(finalVideoRel);
-
-      // Import sidecar subtitles alongside the video in target library.
-      final copiedSubs = <LocalSubtitleFile>[];
-      for (final item in localSubSources) {
-        if (_canceledTransferIds.contains(transferId)) {
-          throw const TransferCanceledException();
-        }
-        final finalSubRel = await importWithCancel(
-          targetFs,
-          item.localPath,
-          finalVideoDir == '.' ? '' : finalVideoDir,
-          item.sub.fileName,
-          moveSource: needsTempStage,
-          onProgress: (done, _) => reportProgress(done),
-        );
-        completedOffset += item.sub.sizeBytes;
-        reportProgress(0);
-        final finalSubName = p.posix.basename(finalSubRel);
-        final meta = inferSubtitleMeta(fileStem(finalVideoName), finalSubName);
-        copiedSubs.add(
-          LocalSubtitleFile(
-            relativePath: finalSubRel,
-            fileName: finalSubName,
-            language: meta.language,
-            label: meta.label,
-            sizeBytes: item.sub.sizeBytes,
-          ),
-        );
-      }
-
-      final copiedEntry = LocalLibraryEntry(
-        id: 'copy_${DateTime.now().toUtc().microsecondsSinceEpoch}_${++_transferSeq}',
-        libraryId: targetLib.profile.id,
-        libraryName: targetLib.profile.name,
-        animeId: entry.animeId,
-        animeTitle: entry.animeTitle,
-        episode: entry.episode,
-        isExtra: entry.isExtra,
-        media: LocalMediaFile(
-          relativePath: finalVideoRel,
-          fileName: finalVideoName,
-          sizeBytes: finalVideoSize > 0 ? finalVideoSize : videoSize,
-          episode: entry.episode,
-          isExtra: entry.isExtra,
-          subtitles: copiedSubs,
-        ),
-        origin: entry.origin,
-        managedCopy: true,
-        taskId: entry.taskId,
-        releaseKey: entry.releaseKey,
-        addedAt: DateTime.now().toUtc(),
-        lastPositionMs: entry.lastPositionMs,
-        durationMs: entry.durationMs,
-        lastPlayedAt: entry.lastPlayedAt,
-      );
-      await hub.recordEntry(targetLib.profile.id, copiedEntry);
-
       // Only delete source copy AFTER target copy + `.myanime_index.db` write succeeded!
       if (startTask.deleteSourceAfterCopy) {
-        await hub.deleteEntry(entry, deleteFiles: true);
+        if (!identical(sourceLib, hub.libraryById(sourceLib.profile.id)) ||
+            sourceLib.indexDb.byPath(entry.media.relativePath)?.id !=
+                entry.id ||
+            !await hub.deleteEntry(entry, deleteFiles: true)) {
+          throw StateError('Source library changed during transfer');
+        }
       }
+      _pendingIndexes.remove(transferId);
 
       _updateTransfer(
         transferId,
@@ -2861,17 +2930,18 @@ class MyAnimeDownloadService extends ChangeNotifier {
                 target;
             return effectivePlaybackProgress(latest, PlaybackProgressData());
           },
-          onProgressChanged: (url, pos, dur, rule, {required bool persist}) async {
-            final target = byLogicalUrl[url];
-            if (target == null) return;
-            await recordEntryPlaybackProgress(
-              target,
-              position: pos,
-              duration: dur,
-              rule: rule,
-              persist: persist,
-            );
-          },
+          onProgressChanged:
+              (url, pos, dur, rule, {required bool persist}) async {
+                final target = byLogicalUrl[url];
+                if (target == null) return;
+                await recordEntryPlaybackProgress(
+                  target,
+                  position: pos,
+                  duration: dur,
+                  rule: rule,
+                  persist: persist,
+                );
+              },
           onOpenExternal: (url) async {
             final target = byLogicalUrl[url];
             if (target == null) return;

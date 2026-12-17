@@ -1,5 +1,9 @@
 # Downloads, Local Media & Auto-Organization
 
+## 2.1.5 reliability
+
+HTTP resumes validate Content-Range and length, request remaining segments and use If-Range when a validator is available. The primary cache is scoped to the selected root. Local and SMB writers acquire `.myanime_index.lock`, merge local edits into the latest index and verify the published bytes before deleting a move source. SAF serializes writes within the app. Retry a failed transfer after restoring access. If a crash leaves a lock, remove it only after all writers stop. Upgrade every writer for coordination.
+
 Phase 2 introduces device-local episode downloads, configurable directory organization, offline playback with automatic sidecar subtitle discovery, and manual-copy auto-matching. The pure-Dart engine lives in the shared `MyApps-Downloads` submodule (`packages/myapps_downloads`); MyAnime adds platform bridges, Watch integration, and management UI.
 
 ## Platform and build-flavor scope

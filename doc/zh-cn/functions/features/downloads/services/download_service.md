@@ -6,6 +6,8 @@
 
 | 声明 | 种类 | 层级 | 用途 |
 |---|---|---|---|
+| `MyAnimeDownloadService._filesystemForEntry` | 方法 | A | 离线库返回空值，仅在没有多库管理器时使用默认文件系统。 |
+| `MyAnimeDownloadService._executeLibraryTransfer` | 方法 | A | 核对目标视频与字幕大小，验证索引写入，删除源文件前再次检查取消状态和挂载身份。 |
 | `MyAnimeDownloadService.ensureInitialized` | 方法 | A | 初始化本机状态与暂存目录、恢复书签/SAF 权限、恢复中断任务并探测 aria2。 |
 | `MyAnimeDownloadService.updateSettings` | 方法 | A | 持久化 `DownloadSettings` 并重新绑定文件系统、目录模板或 aria2 连接。 |
 | `MyAnimeDownloadService.pickDownloadDirectory` / `resetDownloadDirectory` | 方法 | A | 通过原生选择器、macOS 书签或 Android SAF 选择或重置下载整理根目录。 |

@@ -4,7 +4,7 @@ import 'package:myapps_downloads/myapps_downloads.dart';
 import 'android_saf_filesystem.dart';
 
 /// `DownloadFilesystem` backed by Android's Kotlin `smbj` SMB2/SMB3 bridge.
-class AndroidSmbFilesystem implements DownloadFilesystem {
+class AndroidSmbFilesystem implements IndexLockFilesystem {
   static const _channel = MethodChannel('com.yuanzhe.my_anime/downloads');
 
   final SmbSourceConfig config;
@@ -16,6 +16,19 @@ class AndroidSmbFilesystem implements DownloadFilesystem {
   /// Side effects: None until operations execute.
   /// Notes: Playback uses `registerStream()` over loopback `127.0.0.1` HTTP Range streaming.
   const AndroidSmbFilesystem(this.config, {this.password});
+
+  /// Purpose: Coordinate portable database writes with other SMB clients.
+  /// Inputs: None.
+  /// Returns: Whether this client created the exclusive lock.
+  /// Side effects: Creates a root lock through the SMB bridge.
+  /// Notes: The shared engine releases the lock after readback.
+  @override
+  Future<bool> tryLockIndex() async =>
+      await _channel.invokeMethod<bool>(
+        'smbTryLockIndex',
+        _baseArgs({'fileName': indexLockName}),
+      ) ==
+      true;
 
   Map<String, dynamic> _baseArgs([Map<String, dynamic> extra = const {}]) => {
     'host': config.host,
@@ -237,17 +250,17 @@ class AndroidSmbFilesystem implements DownloadFilesystem {
     }
   }
 
+  /// Purpose: Distinguish missing indexes from SMB read errors.
+  /// Inputs: Root sidecar name.
+  /// Returns: Bytes or null if absent.
+  /// Side effects: Reads over SMB.
+  /// Notes: Propagate I/O failures to prevent replacing an unreadable database.
   @override
-  Future<Uint8List?> readSidecarBytes(String fileName) async {
-    try {
-      return await _channel.invokeMethod<Uint8List>(
+  Future<Uint8List?> readSidecarBytes(String fileName) =>
+      _channel.invokeMethod<Uint8List>(
         'smbReadSidecarBytes',
         _baseArgs({'fileName': fileName}),
       );
-    } catch (_) {
-      return null;
-    }
-  }
 
   @override
   Future<bool> writeSidecarBytes(String fileName, Uint8List bytes) async {
