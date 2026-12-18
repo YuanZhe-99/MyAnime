@@ -49,6 +49,15 @@ the public GitHub copies in CI, so the default `GITHUB_TOKEN` is sufficient.
   `actions/download-artifact@v8`, `actions/cache@v6`, `softprops/action-gh-release@v3` (bumped from
   the Node 20-based majors GitHub deprecated). Validate workflow changes with a `workflow_dispatch`
   run before the next tag release.
+- Maven Central rate limits on shared runners: the Android job writes a Gradle init script to
+  `~/.gradle/init.d/maven-central-mirror.init.gradle` that rewrites `repo.maven.apache.org` and
+  `repo1.maven.org` to Google's Maven Central mirror
+  (`https://maven-central.storage-download.googleapis.com/maven2/`) across the root build, plugin
+  subprojects, and included builds (such as `packages/flutter_tools/gradle`, which otherwise
+  defaults `pluginManagement` to `gradlePluginPortal()` and redirects Maven Central artifacts to
+  `repo.maven.apache.org`). It also caches `~/.gradle/caches` and `~/.gradle/wrapper` with
+  `actions/cache@v6` (running `workflow_dispatch` on `master` seeds the default-branch cache so
+  subsequent tag runs can restore it).
 - Known remaining warning: the Android job still prints Flutter's "plugins that apply KGP" warning
   for `flutter_timezone`, `package_info_plus`, `share_plus`, `shared_preferences_android`,
   `wakelock_plus`, and `file_picker`. The app side is already migrated (AGP 9.1.1, no app-level

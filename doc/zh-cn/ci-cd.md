@@ -37,6 +37,13 @@ P2 使用公共导航和实际内容约束，见 [shared-ui.md](shared-ui.md)。
   `flutter doctor` 一直重试直到任务超时。`flutter doctor` 现设有 15 分钟超时。
 - 依赖链不再包含 `<experimental/coroutine>` 后，移除 `CL=/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` 兼容宏。
 - Action 版本：`actions/checkout@v7`、`actions/setup-java@v5`、`actions/upload-artifact@v7`、`actions/download-artifact@v8`、`actions/cache@v6`、`softprops/action-gh-release@v3`（从 GitHub 废弃的基于 Node 20 的 majors 升级）。在下次标签发布前用一次 `workflow_dispatch` 运行验证工作流变更。
+- 共享 runner 上的 Maven Central 限流：Android 任务会向 `~/.gradle/init.d/maven-central-mirror.init.gradle`
+  写入 Gradle 初始化脚本，在根构建、插件子项目及包含构建（例如 `packages/flutter_tools/gradle`，其默认将
+  `pluginManagement` 设为 `gradlePluginPortal()`，并将 Maven Central 工件重定向到 `repo.maven.apache.org`）
+  中将 `repo.maven.apache.org` 与 `repo1.maven.org` 重写为 Google 的 Maven Central 镜像
+  （`https://maven-central.storage-download.googleapis.com/maven2/`）。同时通过 `actions/cache@v6` 缓存
+  `~/.gradle/caches` 与 `~/.gradle/wrapper`（在 `master` 上运行一次 `workflow_dispatch` 可写入默认分支缓存，
+  供后续标签构建复用）。
 - 已知的剩余警告：Android 任务仍会为 `flutter_timezone`、`package_info_plus`、`share_plus`、`shared_preferences_android`、`wakelock_plus` 和 `file_picker` 打印 Flutter 的"应用 KGP 的插件"警告。应用侧已迁移（AGP 9.1.1，无应用级 `kotlin-android`）；剩余警告只在插件侧，且截至 2026-07，即使这些插件的最新版本仍应用 KGP。彻底消除需要在每个插件都提供 Built-in Kotlin 支持后翻转为 `android.builtInKotlin=true`；尝试时要用真实的 APK/AAB 构建验证。
 
 ## 命令

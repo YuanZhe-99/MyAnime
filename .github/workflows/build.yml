@@ -60,6 +60,66 @@ jobs:
         if: steps.cache-android-aria2.outputs.cache-hit != 'true'
         run: bash tool/build_android_aria2.sh
 
+      - name: Configure Gradle Maven Central mirror
+        run: |
+          mkdir -p "$HOME/.gradle/init.d"
+          cat <<'EOF' > "$HOME/.gradle/init.d/maven-central-mirror.init.gradle"
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2/"
+          def centralHosts = ["repo.maven.apache.org", "repo1.maven.org"] as Set
+
+          def rewriteRepo = { repo ->
+              def uri = repo.url
+              if (uri != null && centralHosts.contains(uri.host?.toLowerCase(Locale.ROOT))) {
+                  repo.setUrl(mirrorUrl)
+              }
+          }
+
+          gradle.beforeSettings { settings ->
+              settings.buildscript.repositories.withType(MavenArtifactRepository).configureEach(rewriteRepo)
+              settings.pluginManagement.repositories.withType(MavenArtifactRepository).configureEach(rewriteRepo)
+              settings.dependencyResolutionManagement.repositories.withType(MavenArtifactRepository).configureEach(rewriteRepo)
+          }
+
+          gradle.settingsEvaluated { settings ->
+              def pluginRepos = settings.pluginManagement.repositories
+              if (pluginRepos.isEmpty()) {
+                  // Included builds without pluginManagement (such as flutter_tools/gradle)
+                  // default to gradlePluginPortal(), which redirects Maven Central artifacts
+                  // to repo.maven.apache.org and can hit HTTP 429 on shared CI runners.
+                  pluginRepos.google()
+                  pluginRepos.maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = mirrorUrl
+                  }
+                  pluginRepos.gradlePluginPortal()
+              } else if (!pluginRepos.withType(MavenArtifactRepository).any { it.url?.toString()?.startsWith(mirrorUrl) }) {
+                  def mirror = pluginRepos.maven {
+                      name = "GoogleMavenCentralMirror"
+                      url = mirrorUrl
+                  }
+                  pluginRepos.remove(mirror)
+                  pluginRepos.addFirst(mirror)
+              }
+              pluginRepos.withType(MavenArtifactRepository).each(rewriteRepo)
+          }
+
+          gradle.allprojects { project ->
+              project.buildscript.repositories.withType(MavenArtifactRepository).configureEach(rewriteRepo)
+              project.repositories.withType(MavenArtifactRepository).configureEach(rewriteRepo)
+          }
+          EOF
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: android-gradle-v1-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/**/*.gradle*', 'pubspec.lock') }}
+          restore-keys: |
+            android-gradle-v1-${{ env.FLUTTER_VERSION }}-
+            android-gradle-v1-
+
       - name: Build APK (full)
         run: flutter build apk --release --dart-define=FLAVOR=full
 
