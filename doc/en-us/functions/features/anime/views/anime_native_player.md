@@ -26,7 +26,8 @@ Since 1.6.5 the boundary also carries duration, play state, rate, seeking and sp
 | `AnimeNativePlayer.playOrPause` | B | Toggle. |
 | `AnimeNativePlayer.setRate` | B | Change speed. |
 | `AnimeNativePlayer.buildVideo` | B | Render the video with the app's own controls. |
-| `AnimeNativePlayer.open` | B | Begin one temporary media source. |
+| `AnimeNativePlayer.supportsNativeStart` | B | Report whether `open(..., start: ...)` honors an initial offset natively before decoding frame 0. |
+| `AnimeNativePlayer.open` | B | Begin one temporary media source, optionally starting at `start`. |
 | `AnimeNativePlayer.dispose` | B | Stop playback and release decoder resources. |
 | `_ContextFullscreenHost` | B | Wrap the build context the controls are drawn in. |
 | `_ContextFullscreenHost.isFullscreen` | B | Report fullscreen state. |
@@ -48,7 +49,8 @@ Since 1.6.5 the boundary also carries duration, play state, rate, seeking and sp
 | `MediaKitAnimePlayer.playOrPause` | B | Toggle playback. |
 | `MediaKitAnimePlayer.setRate` | B | Change speed. |
 | `MediaKitAnimePlayer.buildVideo` | B | Render the video with the app's controls. |
-| `MediaKitAnimePlayer.open` | B | Open a session-only source with its request headers and optional sidecar subtitles. |
+| `MediaKitAnimePlayer.supportsNativeStart` | B | Return `true` (`Media.start` applies `libmpv`'s `start=` option in `on_load`). |
+| `MediaKitAnimePlayer.open` | B | Open a session-only source with its request headers, optional native `start` offset, and optional sidecar subtitles. |
 | `MediaKitAnimePlayer.dispose` | B | Stop and free the player and subtitle listeners. |
 | `AnimeSubtitleTrack` | B | Represent one embedded or external subtitle track (`off`, `auto`, container track or external URI). |
 | `AnimeNativePlayer.subtitleTracks` / `activeSubtitleTrack` | B | Stream selectable and active subtitle tracks (2.0.1 Phase 2 prep). |

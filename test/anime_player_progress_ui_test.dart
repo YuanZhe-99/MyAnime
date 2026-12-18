@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -217,5 +218,191 @@ void main() {
       const JsonEncoder.withIndent('  ').convert(d.toJson()),
       contains('\n  "entries"'),
     );
+  });
+
+  testWidgets(
+    'defers resume until open completes and skips redundant seek when native start lands',
+    (tester) async {
+      await tester.runAsync(
+        () => PlaybackProgressStore.put(
+          PlaybackProgressEntry(
+            key: playbackProgressKey('a', 1),
+            animeId: 'a',
+            episode: 1,
+            positionMs: 40000,
+            durationMs: 100000,
+            updatedAt: DateTime.utc(2026, 9, 1),
+          ),
+        ),
+      );
+      final openGate = Completer<void>();
+      final player = FakeAnimePlayer()
+        ..supportsNativeStart = true
+        ..openCompleter = openGate;
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: AnimePlayerPage(
+              page: ep1,
+              animeId: 'a',
+              episode: 1,
+              resolveMedia: (_) async => media,
+              playerFactory: () => player,
+              websiteAvailable: () async => false,
+            ),
+          ),
+        );
+        for (var i = 0; i < 4; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        // Duration arrives before open() resolves: no seek yet, snackbar deferred.
+        player.emitDuration(length);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      });
+      await tester.pump();
+      expect(player.opened, 1);
+      expect(player.openedStart, const Duration(seconds: 40));
+      expect(player.seeks, isEmpty);
+      expect(find.text('Continuing from 0:40'), findsNothing);
+
+      // Once open() completes (FakeAnimePlayer placed currentPosition at start=40s),
+      // resume succeeds without emitting a redundant seek.
+      await io(tester, openGate.complete);
+      expect(player.seeks, isEmpty);
+      expect(find.text('Continuing from 0:40'), findsOneWidget);
+      await leave(tester);
+    },
+  );
+
+  testWidgets(
+    'retries dropped early resume seeks without overlapping or overwriting saved progress',
+    (tester) async {
+      await tester.runAsync(
+        () => PlaybackProgressStore.put(
+          PlaybackProgressEntry(
+            key: playbackProgressKey('a', 1),
+            animeId: 'a',
+            episode: 1,
+            positionMs: 40000,
+            durationMs: 100000,
+            updatedAt: DateTime.utc(2026, 9, 1),
+          ),
+        ),
+      );
+      final firstSeekGate = Completer<void>();
+      final player = FakeAnimePlayer()
+        ..nextSeekCompleter = firstSeekGate
+        ..dropSeeksRemaining = 2;
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            locale: const Locale('en'),
+            home: AnimePlayerPage(
+              page: ep1,
+              animeId: 'a',
+              episode: 1,
+              resolveMedia: (_) async => media,
+              playerFactory: () => player,
+              websiteAvailable: () async => false,
+            ),
+          ),
+        );
+        for (var i = 0; i < 4; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          await tester.pump();
+        }
+        player.emitDuration(length);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        // While attempt 1 is still in flight, early ticks at 1s and 6s must neither
+        // trigger overlapping seeks nor overwrite the stored 40s resume point.
+        player.emitPosition(const Duration(seconds: 1));
+        player.emitPosition(const Duration(seconds: 6));
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      });
+      expect(player.seeks, hasLength(1));
+      expect((await stored(tester)).entries['a/1']!.positionMs, 40000);
+
+      // Complete dropped attempt 1, then let the real-zone retry timers fire across 2 retries.
+      // (`_start` ran inside `runAsync` so `PlaybackProgressStore` file I/O runs on the real loop.)
+      await tester.runAsync(() async {
+        firstSeekGate.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+      });
+      await tester.pump();
+      expect(player.seeks, hasLength(2));
+      expect((await stored(tester)).entries['a/1']!.positionMs, 40000);
+
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 700)),
+      );
+      await tester.pump();
+      expect(player.seeks, hasLength(3));
+      expect(player.currentPosition, const Duration(seconds: 40));
+
+      // No further retries once landed.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 750)),
+      );
+      await tester.pump();
+      expect(player.seeks, hasLength(3));
+      await leave(tester);
+    },
+  );
+
+  testWidgets('Start over cancels pending resume retries', (tester) async {
+    await tester.runAsync(
+      () => PlaybackProgressStore.put(
+        PlaybackProgressEntry(
+          key: playbackProgressKey('a', 1),
+          animeId: 'a',
+          episode: 1,
+          positionMs: 40000,
+          durationMs: 100000,
+          updatedAt: DateTime.utc(2026, 9, 1),
+        ),
+      ),
+    );
+    final player = FakeAnimePlayer()..dropSeeksRemaining = 5;
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: const Locale('en'),
+          home: AnimePlayerPage(
+            page: ep1,
+            animeId: 'a',
+            episode: 1,
+            resolveMedia: (_) async => media,
+            playerFactory: () => player,
+            websiteAvailable: () async => false,
+          ),
+        ),
+      );
+      for (var i = 0; i < 4; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await tester.pump();
+      }
+      player.emitDuration(length);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(player.seeks, [const Duration(seconds: 40)]);
+    await tester.tap(find.text('Start over'));
+    await tester.pump();
+    expect(player.seeks, [const Duration(seconds: 40), Duration.zero]);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 750)),
+    );
+    await tester.pump();
+    expect(player.seeks, hasLength(2));
+    await leave(tester);
   });
 }

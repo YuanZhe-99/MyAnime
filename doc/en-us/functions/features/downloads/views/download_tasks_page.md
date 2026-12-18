@@ -1,6 +1,6 @@
 # lib/features/downloads/views/download_tasks_page.dart
 
-Dedicated download-queue sub-page under Management (`/downloads`, gated by `DownloadCapability.isSupported`). Displays live aggregate speed, a one-tap **Clear completed** bar (removing completed task rows without touching media files), active/paused/completed/failed task controls, scannable anime+season+episode headlines with small release filenames underneath, manual magnet/HTTP creation, and direct AppBar shortcuts to `MediaLibraryPage` and `DownloadSettingsPage`.
+Dedicated download-queue sub-page under Management (`/downloads`, gated by `DownloadCapability.isSupported`). Displays the shared collapsible `LibraryTransferTray` (even when the download queue is empty, keeping active/failed SMB transfers visible and retryable), aggregate active download + transfer count in the AppBar, live aggregate speed, a one-tap **Clear completed** bar (removing completed task rows without touching media files), active/paused/completed/failed task controls, scannable anime+season+episode headlines with small release filenames underneath, manual magnet/HTTP creation, and direct AppBar shortcuts to `MediaLibraryPage` and `DownloadSettingsPage`.
 
 ## Declarations
 

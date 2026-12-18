@@ -26,7 +26,8 @@
 | `AnimeNativePlayer.playOrPause` | B | 切换播放与暂停 |
 | `AnimeNativePlayer.setRate` | B | 改变播放速度 |
 | `AnimeNativePlayer.buildVideo` | B | 以应用自己的控件渲染视频 |
-| `AnimeNativePlayer.open` | B | 打开临时媒体来源，不自动连播 |
+| `AnimeNativePlayer.supportsNativeStart` | B | 报告 `open(..., start: ...)` 是否在解码第 0 帧前原生应用起始偏移 |
+| `AnimeNativePlayer.open` | B | 打开临时媒体来源，可选指定 `start` 起始偏移，不自动连播 |
 | `AnimeNativePlayer.dispose` | B | 停止播放并释放资源 |
 | `_ContextFullscreenHost` | B | 包装绘制控件所在的 build context |
 | `_ContextFullscreenHost.isFullscreen` | B | 报告全屏状态 |
@@ -48,7 +49,8 @@
 | `MediaKitAnimePlayer.playOrPause` | B | 切换播放 |
 | `MediaKitAnimePlayer.setRate` | B | 改变播放速度 |
 | `MediaKitAnimePlayer.buildVideo` | B | 以应用的控件渲染视频 |
-| `MediaKitAnimePlayer.open` | B | 携带临时请求头与可选外挂字幕开始播放 |
+| `MediaKitAnimePlayer.supportsNativeStart` | B | 返回 `true`（`Media.start` 在 `libmpv` 的 `on_load` 钩子中应用 `start=`） |
+| `MediaKitAnimePlayer.open` | B | 携带临时请求头、可选原生 `start` 偏移与可选外挂字幕开始播放 |
 | `MediaKitAnimePlayer.dispose` | B | 停止并释放原生播放器及字幕监听 |
 | `AnimeSubtitleTrack` | B | 表示单条内嵌或外挂字幕轨（关闭、自动、封装内轨或外部路径） |
 | `AnimeNativePlayer.subtitleTracks` / `activeSubtitleTrack` | B | 推送可选与当前激活的字幕轨流（2.0.1 第二阶段准备） |

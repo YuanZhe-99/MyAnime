@@ -44,6 +44,8 @@ class MyAnimeDownloadService extends ChangeNotifier {
   final Aria2ProcessManager _aria2Process = Aria2ProcessManager();
   Aria2RpcClient? _remoteClient;
   DownloadConfigStore? _configStore;
+  LibraryTransferStore? _transferStore;
+  Future<void> _transferPersistChain = Future<void>.value();
   DownloadManager? _manager;
   MediaLibraryHub? _hub;
   StreamSubscription<DownloadManagerState>? _sub;
@@ -118,7 +120,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   /// All currently mounted libraries (primary local, extra local folders, and synced SMB shares).
   List<MountedMediaLibrary> get libraries => _hub?.libraries ?? const [];
 
-  /// All active and recent in-memory background library-to-library copy/move tasks.
+  /// All active and recent background library-to-library copy/move tasks (unfinished and failed items persist locally).
   List<LibraryTransferTask> get libraryTransfers =>
       List.unmodifiable(_libraryTransfers);
 
@@ -180,7 +182,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   }
 
   /// Purpose: Inject a prebuilt `DownloadManager`, optional `MediaLibraryHub`, and `DownloadSettings` for deterministic tests.
-  /// Inputs: Test `manager`, optional `hub`, optional `stagingDir`, `privateBinDir`, `settings`, `engineStatus` and `rootDisplay`.
+  /// Inputs: Test `manager`, optional `hub`, optional `stateDir` (enables `library_transfers.json` persistence when provided), optional `stagingDir`, `privateBinDir`, `settings`, `engineStatus` and `rootDisplay`.
   /// Returns: None.
   /// Side effects: Replaces internal state and subscribes to `manager.updates`.
   /// Notes: Call `debugResetForTesting()` in test tearDown.
@@ -188,6 +190,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
   void debugConfigureForTesting({
     required DownloadManager manager,
     MediaLibraryHub? hub,
+    Directory? stateDir,
     Directory? stagingDir,
     Directory? privateBinDir,
     DownloadSettings settings = const DownloadSettings(),
@@ -201,6 +204,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _sub?.cancel();
     _manager = manager;
     _hub = hub;
+    _stateDir = stateDir;
+    _transferStore = stateDir != null ? LibraryTransferStore(stateDir) : null;
+    _transferPersistChain = Future<void>.value();
     _stagingDir = stagingDir ?? manager.stagingRoot;
     _privateBinDir = privateBinDir;
     _settings = settings;
@@ -221,6 +227,22 @@ class MyAnimeDownloadService extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Purpose: Load persisted `library_transfers.json` into memory during tests.
+  /// Inputs: None.
+  /// Returns: Completion after restoration.
+  /// Side effects: Populates `_libraryTransfers` (marking interrupted active items as `failed`) and notifies listeners.
+  /// Notes: Test-only helper.
+  @visibleForTesting
+  Future<void> debugLoadPersistedTransfers() => _loadPersistedLibraryTransfers();
+
+  /// Purpose: Wait for any queued `library_transfers.json` writes to finish during tests.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: None beyond awaiting pending disk writes.
+  /// Notes: Test-only helper.
+  @visibleForTesting
+  Future<void> debugFlushPersistedTransfers() => _transferPersistChain;
+
   /// Purpose: Reset singleton test state between test cases.
   /// Inputs: None.
   /// Returns: Completion.
@@ -233,6 +255,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
     _manager = null;
     _hub = null;
     _configStore = null;
+    _transferStore = null;
+    _transferPersistChain = Future<void>.value();
+    _stateDir = null;
     _stagingDir = null;
     _privateBinDir = null;
     _settings = const DownloadSettings();
@@ -282,10 +307,12 @@ class MyAnimeDownloadService extends ChangeNotifier {
       _indexCacheDir = indexCacheDir;
       _privateBinDir = privateBinDir;
       _configStore = DownloadConfigStore(stateDir);
+      _transferStore = LibraryTransferStore(stateDir);
       _settings = await _configStore!.load();
 
       _hub = MediaLibraryHub(mirrorCacheDir: indexCacheDir);
       await _mountAllLibraries();
+      await _loadPersistedLibraryTransfers();
 
       final targetLib = _resolveDownloadTargetLibrary();
       final targetFs =
@@ -304,14 +331,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
         manageInternalLibrary: false,
         isRemoteAria2: _settings.engineMode == DownloadEngineMode.remoteRpc,
         autoOrganize: _settings.autoOrganize,
-        onEntryOrganized: (entry) async {
-          final destId = entry.libraryId.isNotEmpty
-              ? entry.libraryId
-              : (_resolveDownloadTargetLibrary()?.profile.id ??
-                    'local_default');
-          await _hub?.recordEntry(destId, entry);
-          notifyListeners();
-        },
+        onEntryOrganized: handleOrganizedEntry,
       );
       _manager = manager;
       await manager.initialize();
@@ -492,56 +512,132 @@ class MyAnimeDownloadService extends ChangeNotifier {
     // 3. Synced SMB shares (`media_sources.json`), paired with device-local passwords.
     final synced = await MediaSourcesStore.load();
     for (final src in synced.sources.values) {
-      final profile = src.toLibraryProfile();
-      final pwd = _settings.smbPasswords[src.id];
-      DownloadFilesystem? smbFs;
-      var online = false;
-      String? msg;
-      if (profile.enabled) {
-        final needsPwd =
-            profile.smb?.username != null &&
-            profile.smb!.username!.isNotEmpty &&
-            (pwd == null || pwd.isEmpty);
-        if (needsPwd) {
-          msg = 'Password needed on this device';
-        } else {
-          try {
-            smbFs = await SmbConnector.connect(profile.smb!, password: pwd);
-            online = true;
-          } catch (e) {
-            msg = '$e';
-          }
-        }
-      }
-      try {
-        await hub.mount(
-          profile: profile,
-          filesystem: smbFs,
-          online: online,
-          statusMessage: msg,
-        );
-      } catch (error) {
-        await hub.mount(
-          profile: profile,
-          filesystem: null,
-          online: false,
-          statusMessage: '$error',
-        );
-      }
+      await _connectAndMountSmbLibrary(src.toLibraryProfile());
     }
   }
 
+  Future<void> _connectAndMountSmbLibrary(MediaLibraryProfile profile) async {
+    final hub = _hub;
+    if (hub == null) return;
+    final pwd = _settings.smbPasswords[profile.id];
+    DownloadFilesystem? smbFs;
+    var online = false;
+    String? msg;
+    if (profile.enabled) {
+      final needsPwd =
+          profile.smb?.username != null &&
+          profile.smb!.username!.isNotEmpty &&
+          (pwd == null || pwd.isEmpty);
+      if (needsPwd) {
+        msg = 'Password needed on this device';
+      } else if (profile.smb != null) {
+        try {
+          smbFs = await SmbConnector.connect(profile.smb!, password: pwd);
+          online = true;
+        } catch (e) {
+          msg = '$e';
+        }
+      }
+    }
+    try {
+      await hub.mount(
+        profile: profile,
+        filesystem: smbFs,
+        online: online,
+        statusMessage: msg,
+      );
+    } catch (error) {
+      await hub.mount(
+        profile: profile,
+        filesystem: null,
+        online: false,
+        statusMessage: '$error',
+      );
+    }
+  }
+
+  Future<void> _remountSmbLibraryIfOffline(String libraryId) async {
+    final hub = _hub;
+    if (hub == null) return;
+    final existing = hub.libraryById(libraryId);
+    if (existing == null ||
+        existing.online ||
+        !existing.profile.enabled ||
+        existing.profile.readOnly ||
+        existing.profile.kind != MediaLibraryKind.smb) {
+      return;
+    }
+    await _connectAndMountSmbLibrary(existing.profile);
+    notifyListeners();
+  }
+
+  /// Purpose: Resolve the local landing library used by `DownloadManager` for newly finished downloads.
+  /// Inputs: None.
+  /// Returns: Writable online non-SMB preferred library, or `local_default` when the preferred target is SMB or unavailable.
+  /// Side effects: None.
+  /// Notes: SMB targets always land in `local_default` first and then move asynchronously via `LibraryTransferTask` so a failed/interrupted upload can never lose a finished download.
   MountedMediaLibrary? _resolveDownloadTargetLibrary() {
     final hub = _hub;
     if (hub == null) return null;
     final preferred = hub.libraryById(_settings.defaultTargetLibraryId);
     if (preferred != null &&
+        preferred.profile.kind != MediaLibraryKind.smb &&
         preferred.online &&
         !preferred.profile.readOnly &&
         preferred.filesystem != null) {
       return preferred;
     }
     return hub.libraryById('local_default');
+  }
+
+  /// Purpose: Return the configured SMB default target library for post-download background transfer, even when currently offline.
+  /// Inputs: None.
+  /// Returns: Enabled writable SMB `MountedMediaLibrary`, or null when the default target is local.
+  /// Side effects: None.
+  /// Notes: Returning offline SMB profiles lets finished downloads record a retryable failed transfer after landing safely in `local_default`.
+  MountedMediaLibrary? _resolveRemotePostTransferTarget() {
+    final hub = _hub;
+    if (hub == null) return null;
+    final preferred = hub.libraryById(_settings.defaultTargetLibraryId);
+    if (preferred != null &&
+        preferred.profile.kind == MediaLibraryKind.smb &&
+        preferred.profile.enabled &&
+        !preferred.profile.readOnly) {
+      return preferred;
+    }
+    return null;
+  }
+
+  /// Purpose: Record a newly organized entry into its hub library and, when a downloaded entry landed in `local_default` while the default target is SMB, queue a verified move to SMB.
+  /// Inputs: Organized `LocalLibraryEntry`.
+  /// Returns: Completion after recording (and best-effort queuing any follow-up SMB move).
+  /// Side effects: Persists target library's `.myanime_index.db`, may append a persisted `LibraryTransferTask`, and notifies listeners.
+  /// Notes: Throws if `hub.recordEntry` fails so `DownloadManager` retains staging files; follow-up SMB queue errors are caught so the already-saved local copy is never rolled back or reported failed.
+  @visibleForTesting
+  Future<void> handleOrganizedEntry(LocalLibraryEntry entry) async {
+    final destId = entry.libraryId.isNotEmpty
+        ? entry.libraryId
+        : (_resolveDownloadTargetLibrary()?.profile.id ?? 'local_default');
+    await _hub?.recordEntry(destId, entry);
+    if (entry.origin == LocalMediaOrigin.downloaded &&
+        destId == 'local_default') {
+      final remoteTarget = _resolveRemotePostTransferTarget();
+      if (remoteTarget != null && remoteTarget.profile.id != destId) {
+        try {
+          await _enqueueOrRecordDownloadTransfer(
+            entry: entry,
+            targetLib: remoteTarget,
+          );
+        } catch (e) {
+          _recordFailedDownloadTransfer(
+            entry: entry,
+            targetLib: remoteTarget,
+            error: '$e',
+          );
+        }
+      }
+    }
+    notifyListeners();
   }
 
   /// Purpose: Reload all mounted local and synced SMB libraries (e.g. after WebDAV sync or credential change).
@@ -1763,7 +1859,13 @@ class MyAnimeDownloadService extends ChangeNotifier {
     await ensureInitialized();
     final mgr = _manager;
     if (mgr == null) return (stagingRemoved: 0, missingPruned: 0);
-    final staging = await mgr.cleanupOrphanStaging();
+    final preserveDirs = {
+      for (final t in _libraryTransfers)
+        if (t.isActive) 'transfer_${t.id}',
+    };
+    final staging = await mgr.cleanupOrphanStaging(
+      preserveDirectoryNames: preserveDirs,
+    );
     var pruned = 0;
     if (_hub != null) {
       pruned += await _hub!.pruneMissingEntries();
@@ -2006,10 +2108,293 @@ class MyAnimeDownloadService extends ChangeNotifier {
 
   // ── Background Library-to-Library Copy / Move Queue ──────────────────────────
 
+  void _persistLibraryTransfers() {
+    final store = _transferStore;
+    if (store == null) return;
+    final snapshot = List<LibraryTransferTask>.of(_libraryTransfers);
+    _transferPersistChain = _transferPersistChain.then((_) async {
+      try {
+        await store.save(snapshot);
+      } catch (_) {}
+    });
+  }
+
+  /// Purpose: Restore persisted unfinished/failed library transfers on startup without auto-starting them.
+  /// Inputs: None.
+  /// Returns: Completion.
+  /// Side effects: Replaces `_libraryTransfers`, converts interrupted `queued`/`transferring` tasks to `failed`, prunes entries whose source no longer exists in an online library, persists changes, and notifies listeners.
+  /// Notes: Must run after `_mountAllLibraries()` and before `DownloadManager.initialize()`.
+  Future<void> _loadPersistedLibraryTransfers() async {
+    final store = _transferStore;
+    if (store == null) return;
+    final loaded = await store.load();
+    if (loaded.isEmpty) return;
+
+    final now = DateTime.now().toUtc();
+    final restored = <LibraryTransferTask>[];
+    var changed = false;
+    for (final task in loaded) {
+      if (!task.isActive && task.status != LibraryTransferStatus.failed) {
+        changed = true;
+        continue;
+      }
+      final sourceLib = _hub?.libraryById(task.sourceLibraryId);
+      final isFallbackPrimary =
+          task.sourceLibraryId == 'local_default' && _primaryRootFallback;
+      if (sourceLib != null && sourceLib.online && !isFallbackPrimary) {
+        final stillPresent =
+            sourceLib.indexDb.byId(task.sourceEntry.id) != null ||
+            sourceLib.indexDb.byPath(task.sourceEntry.media.relativePath) !=
+                null;
+        if (!stillPresent) {
+          changed = true;
+          if (task.pendingTargetPaths.isNotEmpty) {
+            unawaited(_cleanupPendingTargetPathsForTask(task));
+          }
+          continue;
+        }
+      }
+      if (task.isActive) {
+        restored.add(
+          task.copyWith(
+            status: LibraryTransferStatus.failed,
+            transferredBytes: 0,
+            speedBytesPerSec: 0,
+            error: interruptedLibraryTransferError,
+            updatedAt: now,
+          ),
+        );
+        changed = true;
+      } else {
+        restored.add(task);
+      }
+    }
+
+    _libraryTransfers
+      ..clear()
+      ..addAll(restored);
+    if (changed) {
+      _persistLibraryTransfers();
+    }
+    notifyListeners();
+  }
+
+  static String _normRel(String relativePath) =>
+      relativePath.replaceAll('\\', '/').toLowerCase();
+
+  static bool _isPathIndexedInEntries(
+    Iterable<LocalLibraryEntry> entries,
+    String relativePath,
+  ) {
+    final target = _normRel(relativePath);
+    for (final entry in entries) {
+      if (_normRel(entry.media.relativePath) == target) return true;
+      for (final sub in entry.media.subtitles) {
+        if (_normRel(sub.relativePath) == target) return true;
+      }
+    }
+    return false;
+  }
+
+  bool _isPathProtectedByOtherPending(
+    String transferId,
+    String targetLibraryId,
+    String relativePath,
+  ) {
+    final target = _normRel(relativePath);
+    for (final item in _pendingIndexes.entries) {
+      if (item.key == transferId) continue;
+      if (item.value.$1.profile.id != targetLibraryId) continue;
+      if (_isPathIndexedInEntries([item.value.$2], target)) return true;
+    }
+    for (final task in _libraryTransfers) {
+      if (task.id == transferId) continue;
+      if (task.targetLibraryId != targetLibraryId) continue;
+      if (task.pendingTargetPaths.any((p) => _normRel(p) == target)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  Future<List<LocalLibraryEntry>?> _loadRemoteIndexEntries(
+    MountedMediaLibrary targetLib,
+    DownloadFilesystem targetFs,
+  ) async {
+    try {
+      final probe = LibraryIndexDb(
+        libraryId: targetLib.profile.id,
+        libraryName: targetLib.profile.name,
+        readOnly: true,
+      );
+      await probe.load(targetFs);
+      return probe.entries;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Purpose: Detect and delete an unindexed remnant file at `relativePath` on `targetFs` before overwriting or after a failed/dismissed transfer.
+  /// Inputs: Owning `transferId`, `targetLib`, `targetFs`, `relativePath`, optional `expectedSize`, `allowSameSize` (`true` only for paths previously written by this same transfer), and lazy `getRemoteEntries` loader.
+  /// Returns: `true` if `relativePath` no longer needs cleanup (absent, already indexed/protected, or deleted), `false` if it still exists and could not be verified/deleted.
+  /// Side effects: Reads a read-only remote index probe when the candidate exists and deletes unindexed remnant files on `targetFs`.
+  /// Notes: Never deletes a file indexed in `targetLib.indexDb`, in the remote root index, or referenced by another transfer's pending paths.
+  Future<bool> _tryDeleteUnindexedRemnant({
+    required String transferId,
+    required MountedMediaLibrary targetLib,
+    required DownloadFilesystem targetFs,
+    required String relativePath,
+    int? expectedSize,
+    required bool allowSameSize,
+    required Future<List<LocalLibraryEntry>?> Function() getRemoteEntries,
+  }) async {
+    bool fileExists;
+    try {
+      fileExists = await targetFs.exists(relativePath);
+    } catch (_) {
+      return false;
+    }
+    if (!fileExists) return true;
+    // For paths previously uploaded by *this* transfer (`allowSameSize == true`), rely on
+    // the authoritative remote index probe rather than `targetLib.indexDb`, because a failed
+    // `hub.recordEntry` leaves an unsaved `upsert` in memory inside `targetLib.indexDb`.
+    if ((!allowSameSize &&
+            _isPathIndexedInEntries(targetLib.indexDb.entries, relativePath)) ||
+        _isPathProtectedByOtherPending(
+          transferId,
+          targetLib.profile.id,
+          relativePath,
+        )) {
+      return true;
+    }
+    final remoteEntries = await getRemoteEntries();
+    if (remoteEntries == null) return false;
+    if (_isPathIndexedInEntries(remoteEntries, relativePath)) return true;
+
+    if (!allowSameSize && expectedSize != null && expectedSize > 0) {
+      int actualSize;
+      try {
+        actualSize = await targetFs.fileSize(relativePath);
+      } catch (_) {
+        return false;
+      }
+      if (actualSize == expectedSize) return true;
+    }
+
+    try {
+      await targetFs.deleteFile(relativePath);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _cleanupPendingTargetPathsForTask(
+    LibraryTransferTask task,
+  ) async {
+    if (task.pendingTargetPaths.isEmpty) return;
+    final targetLib = _hub?.libraryById(task.targetLibraryId);
+    final targetFs = targetLib?.filesystem;
+    if (targetLib == null ||
+        !targetLib.online ||
+        targetLib.profile.readOnly ||
+        targetFs == null) {
+      return;
+    }
+    var remoteLoaded = false;
+    List<LocalLibraryEntry>? remoteEntries;
+    Future<List<LocalLibraryEntry>?> getRemoteEntries() async {
+      if (!remoteLoaded) {
+        remoteLoaded = true;
+        remoteEntries = await _loadRemoteIndexEntries(targetLib, targetFs);
+      }
+      return remoteEntries;
+    }
+
+    for (final relPath in task.pendingTargetPaths) {
+      await _tryDeleteUnindexedRemnant(
+        transferId: task.id,
+        targetLib: targetLib,
+        targetFs: targetFs,
+        relativePath: relPath,
+        allowSameSize: true,
+        getRemoteEntries: getRemoteEntries,
+      );
+    }
+  }
+
+  Future<void> _enqueueOrRecordDownloadTransfer({
+    required LocalLibraryEntry entry,
+    required MountedMediaLibrary targetLib,
+  }) async {
+    for (final existing in _libraryTransfers) {
+      if ((existing.isActive ||
+              existing.status == LibraryTransferStatus.failed) &&
+          existing.sourceEntry.id == entry.id &&
+          existing.targetLibraryId == targetLib.profile.id) {
+        return;
+      }
+    }
+    final sourceLib = _hub?.libraryById(entry.libraryId);
+    if (sourceLib != null &&
+        sourceLib.online &&
+        sourceLib.filesystem != null &&
+        targetLib.online &&
+        targetLib.filesystem != null &&
+        !targetLib.profile.readOnly) {
+      await enqueueLibraryTransfer(
+        entry: entry,
+        targetLibraryId: targetLib.profile.id,
+        deleteSourceAfterCopy: true,
+      );
+      return;
+    }
+    final detail = targetLib.statusMessage?.trim();
+    final error = (detail != null && detail.isNotEmpty)
+        ? '$offlineLibraryTransferError\n$detail'
+        : offlineLibraryTransferError;
+    _recordFailedDownloadTransfer(
+      entry: entry,
+      targetLib: targetLib,
+      error: error,
+    );
+  }
+
+  void _recordFailedDownloadTransfer({
+    required LocalLibraryEntry entry,
+    required MountedMediaLibrary targetLib,
+    required String error,
+  }) {
+    final sourceLib = _hub?.libraryById(entry.libraryId);
+    final now = DateTime.now().toUtc();
+    final totalHint =
+        entry.media.sizeBytes +
+        entry.media.subtitles.fold<int>(0, (s, sub) => s + sub.sizeBytes);
+    final task = LibraryTransferTask(
+      id: 'ltx_${now.microsecondsSinceEpoch}_${++_transferSeq}',
+      sourceEntry: entry,
+      sourceLibraryId: sourceLib?.profile.id ?? entry.libraryId,
+      sourceLibraryName:
+          sourceLib?.profile.name ??
+          (entry.libraryName.isNotEmpty ? entry.libraryName : 'Local'),
+      targetLibraryId: targetLib.profile.id,
+      targetLibraryName: targetLib.profile.name,
+      deleteSourceAfterCopy: !(sourceLib?.profile.readOnly ?? false),
+      status: LibraryTransferStatus.failed,
+      totalBytes: totalHint,
+      error: error,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _libraryTransfers.insert(0, task);
+    _persistLibraryTransfers();
+    _syncAndroidForegroundService(_state);
+  }
+
   /// Purpose: Enqueue a background copy (or move) of one indexed entry (video + sidecar subtitles) into another writable mounted library.
   /// Inputs: Source `entry`, `targetLibraryId`, and optional `deleteSourceAfterCopy` (default `false`).
   /// Returns: Created or existing active `LibraryTransferTask`.
-  /// Side effects: Starts the non-blocking background transfer queue, updates target `.myanime_index.db` on completion, and keeps Android foreground service active.
+  /// Side effects: Starts the non-blocking background transfer queue, persists active/failed jobs locally, updates target `.myanime_index.db` on completion, and keeps Android foreground service active.
   /// Notes: Safe to close any picker dialog immediately; progress is tracked in `libraryTransfers`.
   Future<LibraryTransferTask> enqueueLibraryTransfer({
     required LocalLibraryEntry entry,
@@ -2066,6 +2451,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
       updatedAt: now,
     );
     _libraryTransfers.insert(0, task);
+    _persistLibraryTransfers();
     _syncAndroidForegroundService(_state);
     notifyListeners();
     unawaited(_pumpLibraryTransferQueue());
@@ -2117,17 +2503,26 @@ class MyAnimeDownloadService extends ChangeNotifier {
         speedBytesPerSec: 0,
         updatedAt: DateTime.now().toUtc(),
       );
+      _persistLibraryTransfers();
       _syncAndroidForegroundService(_state);
       notifyListeners();
     }
   }
 
-  /// Purpose: Retry a failed or canceled library transfer task.
+  /// Purpose: Retry a failed or canceled library transfer task directly from its source library.
   /// Inputs: `transferId`.
   /// Returns: Completion.
-  /// Side effects: Resets status to `queued` and restarts the background transfer queue.
-  /// Notes: No-op for active or already-completed tasks.
+  /// Side effects: Attempts to reconnect an offline SMB target library, resets status to `queued`, persists state, and restarts the background transfer queue.
+  /// Notes: No-op for active or already-completed tasks. Never replaces an already-online target mount so `_pendingIndexes` reuse stays intact.
   Future<void> retryLibraryTransfer(String transferId) async {
+    final initialIdx = _libraryTransfers.indexWhere((t) => t.id == transferId);
+    if (initialIdx < 0) return;
+    final initialTask = _libraryTransfers[initialIdx];
+    if (initialTask.status != LibraryTransferStatus.failed &&
+        initialTask.status != LibraryTransferStatus.canceled) {
+      return;
+    }
+    await _remountSmbLibraryIfOffline(initialTask.targetLibraryId);
     final idx = _libraryTransfers.indexWhere((t) => t.id == transferId);
     if (idx < 0) return;
     final task = _libraryTransfers[idx];
@@ -2143,34 +2538,53 @@ class MyAnimeDownloadService extends ChangeNotifier {
       clearError: true,
       updatedAt: DateTime.now().toUtc(),
     );
+    _persistLibraryTransfers();
     _syncAndroidForegroundService(_state);
     notifyListeners();
     unawaited(_pumpLibraryTransferQueue());
   }
 
-  /// Purpose: Dismiss one finished transfer record from the Media Library progress tray.
+  /// Purpose: Dismiss one finished transfer record from the transfer tray and best-effort clean up any unindexed destination remnants for failed/canceled jobs.
   /// Inputs: `transferId`.
   /// Returns: None.
-  /// Side effects: Removes terminal task and notifies UI.
+  /// Side effects: Removes terminal task, schedules remnant cleanup for failed/canceled items, persists queue, and notifies UI.
   /// Notes: Active tasks must be canceled first.
   void dismissLibraryTransfer(String transferId) {
-    if (_libraryTransfers.any((t) => t.id == transferId && t.isTerminal)) {
-      _pendingIndexes.remove(transferId);
+    final removed = _libraryTransfers
+        .where((t) => t.id == transferId && t.isTerminal)
+        .toList();
+    if (removed.isEmpty) return;
+    for (final task in removed) {
+      _pendingIndexes.remove(task.id);
+      if ((task.status == LibraryTransferStatus.failed ||
+              task.status == LibraryTransferStatus.canceled) &&
+          task.pendingTargetPaths.isNotEmpty) {
+        unawaited(_cleanupPendingTargetPathsForTask(task));
+      }
     }
     _libraryTransfers.removeWhere((t) => t.id == transferId && t.isTerminal);
+    _persistLibraryTransfers();
     notifyListeners();
   }
 
-  /// Purpose: Clear all completed, failed, and canceled transfer records from the Media Library progress tray.
+  /// Purpose: Clear all completed, failed, and canceled transfer records from the transfer tray and best-effort clean up unindexed remnants of failed/canceled jobs.
   /// Inputs: None.
   /// Returns: None.
-  /// Side effects: Prunes terminal entries and notifies UI.
+  /// Side effects: Prunes terminal entries, schedules remnant cleanup, persists queue, and notifies UI.
   /// Notes: Active/queued transfers stay untouched.
   void clearFinishedLibraryTransfers() {
-    for (final t in _libraryTransfers.where((t) => t.isTerminal)) {
+    final removed = _libraryTransfers.where((t) => t.isTerminal).toList();
+    if (removed.isEmpty) return;
+    for (final t in removed) {
       _pendingIndexes.remove(t.id);
+      if ((t.status == LibraryTransferStatus.failed ||
+              t.status == LibraryTransferStatus.canceled) &&
+          t.pendingTargetPaths.isNotEmpty) {
+        unawaited(_cleanupPendingTargetPathsForTask(t));
+      }
     }
     _libraryTransfers.removeWhere((t) => t.isTerminal);
+    _persistLibraryTransfers();
     notifyListeners();
   }
 
@@ -2202,11 +2616,11 @@ class MyAnimeDownloadService extends ChangeNotifier {
     }
   }
 
-  /// Purpose: Transfer media and verify publication before source cleanup.
+  /// Purpose: Transfer media, clean unindexed remnants, and verify publication before source cleanup.
   /// Inputs: Queued transfer ID.
   /// Returns: None.
-  /// Side effects: Copies files, publishes the index and optionally removes source files.
-  /// Notes: A retry can reuse a verified copy on the same mount.
+  /// Side effects: Deletes stale unindexed remnants, copies files, tracks pending target paths, publishes the index, and optionally removes source files.
+  /// Notes: A same-session retry reuses a verified copy on the same mount; failed uploads before index publication are deleted best-effort immediately and tracked for retry/dismiss cleanup if unreachable.
   Future<void> _executeLibraryTransfer(String transferId) async {
     final startTask = _libraryTransfers
         .where((t) => t.id == transferId)
@@ -2221,6 +2635,7 @@ class MyAnimeDownloadService extends ChangeNotifier {
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
       return;
     }
 
@@ -2244,12 +2659,16 @@ class MyAnimeDownloadService extends ChangeNotifier {
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
       return;
     }
 
     final sourceFs = sourceLib.filesystem!;
     final targetFs = targetLib.filesystem!;
     Directory? tempDir;
+    final uploadedPaths = <String>[];
+    var enteredIndexPublication = false;
+    var indexPublished = false;
 
     try {
       _updateTransfer(
@@ -2262,9 +2681,14 @@ class MyAnimeDownloadService extends ChangeNotifier {
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
 
-      // Refresh sibling sidecar subtitles best-effort before copying.
-      var entry = startTask.sourceEntry;
+      // Reload latest entry metadata (including playback progress saved while waiting locally)
+      // and refresh sibling sidecar subtitles best-effort before copying.
+      var entry =
+          sourceLib.indexDb.byId(startTask.sourceEntry.id) ??
+          sourceLib.indexDb.byPath(startTask.sourceEntry.media.relativePath) ??
+          startTask.sourceEntry;
       try {
         entry = await hub.refreshEntrySubtitles(entry);
       } catch (_) {}
@@ -2443,6 +2867,43 @@ class MyAnimeDownloadService extends ChangeNotifier {
       if (pending != null && identical(pending.$1, targetLib)) {
         copiedEntry = pending.$2;
       } else {
+        var remoteLoaded = false;
+        List<LocalLibraryEntry>? remoteEntries;
+        Future<List<LocalLibraryEntry>?> getRemoteEntries() async {
+          if (!remoteLoaded) {
+            remoteLoaded = true;
+            remoteEntries = await _loadRemoteIndexEntries(targetLib, targetFs);
+          }
+          return remoteEntries;
+        }
+
+        // Clean up any unindexed destination remnants left by a prior failed/interrupted attempt
+        // (e.g. after app restart when `_pendingIndexes` is gone, or partial files from a crash).
+        if (startTask.pendingTargetPaths.isNotEmpty) {
+          final retained = <String>[];
+          for (final oldPath in startTask.pendingTargetPaths) {
+            final cleared = await _tryDeleteUnindexedRemnant(
+              transferId: transferId,
+              targetLib: targetLib,
+              targetFs: targetFs,
+              relativePath: oldPath,
+              allowSameSize: true,
+              getRemoteEntries: getRemoteEntries,
+            );
+            if (!cleared) retained.add(oldPath);
+          }
+          if (retained.length != startTask.pendingTargetPaths.length) {
+            _updateTransfer(
+              transferId,
+              (t) => t.copyWith(
+                pendingTargetPaths: List.unmodifiable(retained),
+                updatedAt: DateTime.now().toUtc(),
+              ),
+            );
+            _persistLibraryTransfers();
+          }
+        }
+
         String localVideoPathToImport;
         final localSubSources = <({LocalSubtitleFile sub, String localPath})>[];
 
@@ -2497,6 +2958,17 @@ class MyAnimeDownloadService extends ChangeNotifier {
           throw const TransferCanceledException();
         }
 
+        // Remove any truncated/mismatched unindexed remnant sitting at the exact planned video path.
+        await _tryDeleteUnindexedRemnant(
+          transferId: transferId,
+          targetLib: targetLib,
+          targetFs: targetFs,
+          relativePath: plan.relativePath,
+          expectedSize: videoSize,
+          allowSameSize: false,
+          getRemoteEntries: getRemoteEntries,
+        );
+
         // Import video into target library.
         final finalVideoRel = await importWithCancel(
           targetFs,
@@ -2506,6 +2978,18 @@ class MyAnimeDownloadService extends ChangeNotifier {
           moveSource: needsTempStage,
           onProgress: (done, _) => reportProgress(done),
         );
+        uploadedPaths.add(finalVideoRel);
+        _updateTransfer(
+          transferId,
+          (t) => t.copyWith(
+            pendingTargetPaths: List.unmodifiable({
+              ...t.pendingTargetPaths,
+              finalVideoRel,
+            }),
+            updatedAt: DateTime.now().toUtc(),
+          ),
+        );
+        _persistLibraryTransfers();
         completedOffset += videoSize;
         reportProgress(0);
 
@@ -2519,14 +3003,41 @@ class MyAnimeDownloadService extends ChangeNotifier {
           if (_canceledTransferIds.contains(transferId)) {
             throw const TransferCanceledException();
           }
+          final subDir = finalVideoDir == '.' ? '' : finalVideoDir;
+          final cleanSubName = sanitizeFileName(item.sub.fileName);
+          final plannedSubRel = subDir.isEmpty
+              ? cleanSubName
+              : '$subDir/$cleanSubName';
+          final expectedSubSize = await File(item.localPath).length();
+          await _tryDeleteUnindexedRemnant(
+            transferId: transferId,
+            targetLib: targetLib,
+            targetFs: targetFs,
+            relativePath: plannedSubRel,
+            expectedSize: expectedSubSize,
+            allowSameSize: false,
+            getRemoteEntries: getRemoteEntries,
+          );
           final finalSubRel = await importWithCancel(
             targetFs,
             item.localPath,
-            finalVideoDir == '.' ? '' : finalVideoDir,
+            subDir,
             item.sub.fileName,
             moveSource: needsTempStage,
             onProgress: (done, _) => reportProgress(done),
           );
+          uploadedPaths.add(finalSubRel);
+          _updateTransfer(
+            transferId,
+            (t) => t.copyWith(
+              pendingTargetPaths: List.unmodifiable({
+                ...t.pendingTargetPaths,
+                finalSubRel,
+              }),
+              updatedAt: DateTime.now().toUtc(),
+            ),
+          );
+          _persistLibraryTransfers();
           completedOffset += item.sub.sizeBytes;
           reportProgress(0);
           final finalSubName = p.posix.basename(finalSubRel);
@@ -2592,7 +3103,9 @@ class MyAnimeDownloadService extends ChangeNotifier {
         throw StateError('Destination library changed during transfer');
       }
       _pendingIndexes[transferId] = (targetLib, copiedEntry);
+      enteredIndexPublication = true;
       await hub.recordEntry(targetLib.profile.id, copiedEntry);
+      indexPublished = true;
       if (_canceledTransferIds.contains(transferId)) {
         throw const TransferCanceledException();
       }
@@ -2615,29 +3128,55 @@ class MyAnimeDownloadService extends ChangeNotifier {
           totalBytes: totalWorkBytes,
           transferredBytes: totalWorkBytes,
           speedBytesPerSec: 0,
+          pendingTargetPaths: const [],
           clearError: true,
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
     } on TransferCanceledException {
+      if (indexPublished) {
+        _pendingIndexes.remove(transferId);
+      }
+      final remainingPending = await _cleanupUnpublishedUploads(
+        transferId: transferId,
+        targetFs: targetFs,
+        uploadedPaths: uploadedPaths,
+        enteredIndexPublication: enteredIndexPublication,
+        indexPublished: indexPublished,
+      );
       _updateTransfer(
         transferId,
         (t) => t.copyWith(
           status: LibraryTransferStatus.canceled,
           speedBytesPerSec: 0,
+          pendingTargetPaths: remainingPending,
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
     } catch (e) {
+      if (indexPublished) {
+        _pendingIndexes.remove(transferId);
+      }
+      final remainingPending = await _cleanupUnpublishedUploads(
+        transferId: transferId,
+        targetFs: targetFs,
+        uploadedPaths: uploadedPaths,
+        enteredIndexPublication: enteredIndexPublication,
+        indexPublished: indexPublished,
+      );
       _updateTransfer(
         transferId,
         (t) => t.copyWith(
           status: LibraryTransferStatus.failed,
           speedBytesPerSec: 0,
           error: '$e',
+          pendingTargetPaths: remainingPending,
           updatedAt: DateTime.now().toUtc(),
         ),
       );
+      _persistLibraryTransfers();
     } finally {
       _canceledTransferIds.remove(transferId);
       _activeNativeTransferIds.remove(transferId);
@@ -2647,6 +3186,33 @@ class MyAnimeDownloadService extends ChangeNotifier {
         } catch (_) {}
       }
     }
+  }
+
+  Future<List<String>> _cleanupUnpublishedUploads({
+    required String transferId,
+    required DownloadFilesystem targetFs,
+    required List<String> uploadedPaths,
+    required bool enteredIndexPublication,
+    required bool indexPublished,
+  }) async {
+    if (indexPublished) return const [];
+    final live = _libraryTransfers.where((t) => t.id == transferId).firstOrNull;
+    final current = List<String>.of(live?.pendingTargetPaths ?? const []);
+    if (enteredIndexPublication) {
+      // Keep uploaded files for same-session `_pendingIndexes` retry without recopying;
+      // persisted `pendingTargetPaths` ensures cleanup after a restart or dismiss.
+      return List.unmodifiable(current);
+    }
+    final remaining = Set<String>.of(current);
+    for (final relPath in uploadedPaths.reversed) {
+      try {
+        await targetFs.deleteFile(relPath);
+        remaining.remove(relPath);
+      } catch (_) {
+        remaining.add(relPath);
+      }
+    }
+    return List.unmodifiable(remaining);
   }
 
   // ── Portable & Synced Playback Progress Integration ────────────────────────

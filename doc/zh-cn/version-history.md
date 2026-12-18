@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.6 · SMB 本地优先传输、残留清理与续播竞态修复（2026-12-18）
+
+升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.2`：整理完成任务时改为先校验目标字节长度并等待 `onEntryOrganized` 写入索引成功后才删除对应暂存文件，`resume()` 与 HTTP `reconcile()` 在暂存区已有成品时直接重新整理而不重下覆盖，空暂存目录标为 `failed` 而非静默 `completed`，`cleanupOrphanStaging()` 保留 `failed` 任务的暂存目录与活跃传输临时目录。默认目标为 SMB 的下载现始终先落盘 `local_default` 本机媒体库（确保立即可见并可离线播放），随后自动入队校验后删除本机副本的后台移动任务（`deleteSourceAfterCopy: true`），未完成与失败任务严格持久化于本机 `library_transfers.json`（不参与同步、备份或 ZIP 导出）。重启后中断任务标为 `failed` 等待手动重试；重试时自动尝试重连离线 SMB 并携带最新本地续播进度；共享可折叠 `LibraryTransferTray` 同时展示在 `MediaLibraryPage` 与 `DownloadTasksPage` 顶部（下载列表为空时亦保留）。`LocalDirectoryFilesystem` 与 Android `SmbManager` 均先清理同目标残留 `.importing` 临时文件、写入隐藏 `.<name>.<ts>.importing` 临时文件后重命名并二次校验目标/远端 `endOfFile`；`_executeLibraryTransfer` 追踪 `pendingTargetPaths`，在失败/取消/重试/移除时通过只读远端索引探测清理未入库残留并覆盖长度不匹配的未入库半成品（绝不删除已入库文件，且保留同会话 `_pendingIndexes` 免重传复用）。修复继续播放恢复进度竞态：`MediaKitAnimePlayer` 通过 `Media.start`（`supportsNativeStart`）直接向 `libmpv` 传入起始偏移，`_applyResume` 延后至 `open()` 完成且得知时长后执行，若早期 `seek()` 被丢弃或回到开头则进行非重叠、带冷却的有界重试（最多 5 次 / 12 秒），未落位前禁止用 `0:00`–`0:05` 覆盖已保存进度，并在手动拖动（`onUserSeek`）或点击「从头播放」时立即取消待定重试。
+
 ## 2.1.5 · 下载完整性与共享媒体库（2026-12-16）
 
 MyApps-Downloads 1.2.1 校验 HTTP 分段响应、隔离媒体库镜像、协调 SQLite 写入，并在移动后清理前验证目标索引。传输失败会保留源文件并支持重试。

@@ -204,7 +204,7 @@ Automatic categories (1.6.0, M4). See
 
 | Source file | Page | Declarations | Tier A count |
 |---|---|---|---|
-| `lib/features/downloads/models/library_transfer_task.dart` | [features/downloads/models/library_transfer_task.md](features/downloads/models/library_transfer_task.md) | 4 | 1 |
+| `lib/features/downloads/models/library_transfer_task.dart` | [features/downloads/models/library_transfer_task.md](features/downloads/models/library_transfer_task.md) | 6 | 2 |
 | `lib/features/downloads/models/synced_media_sources.dart` | [features/downloads/models/synced_media_sources.md](features/downloads/models/synced_media_sources.md) | 2 | 2 |
 | `lib/features/downloads/services/android_saf_filesystem.dart` | [features/downloads/services/android_saf_filesystem.md](features/downloads/services/android_saf_filesystem.md) | 9 | 4 |
 | `lib/features/downloads/services/android_smb_filesystem.dart` | [features/downloads/services/android_smb_filesystem.md](features/downloads/services/android_smb_filesystem.md) | 4 | 3 |
@@ -213,7 +213,7 @@ Automatic categories (1.6.0, M4). See
 | `lib/features/downloads/services/desktop_smb_connector.dart` | [features/downloads/services/desktop_smb_connector.md](features/downloads/services/desktop_smb_connector.md) | 2 | 1 |
 | `lib/features/downloads/services/download_capability.dart` | [features/downloads/services/download_capability.md](features/downloads/services/download_capability.md) | 4 | 1 |
 | `lib/features/downloads/services/download_config.dart` | [features/downloads/services/download_config.md](features/downloads/services/download_config.md) | 5 | 1 |
-| `lib/features/downloads/services/download_service.dart` | [features/downloads/services/download_service.md](features/downloads/services/download_service.md) | 17 | 14 |
+| `lib/features/downloads/services/download_service.dart` | [features/downloads/services/download_service.md](features/downloads/services/download_service.md) | 18 | 15 |
 | `lib/features/downloads/services/macos_downloads_bridge.dart` | [features/downloads/services/macos_downloads_bridge.md](features/downloads/services/macos_downloads_bridge.md) | 3 | 2 |
 | `lib/features/downloads/services/media_sources_merge.dart` | [features/downloads/services/media_sources_merge.md](features/downloads/services/media_sources_merge.md) | 3 | 2 |
 | `lib/features/downloads/services/media_sources_store.dart` | [features/downloads/services/media_sources_store.md](features/downloads/services/media_sources_store.md) | 3 | 1 |
@@ -221,7 +221,8 @@ Automatic categories (1.6.0, M4). See
 | `lib/features/downloads/views/download_settings_page.dart` | [features/downloads/views/download_settings_page.md](features/downloads/views/download_settings_page.md) | 4 | 1 |
 | `lib/features/downloads/views/download_tasks_page.dart` | [features/downloads/views/download_tasks_page.md](features/downloads/views/download_tasks_page.md) | 3 | 1 |
 | `lib/features/downloads/views/downloads_page.dart` | [features/downloads/views/downloads_page.md](features/downloads/views/downloads_page.md) | 1 | 0 |
-| `lib/features/downloads/views/media_library_page.dart` | [features/downloads/views/media_library_page.md](features/downloads/views/media_library_page.md) | 7 | 4 |
+| `lib/features/downloads/views/media_library_page.dart` | [features/downloads/views/media_library_page.md](features/downloads/views/media_library_page.md) | 6 | 3 |
+| `lib/features/downloads/widgets/library_transfer_tray.dart` | [features/downloads/widgets/library_transfer_tray.md](features/downloads/widgets/library_transfer_tray.md) | 2 | 1 |
 
 Phase 2 device-local downloads, organization and manual-copy matching (Windows/macOS/Android `full` builds only; iOS and `store` excluded). See [../features/downloads.md](../features/downloads.md).
 
@@ -369,8 +370,8 @@ without a new Dart declaration.
 | `lib/features/anime/services/anime_episode_service.dart` | [features/anime/services/anime_episode_service.md](features/anime/services/anime_episode_service.md) | 7 | 0 |
 | `lib/features/anime/services/anime_media_service.dart` | [features/anime/services/anime_media_service.md](features/anime/services/anime_media_service.md) | 2 | 0 |
 | `lib/features/anime/views/anime_episode_page.dart` | [features/anime/views/anime_episode_page.md](features/anime/views/anime_episode_page.md) | 19 | 0 |
-| `lib/features/anime/views/anime_player_page.dart` | [features/anime/views/anime_player_page.md](features/anime/views/anime_player_page.md) | 12 | 0 |
-| `lib/features/anime/views/anime_native_player.dart` | [features/anime/views/anime_native_player.md](features/anime/views/anime_native_player.md) | 42 | 0 |
+| `lib/features/anime/views/anime_player_page.dart` | [features/anime/views/anime_player_page.md](features/anime/views/anime_player_page.md) | 13 | 0 |
+| `lib/features/anime/views/anime_native_player.dart` | [features/anime/views/anime_native_player.md](features/anime/views/anime_native_player.md) | 44 | 0 |
 
 ## Playback progress and player controls (1.6.5)
 

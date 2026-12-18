@@ -1,6 +1,6 @@
 # MyAnime v2 路线图
 
-基线为 `1.9.10+96`（`aab867d`）。两个共享包（`packages/myapps_resources` 与 `packages/myapps_downloads`）均以独立纯 Dart 库起步，目前已随 `v2.1.5` 交付（`MyApps-Resources v1.1.1`、`MyApps-Downloads v1.2.1`）。实机与多设备联调检查项持续记录如下。
+基线为 `1.9.10+96`（`aab867d`）。两个共享包（`packages/myapps_resources` 与 `packages/myapps_downloads`）均以独立纯 Dart 库起步，目前已随 `v2.1.6` 交付（`MyApps-Resources v1.1.1`、`MyApps-Downloads v1.2.2`）。实机与多设备联调检查项持续记录如下。
 
 ## 第一阶段 · MyApps-Resources · v2.0.0
 

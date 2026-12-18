@@ -10,12 +10,12 @@ import '../../anime/models/anime.dart';
 import '../../anime/models/playback_progress.dart';
 import '../../anime/services/anime_storage.dart';
 import '../../anime/services/playback_progress_store.dart';
-import '../models/library_transfer_task.dart';
 import '../services/android_saf_filesystem.dart';
 import '../services/download_capability.dart';
 import '../services/download_config.dart';
 import '../services/download_service.dart';
 import '../utils/media_display_label.dart';
+import '../widgets/library_transfer_tray.dart';
 import 'download_settings_page.dart';
 import 'download_tasks_page.dart';
 
@@ -923,7 +923,19 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
           )
         : null;
 
-    final transferTray = _buildTransferProgressTray(theme, scheme);
+    final transfers = _service.libraryTransfers;
+    final transferTray = transfers.isEmpty
+        ? null
+        : LibraryTransferTray(
+            transfers: transfers,
+            expanded: _transferTrayExpanded,
+            onToggleExpanded: () =>
+                setState(() => _transferTrayExpanded = !_transferTrayExpanded),
+            onCancel: _service.cancelLibraryTransfer,
+            onRetry: _service.retryLibraryTransfer,
+            onDismiss: _service.dismissLibraryTransfer,
+            onClearFinished: _service.clearFinishedLibraryTransfers,
+          );
 
     if (visibleEntries.isEmpty) {
       return Column(
@@ -1292,284 +1304,6 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                   itemBuilder: (_, index) => buildGroupCard(index),
                 ),
         ),
-      ],
-    );
-  }
-
-  /// Purpose: Render a collapsible tray at the top of the Media Library tab tracking active and finished background library transfers.
-  /// Inputs: Active `theme` and `scheme`.
-  /// Returns: Tray widget, or null when no transfers exist.
-  /// Side effects: User taps toggle expand/collapse, cancel, retry, or clear finished jobs.
-  /// Notes: Runs completely in the background — users can collapse the tray or leave the page without interrupting copies.
-  Widget? _buildTransferProgressTray(ThemeData theme, ColorScheme scheme) {
-    final transfers = _service.libraryTransfers;
-    if (transfers.isEmpty) return null;
-
-    final active = transfers.where((t) => t.isActive).toList();
-    final running = transfers
-        .where((t) => t.status == LibraryTransferStatus.transferring)
-        .firstOrNull;
-    final failedCount = transfers
-        .where((t) => t.status == LibraryTransferStatus.failed)
-        .length;
-    final doneCount = transfers
-        .where((t) => t.status == LibraryTransferStatus.completed)
-        .length;
-    final hasFinished = transfers.any((t) => t.isTerminal);
-
-    final overallProgress = running?.progress;
-    final headerTitle = active.isNotEmpty
-        ? _tr(
-            '后台复制进行中（${active.length} 项）',
-            'Background transfers (${active.length} active)',
-          )
-        : failedCount > 0
-        ? _tr(
-            '复制任务结束（$doneCount 成功，$failedCount 失败）',
-            'Transfers finished ($doneCount done, $failedCount failed)',
-          )
-        : _tr(
-            '媒体库复制已完成（$doneCount 项）',
-            'Library transfers finished ($doneCount)',
-          );
-    final headerSubtitle = running != null
-        ? [
-            '${running.displayLabel} → ${running.targetLibraryName}',
-            if (running.progress != null)
-              '${(running.progress! * 100).round()}%',
-            if (running.speedBytesPerSec > 0)
-              '${_formatBytes(running.speedBytesPerSec)}/s',
-          ].join(' · ')
-        : (active.isNotEmpty
-              ? _tr('等待开始…', 'Queued…')
-              : _tr('点击展开查看详情', 'Tap to view details'));
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
-      child: Card(
-        key: const ValueKey('libraryTransferTray'),
-        margin: EdgeInsets.zero,
-        elevation: 0,
-        color: active.isNotEmpty
-            ? scheme.primaryContainer.withValues(alpha: 0.42)
-            : failedCount > 0
-            ? scheme.errorContainer.withValues(alpha: 0.4)
-            : scheme.secondaryContainer.withValues(alpha: 0.45),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(
-            color: (active.isNotEmpty ? scheme.primary : scheme.outlineVariant)
-                .withValues(alpha: 0.45),
-          ),
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            InkWell(
-              key: const ValueKey('libraryTransferTrayHeader'),
-              onTap: () => setState(
-                () => _transferTrayExpanded = !_transferTrayExpanded,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
-                child: Row(
-                  children: [
-                    if (active.isNotEmpty)
-                      SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          value: overallProgress,
-                          strokeWidth: 2.3,
-                        ),
-                      )
-                    else
-                      Icon(
-                        failedCount > 0
-                            ? Icons.error_outline
-                            : Icons.check_circle_outline,
-                        size: 20,
-                        color: failedCount > 0
-                            ? scheme.error
-                            : scheme.primary,
-                      ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            headerTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            headerSubtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (active.isEmpty && hasFinished)
-                      TextButton(
-                        key: const ValueKey('clearFinishedTransfersButton'),
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                        ),
-                        onPressed: _service.clearFinishedLibraryTransfers,
-                        child: Text(_tr('清除', 'Clear')),
-                      ),
-                    Icon(
-                      _transferTrayExpanded
-                          ? Icons.expand_less
-                          : Icons.expand_more,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            if (!_transferTrayExpanded && active.isNotEmpty)
-              LinearProgressIndicator(value: overallProgress, minHeight: 3),
-            if (_transferTrayExpanded) ...[
-              const Divider(height: 1),
-              ConstrainedBox(
-                constraints: const BoxConstraints(maxHeight: 240),
-                child: ListView.separated(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
-                  itemCount: transfers.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 6),
-                  itemBuilder: (_, idx) =>
-                      _buildTransferItemRow(transfers[idx], theme, scheme),
-                ),
-              ),
-              if (active.isNotEmpty && hasFinished)
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 0, 8, 6),
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                      ),
-                      onPressed: _service.clearFinishedLibraryTransfers,
-                      child: Text(_tr('清除已完成', 'Clear finished')),
-                    ),
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildTransferItemRow(
-    LibraryTransferTask task,
-    ThemeData theme,
-    ColorScheme scheme,
-  ) {
-    final routeText =
-        '${task.sourceLibraryName} → ${task.targetLibraryName}'
-        '${task.deleteSourceAfterCopy ? _tr('（移动）', ' (Move)') : ''}';
-    final statusDetail = switch (task.status) {
-      LibraryTransferStatus.queued => _tr('排队等待中…', 'Queued…'),
-      LibraryTransferStatus.transferring => [
-        if (task.totalBytes > 0)
-          '${_formatBytes(task.transferredBytes)} / ${_formatBytes(task.totalBytes)}'
-        else if (task.transferredBytes > 0)
-          _formatBytes(task.transferredBytes),
-        if (task.progress != null) '${(task.progress! * 100).round()}%',
-        if (task.speedBytesPerSec > 0)
-          '${_formatBytes(task.speedBytesPerSec)}/s',
-      ].join(' · '),
-      LibraryTransferStatus.completed => _tr('已完成', 'Completed'),
-      LibraryTransferStatus.failed =>
-        task.error?.isNotEmpty == true
-            ? '${_tr('失败', 'Failed')}: ${task.error}'
-            : _tr('复制失败', 'Transfer failed'),
-      LibraryTransferStatus.canceled => _tr('已取消', 'Canceled'),
-    };
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                task.displayLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                routeText,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              if (task.isActive) ...[
-                const SizedBox(height: 4),
-                LinearProgressIndicator(
-                  value: task.progress,
-                  minHeight: 4,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ],
-              const SizedBox(height: 2),
-              Text(
-                statusDetail,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: task.status == LibraryTransferStatus.failed
-                      ? scheme.error
-                      : scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        if (task.isActive)
-          IconButton(
-            tooltip: _tr('取消', 'Cancel'),
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 18),
-            onPressed: () => _service.cancelLibraryTransfer(task.id),
-          )
-        else ...[
-          if (task.status == LibraryTransferStatus.failed ||
-              task.status == LibraryTransferStatus.canceled)
-            IconButton(
-              tooltip: _tr('重试', 'Retry'),
-              visualDensity: VisualDensity.compact,
-              icon: const Icon(Icons.refresh, size: 18),
-              onPressed: () => _service.retryLibraryTransfer(task.id),
-            ),
-          IconButton(
-            tooltip: _tr('移除', 'Dismiss'),
-            visualDensity: VisualDensity.compact,
-            icon: const Icon(Icons.close, size: 18),
-            onPressed: () => _service.dismissLibraryTransfer(task.id),
-          ),
-        ],
       ],
     );
   }

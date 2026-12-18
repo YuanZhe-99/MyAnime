@@ -24,6 +24,12 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   int toggles = 0;
   bool failOpen = false;
   bool failDispose = false;
+  @override
+  bool supportsNativeStart = false;
+  Duration? openedStart;
+  Completer<void>? openCompleter;
+  Completer<void>? nextSeekCompleter;
+  int dropSeeksRemaining = 0;
   final seeks = <Duration>[];
   final rateCalls = <double>[];
   final subtitleCalls = <AnimeSubtitleTrack>[];
@@ -98,6 +104,15 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   @override
   Future<void> seek(Duration position) async {
     seeks.add(position);
+    final pending = nextSeekCompleter;
+    nextSeekCompleter = null;
+    if (pending != null) {
+      await pending.future;
+    }
+    if (dropSeeksRemaining > 0) {
+      dropSeeksRemaining--;
+      return;
+    }
     emitPosition(position);
   }
 
@@ -164,9 +179,17 @@ class FakeAnimePlayer implements AnimeNativePlayer {
   );
 
   @override
-  Future<void> open(AnimeMediaSource source) async {
+  Future<void> open(AnimeMediaSource source, {Duration? start}) async {
     opened++;
+    openedStart = start;
+    final gate = openCompleter;
+    if (gate != null) {
+      await gate.future;
+    }
     if (failOpen) throw StateError('decoder failure');
+    if (supportsNativeStart && start != null && start > Duration.zero) {
+      currentPosition = start;
+    }
     if (source.externalSubtitles.isNotEmpty) {
       for (final sub in source.externalSubtitles) {
         await loadExternalSubtitle(

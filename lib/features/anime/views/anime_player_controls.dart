@@ -78,8 +78,11 @@ class AnimePlayerControls extends StatefulWidget {
   /// Optional callback invoked when the user asks to load an external subtitle file.
   final Future<void> Function()? onPickExternalSubtitle;
 
+  /// Optional callback invoked right before a user-initiated seek (scrubber, swipe, or skip button).
+  final VoidCallback? onUserSeek;
+
   /// Purpose: Create the overlay.
-  /// Inputs: `player`, `fullscreen`, `title`, optional `onRateSelected` and `onPickExternalSubtitle`.
+  /// Inputs: `player`, `fullscreen`, `title`, optional `onRateSelected`, `onPickExternalSubtitle`, and `onUserSeek`.
   /// Returns: Widget.
   /// Side effects: None until mounted.
   /// Notes: Does not import media_kit, so tests drive it with a fake player.
@@ -90,6 +93,7 @@ class AnimePlayerControls extends StatefulWidget {
     required this.title,
     this.onRateSelected,
     this.onPickExternalSubtitle,
+    this.onUserSeek,
   });
 
   /// Purpose: Create overlay state.
@@ -214,6 +218,7 @@ class _AnimePlayerControlsState extends State<AnimePlayerControls> {
     if (_duration <= Duration.zero) return;
     final ms = target.inMilliseconds.clamp(0, _duration.inMilliseconds);
     final clamped = Duration(milliseconds: ms);
+    widget.onUserSeek?.call();
     _update(() => _position = clamped);
     unawaited(widget.player.seek(clamped));
   }

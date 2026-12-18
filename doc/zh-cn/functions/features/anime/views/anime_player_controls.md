@@ -18,7 +18,7 @@ media_kit：它驱动一个 `AnimeNativePlayer` 和一个可选的 `AnimeFullscr
 | `_update` | 方法 | B | 在仍挂载时应用状态变更。 |
 | `_show` | 方法 | B | 显示控件，可选择安排自动隐藏。 |
 | `_restartHideTimer` | 方法 | B | 播放时 3 秒后隐藏，拖动或拖动进度条时除外。 |
-| `_seekTo` | 方法 | B | 跳转到限制在时长范围内的位置。 |
+| `_seekTo` | 方法 | B | 通知可选 `onUserSeek` 并跳转到限制在时长范围内的位置。 |
 | `_seekBy` | 方法 | B | 从当前位置跳转。 |
 | `_togglePlay` | 方法 | B | 切换播放/暂停。 |
 | `_selectRate` | 方法 | B | 从菜单选择速度并报告给页面。 |

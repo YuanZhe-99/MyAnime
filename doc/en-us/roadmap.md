@@ -1,6 +1,6 @@
 # MyAnime v2 Roadmap
 
-Baseline `1.9.10+96` (`aab867d`). Both shared packages (`packages/myapps_resources` and `packages/myapps_downloads`) started as independent pure-Dart libraries and have shipped through `v2.1.5` (`MyApps-Resources v1.1.1`, `MyApps-Downloads v1.2.1`). Live-device and multi-device checks remain tracked below.
+Baseline `1.9.10+96` (`aab867d`). Both shared packages (`packages/myapps_resources` and `packages/myapps_downloads`) started as independent pure-Dart libraries and have shipped through `v2.1.6` (`MyApps-Resources v1.1.1`, `MyApps-Downloads v1.2.2`). Live-device and multi-device checks remain tracked below.
 
 ## Phase 1 · MyApps-Resources · v2.0.0
 

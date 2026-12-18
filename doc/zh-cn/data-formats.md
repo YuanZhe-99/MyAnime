@@ -325,7 +325,7 @@ enum AnimeType {
 | 后台更新策略 | `storage_config.json` | 否 | 设备特有的 `metadataAutoUpdate`（`off`/`noCellular`/`always`；缺省表示移动端 `noCellular`、桌面 `always`）与 `metadataPrefetchCovers` |
 | 端侧 AI 结果 | `ai_insights.json` | 否 | 本设备的 AI 分类结果缓存（1.6.0）；不备份；可重建；加载时修剪已删除记录的条目。其中的 `hiddenRecommendations` 列表在 1.6.0–1.6.1 中是本设备的*不感兴趣*列表，自 1.6.2 起迁移到 `recommendations.json`，之后保持为空 |
 | AI 洞察卡片 | `ai_insight_cards.json` | 否 | 统计页洞察卡片的本设备缓存（1.9.1），键为 `statsSummary` 和 `statsRanking`：`{"version": 1, "insights": {<视图>: <AiInsightEntry>}}`；不备份；可重建；指纹变化时重新生成 |
-| 下载状态、凭据与随库便携索引 | `downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`aria2.session`、`index_cache/`、`<LibraryRoot>/.myanime_index.db` | 否 | 自 2.1.0 起（并由旧版 `.myanime_index.json` 自动迁移至 SQLite `.myanime_index.db`）：位于 `AnimeStorage.getAppDir()` 之外（`<ApplicationSupportDirectory>/myapps_downloads/` 与各媒体库根目录）；SMB 密码、本地路径、媒体库排序与自定义顺序、暂存文件与便携 SQLite 索引绝不同步，也不进入备份或 ZIP 导出 |
+| 下载状态、凭据与随库便携索引 | `downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`library_transfers.json`、`aria2.session`、`index_cache/`、`<LibraryRoot>/.myanime_index.db` | 否 | 自 2.1.0 起（并由旧版 `.myanime_index.json` 自动迁移至 SQLite `.myanime_index.db`）：位于 `AnimeStorage.getAppDir()` 之外（`<ApplicationSupportDirectory>/myapps_downloads/` 与各媒体库根目录）；SMB 密码、本地路径、媒体库排序与自定义顺序、暂存文件与便携 SQLite 索引绝不同步，也不进入备份或 ZIP 导出 |
 
 `metadata_updates.json` 与 `metadata_covers/` 既不同步也不备份，而这不需要任何特殊处理：同步与备份引擎
 只会碰 `ModuleRegistry` 中注册的文件名外加 `images/`，而两者都没有注册进 `lib/app/data_modules.dart`。
@@ -448,6 +448,6 @@ full 版从番剧详情打开 Anime Garden，按 Bangumi ID、别名及季度查
 
 ## 第二阶段 · 本机下载、随库索引 DB 与同步 SMB 配置
 
-下载任务、本机配置与密码及媒体库排序、暂存目录以及随媒体库存储的便携 SQLite 索引（`downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`aria2.session`、`index_cache/*.db` 与 `<LibraryRoot>/.myanime_index.db`，自动迁移旧版 `.myanime_index.json` / `index_*.json`）均位于 `AnimeStorage.getAppDir()` 之外，绝不进入 WebDAV 同步、备份或 ZIP 导出。同步的 `playback_progress.json` 对本地/SMB 播放仅记录不含路径的 `local://` 逻辑标识。
+下载任务、本机配置与密码及媒体库排序、暂存目录以及随媒体库存储的便携 SQLite 索引（`downloads_config.json`、`downloads_state.json`、`downloads_library.json`、`library_transfers.json`、`aria2.session`、`index_cache/*.db` 与 `<LibraryRoot>/.myanime_index.db`，自动迁移旧版 `.myanime_index.json` / `index_*.json`）均位于 `AnimeStorage.getAppDir()` 之外，绝不进入 WebDAV 同步、备份或 ZIP 导出。同步的 `playback_progress.json` 对本地/SMB 播放仅记录不含路径的 `local://` 逻辑标识。
 
 `media_sources.json` 是在 `lib/app/data_modules.dart` 注册的可选第 5 个同步模块（`mediaSources`），仅在配置 SMB 媒体库时创建。它仅同步无密码的 SMB 共享定义（`id`、`name`、`smb.{host,port,share,basePath,username,domain}`、`layout`、`readOnly`、`enabled`、`updatedAt`），采用按 ID 无冲突 LWW 合并（`mergeMediaSourcesJson`）。SMB 密码严格保存在本机 `downloads_config.json`。见 [`features/downloads.md`](features/downloads.md)。

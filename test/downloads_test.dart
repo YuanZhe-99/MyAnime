@@ -1448,6 +1448,388 @@ $pemBody
       );
 
       test(
+        'local-first SMB download lands locally, queues offline failure, persists interrupted transfers as failed, and cleans unindexed remnants',
+        () async {
+          if (AppFlavor.isStore) return;
+          final tmp = await Directory.systemTemp.createTemp('smb_local_first_');
+          addTearDown(() => tmp.delete(recursive: true));
+          final localDir = Directory(p.join(tmp.path, 'local'))..createSync();
+          final smbDir = Directory(p.join(tmp.path, 'smb'))..createSync();
+          final stateDir = Directory(p.join(tmp.path, 'state'))..createSync();
+          final cacheDir = Directory(p.join(tmp.path, 'cache'))..createSync();
+          final localFs = LocalDirectoryFilesystem(localDir);
+          final smbFs = _RejectingIndex(smbDir);
+
+          final hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'local_default',
+              name: 'Local',
+              kind: MediaLibraryKind.local,
+              localPath: localDir.path,
+              updatedAt: DateTime.utc(2026),
+            ),
+            filesystem: localFs,
+          );
+          final smbProfile = MediaLibraryProfile(
+            id: 'smb_nas',
+            name: 'NAS',
+            kind: MediaLibraryKind.smb,
+            smb: const SmbSourceConfig(host: '192.168.1.9', share: 'Anime'),
+            updatedAt: DateTime.utc(2026),
+          );
+          // Start with SMB offline: downloaded entry must stay in local_default and create a persisted failed transfer.
+          await hub.mount(
+            profile: smbProfile,
+            filesystem: null,
+            online: false,
+            statusMessage: 'Connection refused',
+          );
+
+          final localVideo = File(
+            p.join(localDir.path, 'Unsorted', 'Show', 'E01', 'ep01.mkv'),
+          )
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('0123456789abcdef');
+          final entry = LocalLibraryEntry(
+            id: 'e_lf_1',
+            libraryId: 'local_default',
+            libraryName: 'Local',
+            animeTitle: 'Show',
+            episode: 1,
+            media: const LocalMediaFile(
+              relativePath: 'Unsorted/Show/E01/ep01.mkv',
+              fileName: 'ep01.mkv',
+              sizeBytes: 16,
+              episode: 1,
+            ),
+            origin: LocalMediaOrigin.downloaded,
+            managedCopy: true,
+            taskId: 't_lf_1',
+            addedAt: DateTime.utc(2026),
+          );
+
+          final mgr = DownloadManager(
+            stateDir: stateDir,
+            stagingRoot: Directory(p.join(tmp.path, 'stage')),
+            filesystem: localFs,
+            manageInternalLibrary: false,
+            persistToDisk: false,
+          );
+          await mgr.initialize();
+          addTearDown(mgr.dispose);
+
+          final service = MyAnimeDownloadService.instance;
+          service.debugConfigureForTesting(
+            manager: mgr,
+            hub: hub,
+            stateDir: stateDir,
+            settings: const DownloadSettings(defaultTargetLibraryId: 'smb_nas'),
+            rootDisplay: localDir.path,
+          );
+          await service.handleOrganizedEntry(entry);
+          await service.debugFlushPersistedTransfers();
+
+          expect(hub.allEntries(libraryId: 'local_default'), hasLength(1));
+          expect(localVideo.existsSync(), isTrue);
+          expect(service.libraryTransfers, hasLength(1));
+          final offlineTask = service.libraryTransfers.single;
+          expect(offlineTask.status, LibraryTransferStatus.failed);
+          expect(offlineTask.deleteSourceAfterCopy, isTrue);
+          expect(offlineTask.error, contains(offlineLibraryTransferError));
+
+          // Simulate interrupted active transfer persisted to disk; restart marks it failed without auto-starting.
+          final store = LibraryTransferStore(stateDir);
+          await store.save([
+            offlineTask.copyWith(
+              status: LibraryTransferStatus.transferring,
+              clearError: true,
+            ),
+          ]);
+          // Simulate local playback progress updated while waiting to retry.
+          await hub.updateEntryPlaybackProgress(
+            entry,
+            positionMs: 120000,
+            durationMs: 1440000,
+            persistToRoot: true,
+          );
+          await service.debugLoadPersistedTransfers();
+          await service.debugFlushPersistedTransfers();
+          expect(service.libraryTransfers.single.status, LibraryTransferStatus.failed);
+          expect(
+            service.libraryTransfers.single.error,
+            interruptedLibraryTransferError,
+          );
+
+          // Bring SMB online, plant a truncated unindexed remnant at the planned path, and reject index once
+          // so pendingTargetPaths is persisted.
+          await hub.mount(profile: smbProfile, filesystem: smbFs, online: true);
+          final plannedFile = File(
+            p.join(smbDir.path, 'Unsorted', 'Show', 'E01', 'ep01.mkv'),
+          )
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('part');
+          final staleTmp = File(
+            p.join(smbDir.path, 'Unsorted', 'Show', 'E01', '.ep01.mkv.99.importing'),
+          )..writeAsStringSync('tmp');
+
+          await service.retryLibraryTransfer(offlineTask.id);
+          for (var i = 0; i < 200 && service.libraryTransfers.single.isActive; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          await service.debugFlushPersistedTransfers();
+          expect(service.libraryTransfers.single.status, LibraryTransferStatus.failed);
+          expect(staleTmp.existsSync(), isFalse);
+          expect(plannedFile.readAsStringSync(), '0123456789abcdef');
+          expect(
+            service.libraryTransfers.single.pendingTargetPaths,
+            ['Unsorted/Show/E01/ep01.mkv'],
+          );
+          // Local copy is still untouched!
+          expect(localVideo.existsSync(), isTrue);
+
+          // Simulate restart (clears in-memory _pendingIndexes) while keeping pendingTargetPaths persisted.
+          smbFs.reject = false;
+          service.debugConfigureForTesting(
+            manager: mgr,
+            hub: hub,
+            stateDir: stateDir,
+            settings: const DownloadSettings(defaultTargetLibraryId: 'smb_nas'),
+            rootDisplay: localDir.path,
+          );
+          await service.debugLoadPersistedTransfers();
+          await service.retryLibraryTransfer(offlineTask.id);
+          for (var i = 0; i < 200 && service.libraryTransfers.single.isActive; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          await service.debugFlushPersistedTransfers();
+          expect(
+            service.libraryTransfers.single.status,
+            LibraryTransferStatus.completed,
+            reason: service.libraryTransfers.single.error,
+          );
+          // Overwrote cleanly at exact path (no `ep01 (2).mkv` duplicate) and deleted local source.
+          final mkvs = smbDir
+              .listSync(recursive: true)
+              .whereType<File>()
+              .where((f) => f.path.endsWith('.mkv'))
+              .toList();
+          expect(mkvs.map((f) => p.basename(f.path)).toList(), ['ep01.mkv']);
+          expect(localVideo.existsSync(), isFalse);
+          expect(hub.allEntries(libraryId: 'local_default'), isEmpty);
+          final moved = hub.allEntries(libraryId: 'smb_nas').single;
+          expect(moved.lastPositionMs, 120000);
+          expect(await store.load(), isEmpty);
+        },
+      );
+
+      test(
+        'remnant cleanup preserves already-indexed files at the planned path',
+        () async {
+          if (AppFlavor.isStore) return;
+          final tmp = await Directory.systemTemp.createTemp('smb_keep_idx_');
+          addTearDown(() => tmp.delete(recursive: true));
+          final localDir = Directory(p.join(tmp.path, 'local'))..createSync();
+          final smbDir = Directory(p.join(tmp.path, 'smb'))..createSync();
+          final cacheDir = Directory(p.join(tmp.path, 'cache'))..createSync();
+          final localFs = LocalDirectoryFilesystem(localDir);
+          final smbFs = LocalDirectoryFilesystem(smbDir);
+          final hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'local_default',
+              name: 'Local',
+              kind: MediaLibraryKind.local,
+              localPath: localDir.path,
+              updatedAt: DateTime.utc(2026),
+            ),
+            filesystem: localFs,
+          );
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'smb_nas',
+              name: 'NAS',
+              kind: MediaLibraryKind.smb,
+              smb: const SmbSourceConfig(host: '192.168.1.9', share: 'Anime'),
+              updatedAt: DateTime.utc(2026),
+            ),
+            filesystem: smbFs,
+          );
+          File(p.join(smbDir.path, 'Unsorted', 'Show', 'E01', 'ep01.mkv'))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('short');
+          await hub.recordEntry(
+            'smb_nas',
+            LocalLibraryEntry(
+              id: 'existing_smb',
+              libraryId: 'smb_nas',
+              libraryName: 'NAS',
+              animeTitle: 'Show',
+              episode: 1,
+              media: const LocalMediaFile(
+                relativePath: 'Unsorted/Show/E01/ep01.mkv',
+                fileName: 'ep01.mkv',
+                sizeBytes: 5,
+                episode: 1,
+              ),
+              origin: LocalMediaOrigin.downloaded,
+              managedCopy: true,
+              addedAt: DateTime.utc(2026),
+            ),
+          );
+          File(p.join(localDir.path, 'Unsorted', 'Show', 'E01', 'ep01.mkv'))
+            ..parent.createSync(recursive: true)
+            ..writeAsStringSync('longer-new-copy');
+          final localEntry = LocalLibraryEntry(
+            id: 'new_local',
+            libraryId: 'local_default',
+            libraryName: 'Local',
+            animeTitle: 'Show',
+            episode: 1,
+            media: const LocalMediaFile(
+              relativePath: 'Unsorted/Show/E01/ep01.mkv',
+              fileName: 'ep01.mkv',
+              sizeBytes: 15,
+              episode: 1,
+            ),
+            origin: LocalMediaOrigin.downloaded,
+            managedCopy: true,
+            addedAt: DateTime.utc(2026),
+          );
+          await hub.recordEntry('local_default', localEntry);
+
+          final mgr = DownloadManager(
+            stateDir: Directory(p.join(tmp.path, 'state')),
+            stagingRoot: Directory(p.join(tmp.path, 'stage')),
+            filesystem: localFs,
+            persistToDisk: false,
+          );
+          await mgr.initialize();
+          addTearDown(mgr.dispose);
+          final service = MyAnimeDownloadService.instance;
+          service.debugConfigureForTesting(
+            manager: mgr,
+            hub: hub,
+            rootDisplay: localDir.path,
+          );
+          await service.enqueueLibraryTransfer(
+            entry: localEntry,
+            targetLibraryId: 'smb_nas',
+            deleteSourceAfterCopy: false,
+          );
+          for (var i = 0; i < 200 && service.libraryTransfers.single.isActive; i++) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          expect(service.libraryTransfers.single.status, LibraryTransferStatus.completed);
+          expect(
+            File(p.join(smbDir.path, 'Unsorted', 'Show', 'E01', 'ep01.mkv'))
+                .readAsStringSync(),
+            'short',
+          );
+          expect(
+            File(p.join(smbDir.path, 'Unsorted', 'Show', 'E01', 'ep01 (2).mkv'))
+                .readAsStringSync(),
+            'longer-new-copy',
+          );
+        },
+      );
+
+      testWidgets(
+        'DownloadTasksPage renders shared LibraryTransferTray for failed transfers even when task list is empty',
+        (tester) async {
+          if (AppFlavor.isStore) return;
+          late Directory tmp;
+          late DownloadManager mgr;
+          await tester.runAsync(() async {
+            tmp = await Directory.systemTemp.createTemp('tasks_tray_');
+            final stateDir = Directory(p.join(tmp.path, 'state'))..createSync();
+            final localDir = Directory(p.join(tmp.path, 'local'))..createSync();
+            final cacheDir = Directory(p.join(tmp.path, 'cache'))..createSync();
+            final hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+            await hub.mount(
+              profile: MediaLibraryProfile(
+                id: 'local_default',
+                name: 'Local',
+                kind: MediaLibraryKind.local,
+                localPath: localDir.path,
+                updatedAt: DateTime.utc(2026),
+              ),
+              filesystem: LocalDirectoryFilesystem(localDir),
+            );
+            final entry = LocalLibraryEntry(
+              id: 'e_tray',
+              libraryId: 'local_default',
+              libraryName: 'Local',
+              animeTitle: 'Show',
+              episode: 3,
+              media: const LocalMediaFile(
+                relativePath: 'ep03.mkv',
+                fileName: 'ep03.mkv',
+                sizeBytes: 10,
+                episode: 3,
+              ),
+              origin: LocalMediaOrigin.downloaded,
+              managedCopy: true,
+              addedAt: DateTime.utc(2026),
+            );
+            await hub.recordEntry('local_default', entry);
+            await LibraryTransferStore(stateDir).save([
+              LibraryTransferTask(
+                id: 'ltx_tray_1',
+                sourceEntry: entry,
+                sourceLibraryId: 'local_default',
+                sourceLibraryName: 'Local',
+                targetLibraryId: 'smb_nas',
+                targetLibraryName: 'NAS',
+                deleteSourceAfterCopy: true,
+                status: LibraryTransferStatus.failed,
+                error: interruptedLibraryTransferError,
+                createdAt: DateTime.utc(2026),
+                updatedAt: DateTime.utc(2026),
+              ),
+            ]);
+            mgr = DownloadManager(
+              stateDir: stateDir,
+              stagingRoot: Directory(p.join(tmp.path, 'stage')),
+              filesystem: LocalDirectoryFilesystem(localDir),
+              persistToDisk: false,
+            );
+            await mgr.initialize();
+            MyAnimeDownloadService.instance.debugConfigureForTesting(
+              manager: mgr,
+              hub: hub,
+              stateDir: stateDir,
+              rootDisplay: localDir.path,
+            );
+            await MyAnimeDownloadService.instance.debugLoadPersistedTransfers();
+          });
+          addTearDown(() async {
+            await tester.runAsync(() async {
+              await mgr.dispose();
+              if (tmp.existsSync()) tmp.deleteSync(recursive: true);
+            });
+          });
+
+          await tester.pumpWidget(
+            _wrap(const DownloadTasksPage(), locale: const Locale('zh')),
+          );
+          await tester.pump();
+          expect(
+            find.byKey(const ValueKey('libraryTransferTray')),
+            findsOneWidget,
+          );
+          expect(
+            find.textContaining('传输在完成前已中断'),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const ValueKey('transferRetry-ltx_tray_1')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      test(
         'media_display_label formats season+episode headlines with secondary raw filenames',
         () {
           final s1Anime = Anime.create(

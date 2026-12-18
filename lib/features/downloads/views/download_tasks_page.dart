@@ -8,6 +8,7 @@ import '../../anime/services/anime_storage.dart';
 import '../services/download_capability.dart';
 import '../services/download_service.dart';
 import '../utils/media_display_label.dart';
+import '../widgets/library_transfer_tray.dart';
 import 'download_settings_page.dart';
 import 'media_library_page.dart';
 
@@ -28,6 +29,7 @@ class DownloadTasksPage extends StatefulWidget {
 
 class _DownloadTasksPageState extends State<DownloadTasksPage> {
   final _service = MyAnimeDownloadService.instance;
+  bool _transferTrayExpanded = true;
 
   bool get _zh => Localizations.localeOf(context).languageCode == 'zh';
 
@@ -141,12 +143,27 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
     final completedCount = state.tasks
         .where((t) => t.status == DownloadTaskStatus.completed)
         .length;
+    final transfers = _service.libraryTransfers;
+    final activeCount =
+        state.activeTaskCount + _service.activeLibraryTransferCount;
+    final transferTray = transfers.isEmpty
+        ? null
+        : LibraryTransferTray(
+            transfers: transfers,
+            expanded: _transferTrayExpanded,
+            onToggleExpanded: () =>
+                setState(() => _transferTrayExpanded = !_transferTrayExpanded),
+            onCancel: _service.cancelLibraryTransfer,
+            onRetry: _service.retryLibraryTransfer,
+            onDismiss: _service.dismissLibraryTransfer,
+            onClearFinished: _service.clearFinishedLibraryTransfers,
+          );
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          state.activeTaskCount > 0
-              ? '${_tr('下载任务', 'Downloads')} (${state.activeTaskCount})'
+          activeCount > 0
+              ? '${_tr('下载任务', 'Downloads')} ($activeCount)'
               : _tr('下载任务', 'Downloads'),
         ),
         actions: [
@@ -178,45 +195,49 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           ),
         ],
       ),
-      body: state.tasks.isEmpty
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.download_outlined,
-                      size: 48,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _tr('还没有下载任务', 'No download tasks yet'),
-                      style: theme.textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      _tr(
-                        '可在番剧观看页一键下载资源，或点击右上角 + 添加磁力/直链',
-                        'Start downloads from any anime Watch page or tap + to add a magnet or URL',
+      body: Column(
+        children: [
+          ?transferTray,
+          Expanded(
+            child: state.tasks.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.download_outlined,
+                            size: 48,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            _tr('还没有下载任务', 'No download tasks yet'),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Text(
+                            _tr(
+                              '可在番剧观看页一键下载资源，或点击右上角 + 添加磁力/直链',
+                              'Start downloads from any anime Watch page or tap + to add a magnet or URL',
+                            ),
+                            textAlign: TextAlign.center,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          FilledButton.tonalIcon(
+                            onPressed: _showAddManualDialog,
+                            icon: const Icon(Icons.add),
+                            label: Text(_tr('新建下载任务', 'Add magnet / URL')),
+                          ),
+                        ],
                       ),
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
                     ),
-                    const SizedBox(height: 14),
-                    FilledButton.tonalIcon(
-                      onPressed: _showAddManualDialog,
-                      icon: const Icon(Icons.add),
-                      label: Text(_tr('新建下载任务', 'Add magnet / URL')),
-                    ),
-                  ],
-                ),
-              ),
-            )
-          : Column(
+                  )
+                : Column(
               children: [
                 if (completedCount > 0)
                   Padding(
@@ -326,6 +347,9 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
     );
   }
 

@@ -261,12 +261,19 @@ abstract interface class AnimeNativePlayer {
   /// Notes: The same builder is used again inside the fullscreen route.
   Widget buildVideo(AnimePlayerControlsBuilder controls);
 
-  /// Purpose: Begin one temporary media source.
-  /// Inputs: Source and headers.
+  /// Purpose: Report whether `open(source, start: ...)` honors an initial start offset natively inside the decoder before decoding frame 0.
+  /// Inputs: None.
+  /// Returns: `true` when `open` applies `start` natively (e.g. `libmpv` `start=` option), `false` otherwise.
+  /// Side effects: None.
+  /// Notes: Lets `AnimePlayerPage` avoid sending a redundant immediate `seek()` while the decoder is already opening at the resume offset.
+  bool get supportsNativeStart;
+
+  /// Purpose: Begin one temporary media source, optionally opening directly at `start`.
+  /// Inputs: Source and headers, plus optional `start` playback offset.
   /// Returns: Completion of opening.
   /// Side effects: Network and playback.
   /// Notes: No playlist auto-advance.
-  Future<void> open(AnimeMediaSource source);
+  Future<void> open(AnimeMediaSource source, {Duration? start});
 
   /// Purpose: Stop playback and release decoder resources.
   /// Inputs: None.
@@ -608,13 +615,21 @@ class MediaKitAnimePlayer implements AnimeNativePlayer {
     ),
   );
 
-  /// Purpose: Open a session-only source with its request headers and optional sidecar subtitles.
-  /// Inputs: Media source.
-  /// Returns: Completion.
-  /// Side effects: Begins playback and registers external sidecar subtitles when present.
-  /// Notes: None.
+  /// Purpose: Report that `MediaKitAnimePlayer.open` passes `start` directly to `Media`.
+  /// Inputs: None.
+  /// Returns: `true`.
+  /// Side effects: None.
+  /// Notes: `libmpv` applies `start` in its `on_load` hook before decoding frame 0.
   @override
-  Future<void> open(AnimeMediaSource source) async {
+  bool get supportsNativeStart => true;
+
+  /// Purpose: Open a session-only source with its request headers, optional native start offset, and optional sidecar subtitles.
+  /// Inputs: Media source and optional `start` offset applied inside `libmpv`'s `on_load` hook.
+  /// Returns: Completion of opening.
+  /// Side effects: Begins playback and registers external sidecar subtitles when present.
+  /// Notes: Passing `start` to `Media` avoids early post-open `seek()` races on slow or remote streams.
+  @override
+  Future<void> open(AnimeMediaSource source, {Duration? start}) async {
     _externalSubtitles
       ..clear()
       ..addAll([
@@ -626,7 +641,13 @@ class MediaKitAnimePlayer implements AnimeNativePlayer {
             isExternal: true,
           ),
       ]);
-    await _player.open(Media(source.url, httpHeaders: source.headers));
+    await _player.open(
+      Media(
+        source.url,
+        httpHeaders: source.headers,
+        start: (start != null && start > Duration.zero) ? start : null,
+      ),
+    );
     _emitSubtitleTracks();
     if (source.externalSubtitles.isNotEmpty) {
       final first = source.externalSubtitles.first;

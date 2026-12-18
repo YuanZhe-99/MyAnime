@@ -1,6 +1,6 @@
 # lib/features/downloads/views/download_tasks_page.dart
 
-归属于「管理」大模块的独立下载任务子页面（`/downloads`，受 `DownloadCapability.isSupported` 门控）。展示实时汇总速率、一键「清除已完成」操作栏（仅清理已完成列表记录、不删媒体文件）、番剧+季集主标题与下方小字原始文件名、任务暂停/继续/重试/取消/播放/移除操作、手动添加磁力/直链弹窗，以及顶栏直跳 `MediaLibraryPage` 与 `DownloadSettingsPage` 的入口。
+归属于「管理」大模块的独立下载任务子页面（`/downloads`，受 `DownloadCapability.isSupported` 门控）。顶部展示共享的可折叠 `LibraryTransferTray`（即使下载列表为空也会保留进行中/失败的 SMB 传输记录以便重试），顶栏标题合并显示活跃下载与传输数量；同时提供实时汇总速率、一键「清除已完成」操作栏（仅清理已完成列表记录、不删媒体文件）、番剧+季集主标题与下方小字原始文件名、任务暂停/继续/重试/取消/播放/移除操作、手动添加磁力/直链弹窗，以及顶栏直跳 `MediaLibraryPage` 与 `DownloadSettingsPage` 的入口。
 
 ## 声明
 

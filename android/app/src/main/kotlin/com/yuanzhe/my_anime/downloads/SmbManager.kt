@@ -341,6 +341,13 @@ class SmbManager {
     fun writeSidecarFile(target: SmbTarget, fileName: String, content: String): Boolean =
         writeSidecarBytes(target, fileName, content.toByteArray(StandardCharsets.UTF_8))
 
+    /**
+     * Purpose: Upload a local file into the SMB share atomically via a hidden `.importing` temp file and verify the final remote size.
+     * Inputs: `target`, `localSourcePath`, `targetRelativeDir`, `targetFileName`, `moveSource`, optional `onProgress`, and optional `isCancelled`.
+     * Returns: Final forward-slash relative path written inside the share.
+     * Side effects: Removes stale `.importing` temp files for `targetFileName`, streams to a hidden temp file, renames to the final name, verifies remote `endOfFile`, removes partial/mismatched files on failure, and optionally deletes `localSourcePath`.
+     * Notes: Uses a leading dot on the temp filename so `listFilesRecursive` ignores it even after an abrupt process kill; never deletes `localSourcePath` before remote size verification passes.
+     */
     fun importLocalFile(
         target: SmbTarget,
         localSourcePath: String,
@@ -363,23 +370,29 @@ class SmbManager {
         val smbDir = target.resolveSmbPath(cleanDir)
         if (smbDir.isNotEmpty()) ensureDirs(share, smbDir)
 
+        cleanupStaleImportingFiles(share, target, cleanDir, smbDir, targetFileName)
+
         val existing = share.list(smbDir).mapNotNull { it.fileName }.toSet()
         val uniqueName = resolveUniqueName(targetFileName, existing)
         val finalRel = if (cleanDir.isEmpty()) uniqueName else "$cleanDir/$uniqueName"
         val smbDest = target.resolveSmbPath(finalRel)
+        val tmpName = ".$uniqueName.${System.currentTimeMillis()}.importing"
+        val tmpRel = if (cleanDir.isEmpty()) tmpName else "$cleanDir/$tmpName"
+        val smbTmp = target.resolveSmbPath(tmpRel)
 
         var copied = 0L
+        var renamed = false
         try {
             onProgress?.invoke(0L, expectedLen)
             share.openFile(
-                smbDest,
-                EnumSet.of(AccessMask.GENERIC_WRITE),
+                smbTmp,
+                EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
                 EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
                 SMB2ShareAccess.ALL,
                 SMB2CreateDisposition.FILE_OVERWRITE_IF,
                 null
-            ).use { destFile ->
-                destFile.outputStream.use { out ->
+            ).use { tmpFile ->
+                tmpFile.outputStream.use { out ->
                     srcFile.inputStream().use { input ->
                         val buf = ByteArray(256 * 1024)
                         var lastEmit = 0L
@@ -402,20 +415,67 @@ class SmbManager {
                         out.flush()
                     }
                 }
+                if (copied != expectedLen) {
+                    throw IllegalStateException("SMB upload size mismatch ($copied != $expectedLen)")
+                }
+                if (isCancelled?.invoke() == true) {
+                    throw SmbTransferCancelledException()
+                }
+                tmpFile.rename(smbDest, false)
+                renamed = true
             }
-            if (copied != expectedLen) {
-                throw IllegalStateException("SMB upload size mismatch ($copied != $expectedLen)")
+            val remoteLen = share.getFileInformation(smbDest).standardInformation.endOfFile
+            if (remoteLen != expectedLen) {
+                throw IllegalStateException("SMB remote size mismatch ($remoteLen != $expectedLen)")
             }
         } catch (t: Throwable) {
-            try {
-                if (share.fileExists(smbDest)) share.rm(smbDest)
-            } catch (_: Throwable) {
+            if (!renamed) {
+                try {
+                    if (share.fileExists(smbTmp)) share.rm(smbTmp)
+                } catch (_: Throwable) {
+                }
+            } else {
+                try {
+                    if (share.fileExists(smbDest)) share.rm(smbDest)
+                } catch (_: Throwable) {
+                }
             }
             throw t
         }
 
         if (moveSource) srcFile.delete()
         finalRel
+    }
+
+    private fun cleanupStaleImportingFiles(
+        share: DiskShare,
+        target: SmbTarget,
+        cleanDir: String,
+        smbDir: String,
+        targetFileName: String
+    ) {
+        try {
+            val lower = targetFileName.lowercase()
+            val legacyName = "$lower.importing"
+            val dotPrefix = ".$lower."
+            for (info in share.list(smbDir)) {
+                val name = info.fileName ?: continue
+                if ((info.fileAttributes and FileAttributes.FILE_ATTRIBUTE_DIRECTORY.value) != 0L) {
+                    continue
+                }
+                val nameLower = name.lowercase()
+                if (nameLower == legacyName ||
+                    (nameLower.startsWith(dotPrefix) && nameLower.endsWith(".importing"))
+                ) {
+                    val rel = if (cleanDir.isEmpty()) name else "$cleanDir/$name"
+                    try {
+                        share.rm(target.resolveSmbPath(rel))
+                    } catch (_: Throwable) {
+                    }
+                }
+            }
+        } catch (_: Throwable) {
+        }
     }
 
     fun moveFile(

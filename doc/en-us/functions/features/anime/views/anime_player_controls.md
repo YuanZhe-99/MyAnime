@@ -19,7 +19,7 @@ controls on every platform. The widget does not import media_kit: it drives an
 | `_update` | method | B | Apply a state change while mounted. |
 | `_show` | method | B | Show the controls, optionally scheduling hiding. |
 | `_restartHideTimer` | method | B | Hide after 3 s while playing, unless dragging or scrubbing. |
-| `_seekTo` | method | B | Seek to a position clamped to the duration. |
+| `_seekTo` | method | B | Notify optional `onUserSeek` and seek to a position clamped to the duration. |
 | `_seekBy` | method | B | Jump from the current position. |
 | `_togglePlay` | method | B | Toggle play/pause. |
 | `_selectRate` | method | B | Pick a speed from the menu and report it to the page. |

@@ -42,7 +42,7 @@ points at content-addressed image blobs under `backups/blobs/<sha256><ext>`.
   device-local caches and Phase 2 download state — `metadata_updates.json`, `metadata_covers/`,
   the on-device AI caches (`ai_insights.json`, `ai_insight_cards.json`), local AI model weights
   (`ai_models/`), and all device-local download/library artifacts (`downloads_config.json` including
-  SMB passwords, `downloads_state.json`, `downloads_library.json`, `aria2.session`, `index_cache/`,
+  SMB passwords, `downloads_state.json`, `downloads_library.json`, `library_transfers.json`, `aria2.session`, `index_cache/`,
   staging folders, media files, and `<LibraryRoot>/.myanime_index.db`) — are not registered in
   `lib/app/data_modules.dart`, so they are never backed up and a restore neither overwrites nor
   clears them. The user's own `categories` field is part of each record, so it *is* backed up. See

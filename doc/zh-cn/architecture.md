@@ -114,6 +114,8 @@ lib/
         download_tasks_page.dart
         downloads_page.dart
         media_library_page.dart
+      widgets/
+        library_transfer_tray.dart
     kana/views/kana_page.dart
     profile/                  # synced display name and avatar (1.7.0)
       models/profile_data.dart

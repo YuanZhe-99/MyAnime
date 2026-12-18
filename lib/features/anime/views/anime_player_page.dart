@@ -114,9 +114,41 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   Duration _lastDuration = Duration.zero;
   Duration? _lastSavedPosition;
   String? _completedKey;
+  static const _maxResumeSeekAttempts = 5;
+  static const _resumeRetryDelay = Duration(milliseconds: 600);
+  static const _resumeNativeSettleDelay = Duration(milliseconds: 400);
+  static const _resumeVerifyTimeout = Duration(seconds: 12);
+  static const _resumeTolerance = Duration(seconds: 5);
+
   PlaybackProgressEntry? _resume;
-  Duration? _verifyResumeTarget;
-  bool _retriedResumeSeek = false;
+  bool _mediaOpened = false;
+  Duration? _initialStart;
+  Duration? _pendingResumeTarget;
+  int _resumeSeekAttempts = 0;
+  bool _resumeSeekInFlight = false;
+  DateTime? _resumeDeadline;
+  Timer? _resumeRetryTimer;
+
+  /// Purpose: Cancel any in-progress resume-seek verification and retry timer.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Clears pending resume tracking fields and cancels `_resumeRetryTimer`.
+  /// Notes: Called once resume lands, on user manual seek / "Start over", on retry exhaustion, and on player release.
+  static bool _isNearResumeTarget(Duration position, Duration target) {
+    final tol = target < _resumeTolerance * 2
+        ? Duration(milliseconds: target.inMilliseconds ~/ 3)
+        : _resumeTolerance;
+    return position >= target - tol;
+  }
+
+  void _cancelPendingResume() {
+    _resumeRetryTimer?.cancel();
+    _resumeRetryTimer = null;
+    _pendingResumeTarget = null;
+    _resumeSeekAttempts = 0;
+    _resumeSeekInFlight = false;
+    _resumeDeadline = null;
+  }
 
   /// Purpose: Begin the explicitly requested episode.
   /// Inputs: None.
@@ -154,6 +186,7 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   /// Notes: Uses cached values only, so it is safe while the decoder is
   /// being released. A finished episode is completed once per session.
   void _flush({bool persist = false}) {
+    if (_pendingResumeTarget != null) return;
     final id = widget.animeId;
     final page = _trackPage;
     if (page == null) return;
@@ -198,8 +231,9 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
   Future<void> _release() async {
     _flush(persist: true);
     _trackPage = null;
-    _verifyResumeTarget = null;
-    _retriedResumeSeek = false;
+    _cancelPendingResume();
+    _mediaOpened = false;
+    _initialStart = null;
     _startup?.cancel();
     _startup = null;
     final subscriptions = <StreamSubscription<Object?>?>[
@@ -272,6 +306,18 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
         _resume = storeResume ?? libraryResume;
       }
       if (!mounted || generation != _generation) return;
+      final resume = _resume;
+      final storedDuration = resume == null
+          ? Duration.zero
+          : Duration(milliseconds: resume.durationMs);
+      final initialStart =
+          resume != null &&
+              resume.position > Duration.zero &&
+              (storedDuration <= Duration.zero ||
+                  classifyPlayback(resume.position, storedDuration) ==
+                      PlaybackProgressRule.save)
+          ? resume.position
+          : null;
       final player = (widget.playerFactory ?? MediaKitAnimePlayer.new)();
       _player = player;
       _trackPage = _page;
@@ -279,29 +325,15 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
       _lastPosition = Duration.zero;
       _lastDuration = Duration.zero;
       _lastSavedPosition = null;
-      _verifyResumeTarget = null;
-      _retriedResumeSeek = false;
+      _mediaOpened = false;
+      _initialStart = initialStart;
+      _cancelPendingResume();
       _errors = player.errors.listen((_) {
         if (mounted && generation == _generation) _fallback();
       });
       _position = player.positions.listen((position) {
         if (position > Duration.zero) _startup?.cancel();
-        // On real libmpv over HTTP/SMB streams, an early seek right when `duration`
-        // arrives can occasionally be dropped before the first decoded frame. Retry once.
-        final verifyTarget = _verifyResumeTarget;
-        if (verifyTarget != null && position > Duration.zero) {
-          final nearStart =
-              position < const Duration(seconds: 5) &&
-              verifyTarget > const Duration(seconds: 15);
-          if (nearStart && !_retriedResumeSeek && widget.playerFactory == null) {
-            _retriedResumeSeek = true;
-            unawaited(player.seek(verifyTarget));
-            return;
-          }
-          if (!nearStart || _retriedResumeSeek) {
-            _verifyResumeTarget = null;
-          }
-        }
+        if (_handleResumePosition(player, position, generation)) return;
         _lastPosition = position;
         final saved = _lastSavedPosition;
         if (saved == null ||
@@ -311,7 +343,9 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
       });
       _duration = player.durations.listen((duration) {
         _lastDuration = duration;
-        if (duration > Duration.zero) _applyResume(player, duration);
+        if (duration > Duration.zero && _mediaOpened) {
+          _applyResume(player, duration, generation);
+        }
       });
       _playing = player.playing.listen((playing) {
         if (!playing) _flush(persist: true);
@@ -320,7 +354,16 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
         if (mounted && generation == _generation) _fallback();
       });
       setState(() {});
-      await player.open(source);
+      await player.open(source, start: initialStart);
+      if (!mounted || generation != _generation || _player != player) return;
+      _mediaOpened = true;
+      final knownDuration = _lastDuration > Duration.zero
+          ? _lastDuration
+          : player.duration;
+      if (knownDuration > Duration.zero) {
+        _lastDuration = knownDuration;
+        _applyResume(player, knownDuration, generation);
+      }
       if (_preferredRate != 1.0 && generation == _generation) {
         await player.setRate(_preferredRate);
       }
@@ -329,25 +372,36 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
     }
   }
 
-  /// Purpose: Seek once to the stored resume point when the duration is known.
-  /// Inputs: `player`, `duration`.
+  /// Purpose: Apply the stored resume point once `open()` has finished and the media duration is known.
+  /// Inputs: `player`, `duration`, and the owning playback `generation`.
   /// Returns: None.
-  /// Side effects: Seeks; shows a snackbar offering to start over, which
-  /// clears itself after five seconds.
-  /// Notes: A resume point that the current media would already count as
-  /// finished, or that is past its end, is not applied.
-  void _applyResume(AnimeNativePlayer player, Duration duration) {
+  /// Side effects: Reuses the decoder's native `start` offset when already honored or triggers bounded non-overlapping `seek()` retries; shows a five-second snackbar offering to start over.
+  /// Notes: A resume point that the current media would already count as finished, or that is past its end, is not applied. While pending, saved progress is protected from being overwritten by early `0:00`–`0:05` frames.
+  void _applyResume(
+    AnimeNativePlayer player,
+    Duration duration,
+    int generation,
+  ) {
     final resume = _resume;
-    if (resume == null || !mounted || player != _player) return;
+    if (resume == null ||
+        !mounted ||
+        player != _player ||
+        generation != _generation) {
+      return;
+    }
     _resume = null;
     if (classifyPlayback(resume.position, duration) !=
         PlaybackProgressRule.save) {
+      if (player.supportsNativeStart &&
+          _initialStart != null &&
+          player.position > _resumeTolerance) {
+        unawaited(player.seek(Duration.zero).catchError((Object _) {}));
+      }
       return;
     }
-    _verifyResumeTarget = resume.position;
-    unawaited(player.seek(resume.position));
     _lastPosition = resume.position;
     _lastSavedPosition = resume.position;
+
     final l10n = AppLocalizations.of(context)!;
     ScaffoldMessenger.maybeOf(context)
       ?..hideCurrentSnackBar()
@@ -363,11 +417,135 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
           action: SnackBarAction(
             label: l10n.episodeStartOver,
             onPressed: () {
-              if (_player == player) unawaited(player.seek(Duration.zero));
+              _resume = null;
+              _cancelPendingResume();
+              if (_player == player) {
+                unawaited(player.seek(Duration.zero).catchError((Object _) {}));
+              }
             },
           ),
         ),
       );
+
+    final currentPos = player.position;
+    if (_isNearResumeTarget(currentPos, resume.position)) {
+      _lastPosition = currentPos;
+      _cancelPendingResume();
+      return;
+    }
+
+    _pendingResumeTarget = resume.position;
+    _resumeSeekAttempts = 0;
+    _resumeSeekInFlight = false;
+    _resumeDeadline = DateTime.now().add(_resumeVerifyTimeout);
+
+    if (player.supportsNativeStart && _initialStart != null) {
+      // Wait for the decoder's native `on_load` start offset to produce a live position
+      // instead of interrupting an in-flight SMB/HTTP Range seek with an early `seek()`.
+      if (currentPos > Duration.zero) {
+        _scheduleResumeSeek(
+          player,
+          resume.position,
+          generation,
+          _resumeNativeSettleDelay,
+        );
+      }
+    } else {
+      _dispatchResumeSeek(player, resume.position, generation);
+    }
+  }
+
+  /// Purpose: Inspect a live position tick while a resume seek is pending and schedule bounded retries if the decoder drifted back near the start.
+  /// Inputs: `player`, emitted `position`, and owning `generation`.
+  /// Returns: `true` if the event should be suppressed from updating `_lastPosition` / flushing saved progress; `false` once resume completes or expires.
+  /// Side effects: May clear pending resume state or schedule a cooldown-gated retry seek.
+  /// Notes: Never starts overlapping `seek()` calls while an earlier seek is still awaiting completion.
+  bool _handleResumePosition(
+    AnimeNativePlayer player,
+    Duration position,
+    int generation,
+  ) {
+    final target = _pendingResumeTarget;
+    if (target == null) return false;
+    if (position <= Duration.zero) return true;
+    if (_isNearResumeTarget(position, target)) {
+      _cancelPendingResume();
+      return false;
+    }
+    final deadline = _resumeDeadline;
+    final expired = deadline != null && DateTime.now().isAfter(deadline);
+    final exhausted =
+        _resumeSeekAttempts >= _maxResumeSeekAttempts &&
+        !_resumeSeekInFlight &&
+        _resumeRetryTimer == null;
+    if (expired || exhausted) {
+      _cancelPendingResume();
+      return false;
+    }
+    if (!_resumeSeekInFlight &&
+        _resumeRetryTimer == null &&
+        _mediaOpened &&
+        _resumeSeekAttempts < _maxResumeSeekAttempts) {
+      final delay =
+          (_resumeSeekAttempts == 0 &&
+              player.supportsNativeStart &&
+              _initialStart != null)
+          ? _resumeNativeSettleDelay
+          : _resumeRetryDelay;
+      _scheduleResumeSeek(player, target, generation, delay);
+    }
+    return true;
+  }
+
+  void _scheduleResumeSeek(
+    AnimeNativePlayer player,
+    Duration target,
+    int generation,
+    Duration delay,
+  ) {
+    _resumeRetryTimer?.cancel();
+    _resumeRetryTimer = Timer(delay, () {
+      _resumeRetryTimer = null;
+      if (!mounted ||
+          generation != _generation ||
+          _player != player ||
+          _pendingResumeTarget != target) {
+        return;
+      }
+      _dispatchResumeSeek(player, target, generation);
+    });
+  }
+
+  void _dispatchResumeSeek(
+    AnimeNativePlayer player,
+    Duration target,
+    int generation,
+  ) {
+    if (_resumeSeekInFlight ||
+        _resumeSeekAttempts >= _maxResumeSeekAttempts ||
+        _pendingResumeTarget != target) {
+      return;
+    }
+    _resumeSeekInFlight = true;
+    _resumeSeekAttempts++;
+    unawaited(
+      player.seek(target).catchError((Object _) {}).whenComplete(() {
+        if (!mounted || generation != _generation || _player != player) return;
+        _resumeSeekInFlight = false;
+        final stillTarget = _pendingResumeTarget;
+        if (stillTarget == null) return;
+        if (_isNearResumeTarget(player.position, stillTarget)) {
+          _lastPosition = player.position;
+          _cancelPendingResume();
+          return;
+        }
+        final deadline = _resumeDeadline;
+        if (_resumeSeekAttempts < _maxResumeSeekAttempts &&
+            (deadline == null || !DateTime.now().isAfter(deadline))) {
+          _scheduleResumeSeek(player, stillTarget, generation, _resumeRetryDelay);
+        }
+      }),
+    );
   }
 
   /// Whether the current page URL is an external HTTP(S) web page (vs. `local://` offline media).
@@ -599,6 +777,10 @@ class _AnimePlayerPageState extends State<AnimePlayerPage> {
                         onPickExternalSubtitle: AppFlavor.isFull
                             ? () => _pickExternalSubtitle(player)
                             : null,
+                        onUserSeek: () {
+                          _resume = null;
+                          _cancelPendingResume();
+                        },
                       ),
                     ),
                   )

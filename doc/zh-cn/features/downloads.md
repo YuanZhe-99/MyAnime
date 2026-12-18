@@ -21,7 +21,7 @@ HTTP 续传校验 Content-Range 和长度，继续请求剩余分段，并在有
 下载始终采用两阶段流程，避免未完成的 `.aria2`/`.part` 半成品污染整理好的番剧目录：
 
 1. **私有暂存区：** 进行中的下载写入 `<ApplicationSupportDirectory>/myapps_downloads/staging/<taskId>/`。
-2. **完成整理：** 下载完成后，`DownloadManager` 扫描暂存目录，过滤控制/宣传文件（`.aria2`、`.part`、`.torrent`、`PV`、`NCOP`、`NCED`），配对外挂字幕（`.ass`、`.ssa`、`.srt`、`.vtt`、`.sub`），并将视频与字幕移入已配置的目标媒体库根目录（同卷 POSIX 为零拷贝原子重命名；跨卷、Android SAF 与 SMB 则以 256 KB 分块流式复制校验并清理暂存，同时在任务卡片与 Android 前台通知栏实时显示传输进度条与速率）。挂载 `MediaLibraryHub` 时，`DownloadManager` 以 `manageInternalLibrary: false` 运行并标记实际目标库 ID/名称，确保下载到 SMB 不会残留虚假的 `Local` 条目。
+2. **完成整理（SMB 目标默认本地优先）：** 下载完成后，`DownloadManager` 扫描暂存目录，过滤控制/宣传文件（`.aria2`、`.part`、`.importing`、`.torrent`、`PV`、`NCOP`、`NCED`），配对外挂字幕（`.ass`、`.ssa`、`.srt`、`.vtt`、`.sub`），以 `moveSource: false` 复制视频与字幕，校验目标字节长度并等待 `onEntryOrganized` 写入索引成功后，才删除该条目对应的暂存文件。额外本地/SAF 目标库直接落盘；当默认目标为 **SMB** 共享（无论在线或离线）时，`MyAnimeDownloadService` 始终先将已下完的文件整理进 `local_default` 本机媒体库（确保立即可见并可离线播放），随后自动入队一条持久化的后台移动任务（`LibraryTransferTask`，`deleteSourceAfterCopy: true`）传往 SMB（若 SMB 当前离线则直接记录一条可重试的 `failed` 传输任务）。挂载 `MediaLibraryHub` 时，`DownloadManager` 以 `manageInternalLibrary: false` 运行并标记实际目标库 ID/名称，确保下载到 SMB 不会残留虚假的 `Local` 条目。
 
 ### 可配置目录整理规则
 
@@ -40,7 +40,7 @@ HTTP 续传校验 Content-Range 和长度，继续请求剩余分段，并在有
 - **托管本机 `aria2c`：** Android `full` 构建直接内嵌 PIE 且 16 KB 页对齐的 `libaria2c.so`（`arm64-v8a`、`armeabi-v7a`、`x86_64`，由官方 `aria2` 1.37.0 + OpenSSL 3.5 LTS `no-shared no-module` 静态内建 legacy 提供器 + zlib 1.3.1 编译），启动时自动导出 Android 系统 CA 证书到 `<stateDir>/android_cacerts.pem`（`--ca-certificate`）并将 `dht.dat` 存于应用可写状态目录。Windows 与 macOS `full` 构建支持优先查找程序内部 `<ApplicationSupportDirectory>/myapps_downloads/bin/` 独立安装的二进制（通过 `DesktopAria2Installer` 一键从 `motrixapp/aria2` 下载并校验 SHA-256，不修改系统 `PATH`/注册表/Homebrew 且可随时移除），同时查找随包路径（`bin/aria2c.exe`、`Contents/Helpers/aria2c`）、WinGet/Scoop/Chocolatey/Homebrew 安装路径、用户自定义路径或系统 `PATH`，并在 Windows 上提供一键 `winget` 安装、在 macOS 上提供 `brew install aria2` 终端指引。按需惰性启动，严格绑定 `127.0.0.1` 随机端口与每次会话随机 RPC 密钥，并持久化 `aria2.session`。支持本机下载/上传限速（`maxOverallDownloadLimitKbps` / `maxOverallUploadLimitKbps`）、BT 共享做种策略（`seedTimeMinutes` / `seedRatio`）、单任务节点上限（`btMaxPeers`），以及默认订阅 GitHub 开源 `ngosang/trackerslist`（`trackers_best.txt` 并支持自定义追加）的一键 Tracker 更新，运行时通过 `aria2.changeGlobalOption` 实时生效。
 - **远程 `aria2` RPC：** 支持连接用户 PC/NAS 上的 aria2 JSON-RPC 服务（地址与可选密钥仅保存在本机 `downloads_config.json`）。
 - **HTTP(S) 直链：** 未配置 aria2 时，由纯 Dart `HttpDownloadBackend` 基于 `.part` 与 HTTP `Range` 断点续传直链下载。
-- **磁力 `followedBy` 与重启恢复：** `DownloadManager` 会追踪 aria2 磁力元数据阶段向实际载荷 GID 的 `followedBy` 跳转。应用重启或移动端回到前台（`AppLifecycleListener`）时自动与 aria2 核对状态，对丢失 GID 的未完成任务在原暂存目录续传，并完成中断的整理任务。
+- **磁力 `followedBy` 与重启恢复：** `DownloadManager` 会追踪 aria2 磁力元数据阶段向实际载荷 GID 的 `followedBy` 跳转。应用重启或移动端回到前台（`AppLifecycleListener`）时自动与 aria2 核对状态，对丢失 GID 的未完成任务在原暂存目录续传，并完成中断的整理任务。`resume()`（重试）与 HTTP `reconcile()` 在暂存目录已有已完成成品时会直接重新整理，不再重下覆盖；`cleanupOrphanStaging()` 会保留 `failed` 任务的暂存目录及正在运行的传输临时目录。
 
 ## 手动复制文件的自动配对与整理
 
@@ -57,7 +57,7 @@ HTTP 续传校验 Content-Range 和长度，继续请求剩余分段，并在有
 - 拥有本地或 SMB 副本的集数在观看页（`ResourcePicker`）集数网格中显示标识圆点，并在集数面板顶部展示 **本地就绪 / SMB** 播放卡片（附带已保存的续播进度条与上次观看时间），跨全部已启用媒体库即时播放。
 - 播放前 `MyAnimeDownloadService.buildPlayableMediaSource` 会重新扫描同目录外挂字幕（容忍瞬时列举失败）并填入 `AnimeMediaSource.externalSubtitles`。Android SAF 与 Android SMB 模式下，`SafStreamServer` 和 `SmbStreamServer` 通过仅限回环的 `127.0.0.1` HTTP Range 地址流式输出视频，同时将小型字幕复制到临时会话缓存；Windows 与 macOS 则分别通过 UNC 认证路径与 NetFS 挂载直接播放 SMB。
 - **续播进度记录：** 同步播放进度使用不含任何本地路径的逻辑标识（`local://episode/<animeId>/<episode>` 或 `local://entry/<entryId>`），保证本地路径、SAF URI 与会话令牌绝不进入 `playback_progress.json`、WebDAV 同步、备份或 ZIP 导出。同时，各媒体库根目录的便携 SQLite 数据库 `.myanime_index.db` 也会记录可选的单条目续播元数据（`lastPositionMs`、`durationMs`、`lastPlayedAt`，超过 95% 自动清除），按最新 `updatedAt` 与 `playback_progress.json` 自动合并，使续播进度既随 WebDAV 同步也随共享 SMB/USB 媒体库流转，并在 `MediaLibraryPage` 与 `ResourcePicker` 中直接展示。
-- **后台库间复制/移动与分享/导出进度反馈：** 可在 `MediaLibraryPage` 或 `ResourcePicker` 中将单集或整部番剧从任一已挂载库复制到其他可写库（如 `Local` → SMB），并可选复制校验完成后删除原库文件（移动）。传输在 `MyAnimeDownloadService` 后台串行队列执行（Android 同步保持 `DownloadForegroundService` 运行），无需停留在弹窗；进度以可折叠收纳卡片展示在 `MediaLibraryPage` 顶部。对 SMB 或 Android SAF 文件执行分享或导出时，会先展示可取消的实时缓存进度弹窗并说明原因，缓存完成后自动弹出系统分享面板。
+- **后台库间复制/移动、持久化、残留清理与分享/导出进度反馈：** 可在 `MediaLibraryPage` 或 `ResourcePicker` 中将单集或整部番剧从任一已挂载库复制到其他可写库（如 `Local` → SMB），并可选复制校验完成后删除原库文件（移动）；默认目标为 SMB 的下载在落盘 `local_default` 后会自动入队 `Local` → SMB 移动任务。传输在 `MyAnimeDownloadService` 后台串行队列执行（Android 同步保持 `DownloadForegroundService` 运行），复制前会刷新最新本地续播进度，并通过共享的可折叠 `LibraryTransferTray` 同时展示在 `MediaLibraryPage` 与 `DownloadTasksPage` 顶部。未完成与失败的传输任务严格持久化在本机 `library_transfers.json`（不参与同步、备份或 ZIP 导出）；重启后原 `queued`/`transferring` 任务会标记为 `failed`（已中断）等待手动重试，点重试时若目标 SMB 离线会自动尝试重连。`LocalDirectoryFilesystem` 与 Android `SmbManager` 均通过隐藏临时文件 `.<name>.<ts>.importing` 上传，写入前先清理同目标残留的 `.importing` 临时文件，重命名后二次校验远端/目标长度才删除源文件。`_executeLibraryTransfer` 还会记录尚未入库的目标路径（`pendingTargetPaths`），在索引发布前失败/取消或后续重试/移除时（先通过只读远端索引探测确认未被其他设备入库）自动删除未入库残留，并在计划路径存在长度不匹配的未入库半成品时自动清理覆盖以避免产生重名副本——同时保留同会话内仅 `.myanime_index.db` 写入失败时的 `_pendingIndexes` 免重传复用。对 SMB 或 Android SAF 文件执行分享或导出时，会先展示可取消的实时缓存进度弹窗并说明原因，缓存完成后自动弹出系统分享面板。
 
 ## 多媒体库随库 SQLite DB 与 SMB 配置同步
 
