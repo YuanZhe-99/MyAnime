@@ -237,6 +237,7 @@ bool useNavigationRail(double screenWidth) => screenWidth >= navRailMinWidth; //
 |---|---|---|
 | `anime_detail_page.dart` | 是 | 经由 `useDetailTwoPane`，一个转发到 `canSplitLayout` 的单行委托。 |
 | `home_page.dart`、`management_page.dart`、`statistics_page.dart` | 是 | 经由 `listColumnCount`。 |
+| `management_page.dart`（搜索行与视图／筛选弹窗） | 是 | `canSplitLayout` 成立时在搜索框旁内联展示季度／系列 `SegmentedButton`，并将筛选／排序面板作为居中 `Dialog`（上限 560 dp）打开；否则在搜索框旁放单个柔和色调图标按钮并打开根导航器 `ModalBottomSheet`——没有新的断点。 |
 | `settings_page.dart` | 是 | 两栏：左边一级列表，右边它所通向的二级页面。 |
 | `kana_page.dart` | 是 | 先由 `canSplitLayout` 门控，再看两张 330 dp 的表是否放得下。 |
 | `anime_edit_page.dart` | 是 | 经由 `useDetailTwoPane`，与详情页相同。封面与两个标题字段固定在左侧；其下的一切在右侧滚动。 |

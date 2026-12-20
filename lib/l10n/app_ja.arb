@@ -840,5 +840,16 @@
   "settingsWidgetLarge": "大きいウィジェット",
   "settingsWidgetStrip": "横長ウィジェット",
   "aiSettingsEntryDesc": "AIソース・モデル・技術情報",
-  "episodeOpenExternal": "外部プレーヤーで開く"
+  "episodeOpenExternal": "外部プレーヤーで開く",
+  "manageDownloadsTooltip": "ダウンロード",
+  "manageMediaLibraryTooltip": "メディアライブラリと整理",
+  "manageViewAndFilters": "表示と絞り込み",
+  "manageFilters": "絞り込み",
+  "manageFiltersAndSort": "絞り込みと並び替え",
+  "manageViewMode": "表示形式",
+  "manageViewQuarterShort": "クール",
+  "manageViewSeriesShort": "シリーズ",
+  "manageClearFilters": "絞り込みをクリア",
+  "manageClearSearch": "検索をクリア",
+  "manageDone": "完了"
 }

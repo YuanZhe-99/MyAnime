@@ -838,5 +838,16 @@
   "settingsWidgetLarge": "大号小组件",
   "settingsWidgetStrip": "横条小组件",
   "aiSettingsEntryDesc": "AI 来源、模型与技术详情",
-  "episodeOpenExternal": "用外部播放器打开"
+  "episodeOpenExternal": "用外部播放器打开",
+  "manageDownloadsTooltip": "下载任务",
+  "manageMediaLibraryTooltip": "媒体库与整理",
+  "manageViewAndFilters": "视图与筛选",
+  "manageFilters": "筛选",
+  "manageFiltersAndSort": "筛选与排序",
+  "manageViewMode": "显示方式",
+  "manageViewQuarterShort": "季度",
+  "manageViewSeriesShort": "系列",
+  "manageClearFilters": "清除筛选",
+  "manageClearSearch": "清除搜索",
+  "manageDone": "完成"
 }

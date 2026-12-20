@@ -5,21 +5,31 @@ full-window routes do not subtract navigation they do not contain.
 
 `ManagementPage` is the seasonal quarter browser: a swipeable `PageView` of quarters (2000–2040)
 plus a final "Other" page for anime with no `firstAirDate`, a jump-to-quarter picker
-([`quarter_picker_dialog.md`](quarter_picker_dialog.md)), a global title search, and an AppBar
-local-archive filter (all / archived / not archived) that narrows every list on the page, and, while
-automatic categories are on (1.6.0 M4), a category filter beside it that works the same way. It reads and
-writes through `AnimeStorage` ([`../services/anime_storage.md`](../services/anime_storage.md)) and
-places anime into quarters using [`Anime.airsInQuarter`](../models/anime.md#airsinquarter). See
+([`quarter_picker_dialog.md`](quarter_picker_dialog.md)), a global title search (with an inline
+clear button), and unified view, sort, local-archive (all / archived / not archived), and — while
+automatic categories are on (1.6.0 M4) — category filters that narrow every list on the page. The
+AppBar stays focused on page-level entry actions: available metadata updates
+(`Icons.cloud_sync_outlined`, full builds), download tasks (`Icons.download_outlined`), media
+library & organize (`Icons.perm_media_outlined`, distinct from the Manage tab's
+`Icons.video_library`), and the wide-screen column button. It reads and writes through
+`AnimeStorage` ([`../services/anime_storage.md`](../services/anime_storage.md)) and places anime
+into quarters using [`Anime.airsInQuarter`](../models/anime.md#airsinquarter). See
 [`../../../../features/home-management-statistics.md`](../../../../features/home-management-statistics.md)
 for the feature overview and
 [`../../../../features/anime-tracking.md`](../../../../features/anime-tracking.md#quarter-placement)
 for the quarter-placement rules this page's grouping relies on.
 
 Since 1.6.2 the page has a second layout, the **series view**: one expandable row per series of two
-or more records, and a plain row for every other record, with a sort menu (newest premiere first,
-title, recently edited). The app-bar toggle switches between the two, and both the view and the
-sort are remembered device-locally in `storage_config.json` (`manageViewMode`, `manageSeriesSort`).
-The grouping itself is the pure [`groupForSeriesView`](../services/manage_grouping.md#groupforseriesview).
+or more records, and a plain row for every other record, with a sort choice (newest premiere first,
+title, recently edited). On split layouts (`canSplitLayout`), an inline Quarter / Series segmented
+switch sits directly beside the search field next to a labeled **Filters** button that opens a
+centered `Dialog` (capped at 560 dp); on compact layouts, a single tonal **View & filters** button
+beside the search field opens a root-navigator `ModalBottomSheet` carrying view mode, series sort,
+local-archive filter, and category filter. Active filters and the series sort surface as compact
+removable chips above the list (taking zero extra height in the default quarter view with no active
+filters). Both the view and the sort are remembered device-locally in `storage_config.json`
+(`manageViewMode`, `manageSeriesSort`). The grouping itself is the pure
+[`groupForSeriesView`](../services/manage_grouping.md#groupforseriesview).
 
 ## Declarations
 
@@ -29,7 +39,8 @@ The grouping itself is the pure [`groupForSeriesView`](../services/manage_groupi
 | `ManagementPage.createState` | method (`ManagementPage`) | B | Create the mutable state object for this widget. |
 | `_isOtherPage` | getter (`_ManagementPageState`) | B | Whether the currently displayed page is the "Other" (no-date) page. |
 | [`_ManagementPageState.initState`](#initstate-mgmt) | method (`_ManagementPageState`) | A | Load data and position the `PageView` on the current quarter. |
-| `_ManagementPageState.dispose` | method (`_ManagementPageState`) | B | Unregister the sync-reload and update-queue callbacks and dispose the page controller. |
+| `_ManagementPageState.dispose` | method (`_ManagementPageState`) | B | Unregister listeners and dispose the search and page controllers. |
+| `_onDownloadsChanged` | method (`_ManagementPageState`) | B | Refresh the Management AppBar download badge when active tasks change. |
 | `_onMetadataUpdatesChanged` | method (`_ManagementPageState`) | B | Rebuild the available-updates badge when the queue changes. |
 | [`_pendingUpdateCount`](#_pendingupdatecount) | getter (`_ManagementPageState`) | A | How many records await an update decision. |
 | [`_currentPageAnimeIds`](#_currentpageanimeids) | getter (`_ManagementPageState`) | A | The anime the user is currently looking at — the "this page" scope. |
@@ -50,7 +61,12 @@ The grouping itself is the pure [`groupForSeriesView`](../services/manage_groupi
 | `_seriesSortLabel` | method (`_ManagementPageState`) | B | Localize a series-view sort for its menu (1.6.2). |
 | [`_buildSeriesView`](#_buildseriesview) | method (widget helper) | A | Render the series view (1.6.2). |
 | [`_showQuarterPicker`](#_showquarterpicker) | method (`_ManagementPageState`) | A | Open the quarter picker dialog and page the view to the chosen quarter. |
-| `_ManagementPageState.build` | method (`_ManagementPageState`, widget build) | B | Build the page scaffold (search field, quarter view, FAB). |
+| `_activeFilterCount` | method (`_ManagementPageState`) | B | Count active local-archive and category filters for the filter badge. |
+| `_clearFilters` | method (`_ManagementPageState`) | B | Reset local-archive and category filters without changing view mode or sort. |
+| [`_showViewFilterSheet`](#_showviewfiltersheet) | method (`_ManagementPageState`) | A | Open unified view, sort, and filter controls as a centered dialog on split layouts or a root-navigator bottom sheet on compact layouts. |
+| `_buildSearchBar` | method (widget helper) | B | Render the search field (with clear button) alongside the adaptive view/filter controls. |
+| `_buildActiveControlsBar` | method (widget helper) | B | Render removable active-filter chips and the series-sort chip when non-default state is active. |
+| `_ManagementPageState.build` | method (`_ManagementPageState`, widget build) | B | Build the page scaffold (streamlined AppBar, search/filter bar, quarter or series view, FAB). |
 | `_buildSearchResults` | method (widget helper) | B | Render the global search results list. |
 | `_buildQuarterView` | method (widget helper) | B | Render the quarter navigation row and swipeable `PageView`. |
 | `_showActions` | method (`_ManagementPageState`) | B | Show the long-press action sheet for one anime and reload. |
@@ -194,11 +210,11 @@ The grouping itself is the pure [`groupForSeriesView`](../services/manage_groupi
   "explicitly recorded as not kept" (`archived: false`), because the question the filter answers is
   "what still needs downloading". The filter is view state only — it is not persisted to
   `storage_config.json` and resets to `all` whenever the shell rebuilds this page. The category
-  filter (`_categoryFilter`, `null` for all) is view state in exactly the same way, set from a
-  `PopupMenuButton` in the AppBar that appears only while automatic categories are on (*All
+  filter (`_categoryFilter`, `null` for all) is view state in exactly the same way, chosen inside
+  [`_showViewFilterSheet`](#_showviewfiltersheet) only while automatic categories are on (*All
   categories*, then every taxonomy id with its [`categoryLabel`](category_widgets.md#categorylabel)).
-  Turning automatic categories off hides the button and stops the filter applying, even if a value
-  is still held.
+  Turning automatic categories off hides the category section, drops it from `_activeFilterCount`
+  and the active-chip strip, and stops the filter applying even if a value is still held.
 ### `Future<void> _deleteAnime(Anime anime)` <a id="_deleteanime"></a>
 - **Kind:** method of `_ManagementPageState`
 - **Source:** `lib/features/anime/views/management_page.dart` (approx. line 176)
@@ -331,9 +347,38 @@ The grouping itself is the pure [`groupForSeriesView`](../services/manage_groupi
   potential membership), while `_animeForQuarter` used elsewhere applies the same filter — so the
   counts always match what the corresponding page actually shows.
 
+### `Future<void> _showViewFilterSheet({required bool canSplit})` <a id="_showviewfiltersheet"></a>
+- **Kind:** method of `_ManagementPageState`
+- **Source:** `lib/features/anime/views/management_page.dart`
+- **Purpose:** Present unified view-mode, series-sort, local-archive, and category controls as a
+  centered dialog on split layouts (`canSplit == true`, max width 560 dp) or a root-navigator modal
+  bottom sheet on compact layouts.
+- **Inputs:** `canSplit` — result of `canSplitLayout` for the current window.
+- **Returns:** `Future<void>`.
+- **Side effects:** Shows a modal dialog or bottom sheet; updates view mode, series sort, and
+  filters live as chips or segments are tapped.
+- **Algorithm:**
+  1. Build a scrollable modal body wrapped in `StatefulBuilder` + `Consumer` so changes immediately
+     refresh both the modal and the underlying page.
+  2. Show the View mode `SegmentedButton` only when `canSplit` is `false` (split layouts already
+     display the inline Quarter / Series segmented switch beside the search field).
+  3. Show Series sort chips when `manageViewMode == ManageViewMode.series`, Local archive chips
+     always, Category chips when `autoCategoriesEnabled` is `true`, and a **Clear filters** header
+     button whenever `_activeFilterCount` is positive.
+  4. Open via `showDialog` (`maxWidth: 560`, with a **Done** button) when `canSplit` is `true`, or
+     `showModalBottomSheet(useRootNavigator: true, showDragHandle: true)` otherwise so it covers
+     the floating navigation bar.
+- **Usage:**
+  ```dart
+  onPressed: () => _showViewFilterSheet(canSplit: canSplit),
+  ```
+  (`_buildSearchBar` and `_buildActiveControlsBar`, same file)
+- **Notes:** Reuses `canSplitLayout` with no custom width breakpoint, matching
+  `showCategoryEditor` and `showSeriesManageSheet`.
+
 ### `void _setViewMode(ManageViewMode mode)` <a id="_setviewmode"></a>
 - **Kind:** method of `_ManagementPageState`
-- **Source:** `lib/features/anime/views/management_page.dart` (approx. line 785)
+- **Source:** `lib/features/anime/views/management_page.dart`
 - **Purpose:** Switch between the quarter pages and the series view (1.6.2).
 - **Inputs:** `mode`.
 - **Returns:** `None`.
@@ -341,8 +386,8 @@ The grouping itself is the pure [`groupForSeriesView`](../services/manage_groupi
   (`manageViewMode`, written only for `series`); may replace `_pageController`.
 - **Algorithm:** When returning to the quarter view, dispose the controller and create a new one at
   `_currentQuarterIndex`; then set the mode.
-- **Usage:** The app-bar view toggle (`Icons.account_tree_outlined` in the quarter view,
-  `Icons.calendar_view_month` in the series view; tooltips "View by series" / "View by quarter").
+- **Usage:** The inline Quarter / Series `SegmentedButton` in `_buildSearchBar` on split layouts,
+  and the View section inside [`_showViewFilterSheet`](#_showviewfiltersheet) on compact layouts.
 - **Notes:** The old controller was detached while the series view showed, so a fresh one is what
   brings the user back to the quarter they last looked at.
 

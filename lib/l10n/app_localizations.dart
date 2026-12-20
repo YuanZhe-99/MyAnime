@@ -79,8 +79,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -88,9 +87,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -4654,6 +4651,72 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Open in external player'**
   String get episodeOpenExternal;
+
+  /// No description provided for @manageDownloadsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloads'**
+  String get manageDownloadsTooltip;
+
+  /// No description provided for @manageMediaLibraryTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Media library & organize'**
+  String get manageMediaLibraryTooltip;
+
+  /// No description provided for @manageViewAndFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'View & filters'**
+  String get manageViewAndFilters;
+
+  /// No description provided for @manageFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters'**
+  String get manageFilters;
+
+  /// No description provided for @manageFiltersAndSort.
+  ///
+  /// In en, this message translates to:
+  /// **'Filters & sort'**
+  String get manageFiltersAndSort;
+
+  /// No description provided for @manageViewMode.
+  ///
+  /// In en, this message translates to:
+  /// **'View'**
+  String get manageViewMode;
+
+  /// No description provided for @manageViewQuarterShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Quarter'**
+  String get manageViewQuarterShort;
+
+  /// No description provided for @manageViewSeriesShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Series'**
+  String get manageViewSeriesShort;
+
+  /// No description provided for @manageClearFilters.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear filters'**
+  String get manageClearFilters;
+
+  /// No description provided for @manageClearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get manageClearSearch;
+
+  /// No description provided for @manageDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get manageDone;
 }
 
 class _AppLocalizationsDelegate

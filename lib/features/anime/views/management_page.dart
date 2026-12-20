@@ -58,6 +58,7 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
   AiInsights? _insights;
 
   /// Series-view groups the user has expanded, by group key. Session only.
+  final TextEditingController _searchController = TextEditingController();
   final Set<String> _expandedGroups = {};
   late PageController _pageController;
   late int _currentQuarterIndex;
@@ -111,6 +112,7 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
     if (DownloadCapability.isSupported) {
       MyAnimeDownloadService.instance.removeListener(_onDownloadsChanged);
     }
+    _searchController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -465,6 +467,454 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
     }
   }
 
+  /// Purpose: Count active list filters for badge and reset visibility.
+  /// Inputs: `settings` — current app settings (checks `autoCategoriesEnabled`).
+  /// Returns: `int` in `0..2`.
+  /// Side effects: None.
+  /// Notes: Category filter counts only while automatic categories are enabled.
+  int _activeFilterCount(AppSettings settings) {
+    var count = 0;
+    if (_archiveFilter != _ArchiveFilter.all) count++;
+    if (_categoryFilter != null && settings.autoCategoriesEnabled) count++;
+    return count;
+  }
+
+  /// Purpose: Clear active local-archive and category filters.
+  /// Inputs: None.
+  /// Returns: None.
+  /// Side effects: Resets `_archiveFilter` and `_categoryFilter` via `setState`.
+  /// Notes: Leaves view mode and series sort untouched.
+  void _clearFilters() {
+    setState(() {
+      _archiveFilter = _ArchiveFilter.all;
+      _categoryFilter = null;
+    });
+  }
+
+  /// Purpose: Open the unified view, sort, and filter controls as a centered
+  /// dialog on split layouts or a root-navigator bottom sheet on compact ones.
+  /// Inputs: `canSplit` — result of `canSplitLayout` for the current window.
+  /// Returns: `Future<void>`.
+  /// Side effects: Presents a modal sheet or dialog that updates page view and
+  /// filter state live.
+  /// Notes: Reuses `canSplitLayout` with no custom width breakpoint; the bottom
+  /// sheet uses `useRootNavigator: true` so it covers the floating nav bar.
+  Future<void> _showViewFilterSheet({required bool canSplit}) {
+    Widget buildContent(BuildContext modalContext) {
+      return StatefulBuilder(
+        builder: (ctx, setModalState) => Consumer(
+          builder: (ctx, modalRef, _) {
+            final l10n = AppLocalizations.of(ctx)!;
+            final theme = Theme.of(ctx);
+            final settings = modalRef.watch(appSettingsProvider);
+            final isSeries = settings.manageViewMode == ManageViewMode.series;
+            final filterCount = _activeFilterCount(settings);
+            final sectionStyle = theme.textTheme.labelLarge?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            );
+            final title = canSplit
+                ? (isSeries ? l10n.manageFiltersAndSort : l10n.manageFilters)
+                : l10n.manageViewAndFilters;
+
+            return SingleChildScrollView(
+              padding: EdgeInsets.fromLTRB(20, canSplit ? 20 : 4, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
+                      if (filterCount > 0)
+                        TextButton(
+                          onPressed: () {
+                            _clearFilters();
+                            setModalState(() {});
+                          },
+                          child: Text(l10n.manageClearFilters),
+                        ),
+                    ],
+                  ),
+                  if (!canSplit) ...[
+                    const SizedBox(height: 12),
+                    Text(l10n.manageViewMode, style: sectionStyle),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ManageViewMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: ManageViewMode.quarter,
+                            icon: const Icon(
+                              Icons.calendar_view_month_outlined,
+                              size: 18,
+                            ),
+                            label: Text(l10n.manageViewQuarter),
+                          ),
+                          ButtonSegment(
+                            value: ManageViewMode.series,
+                            icon: const Icon(
+                              Icons.account_tree_outlined,
+                              size: 18,
+                            ),
+                            label: Text(l10n.manageViewSeries),
+                          ),
+                        ],
+                        selected: {settings.manageViewMode},
+                        onSelectionChanged: (selected) {
+                          _setViewMode(selected.first);
+                          setModalState(() {});
+                        },
+                      ),
+                    ),
+                  ],
+                  if (isSeries) ...[
+                    const SizedBox(height: 16),
+                    Text(l10n.manageSeriesSort, style: sectionStyle),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final sort in ManageSeriesSort.values)
+                          ChoiceChip(
+                            label: Text(_seriesSortLabel(sort, l10n)),
+                            selected: settings.manageSeriesSort == sort,
+                            onSelected: (_) {
+                              modalRef
+                                  .read(appSettingsProvider.notifier)
+                                  .setManageSeriesSort(sort);
+                              setModalState(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                  const SizedBox(height: 16),
+                  Text(l10n.manageFilterArchive, style: sectionStyle),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final filter in _ArchiveFilter.values)
+                        ChoiceChip(
+                          label: Text(_archiveFilterLabel(filter, l10n)),
+                          selected: _archiveFilter == filter,
+                          onSelected: (_) {
+                            setState(() => _archiveFilter = filter);
+                            setModalState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                  if (settings.autoCategoriesEnabled) ...[
+                    const SizedBox(height: 16),
+                    Text(l10n.manageFilterCategory, style: sectionStyle),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ChoiceChip(
+                          label: Text(l10n.manageFilterAllCategories),
+                          selected: _categoryFilter == null,
+                          onSelected: (_) {
+                            setState(() => _categoryFilter = null);
+                            setModalState(() {});
+                          },
+                        ),
+                        for (final c in animeCategories)
+                          ChoiceChip(
+                            label: Text(categoryLabel(c.id, l10n)),
+                            selected: _categoryFilter == c.id,
+                            onSelected: (_) {
+                              setState(() => _categoryFilter = c.id);
+                              setModalState(() {});
+                            },
+                          ),
+                      ],
+                    ),
+                  ],
+                  if (canSplit) ...[
+                    const SizedBox(height: 16),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton(
+                        onPressed: () => Navigator.of(ctx).pop(),
+                        child: Text(l10n.manageDone),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      );
+    }
+
+    if (canSplit) {
+      return showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: buildContent(ctx),
+          ),
+        ),
+      );
+    }
+    return showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: buildContent,
+    );
+  }
+
+  /// Purpose: Build the search bar together with adaptive view and filter
+  /// controls.
+  /// Inputs: `theme`, `l10n`, `settings`, `canSplit`.
+  /// Returns: `Widget`.
+  /// Side effects: Updates `_searchQuery`, switches view mode inline on split
+  /// layouts, or opens `_showViewFilterSheet`.
+  /// Notes: On split layouts (`canSplit == true`), renders an inline
+  /// quarter/series segmented switch beside a labeled filter button; on compact
+  /// layouts, pairs the search field with a single tonal filter icon button.
+  Widget _buildSearchBar(
+    ThemeData theme,
+    AppLocalizations l10n,
+    AppSettings settings, {
+    required bool canSplit,
+  }) {
+    final filterCount = _activeFilterCount(settings);
+    final isSeries = settings.manageViewMode == ManageViewMode.series;
+    final tuneActive = filterCount > 0 || (!canSplit && isSeries);
+    final scheme = theme.colorScheme;
+    final tuneBg = tuneActive
+        ? scheme.secondaryContainer
+        : scheme.surfaceContainerHighest;
+    final tuneFg = tuneActive
+        ? scheme.onSecondaryContainer
+        : scheme.onSurfaceVariant;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: l10n.animeSearchHint,
+                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 42,
+                ),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        key: const ValueKey('manageClearSearchButton'),
+                        tooltip: l10n.manageClearSearch,
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      )
+                    : null,
+                suffixIconConstraints: const BoxConstraints(
+                  minWidth: 40,
+                  minHeight: 42,
+                ),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+              ),
+              onChanged: (v) => setState(() => _searchQuery = v),
+            ),
+          ),
+          if (canSplit) ...[
+            const SizedBox(width: 8),
+            SegmentedButton<ManageViewMode>(
+              key: const ValueKey('manageInlineViewSwitch'),
+              showSelectedIcon: false,
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(0, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+              segments: [
+                ButtonSegment(
+                  value: ManageViewMode.quarter,
+                  icon: const Icon(
+                    Icons.calendar_view_month_outlined,
+                    size: 18,
+                  ),
+                  label: Text(l10n.manageViewQuarterShort),
+                  tooltip: l10n.manageViewQuarter,
+                ),
+                ButtonSegment(
+                  value: ManageViewMode.series,
+                  icon: const Icon(Icons.account_tree_outlined, size: 18),
+                  label: Text(l10n.manageViewSeriesShort),
+                  tooltip: l10n.manageViewSeries,
+                ),
+              ],
+              selected: {settings.manageViewMode},
+              onSelectionChanged: (selected) => _setViewMode(selected.first),
+            ),
+            const SizedBox(width: 8),
+            Tooltip(
+              message: isSeries ? l10n.manageFiltersAndSort : l10n.manageFilters,
+              child: FilledButton.tonalIcon(
+                key: const ValueKey('manageViewFilterButton'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: tuneBg,
+                  foregroundColor: tuneFg,
+                  minimumSize: const Size(0, 42),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                onPressed: () => _showViewFilterSheet(canSplit: true),
+                icon: Badge(
+                  isLabelVisible: filterCount > 0,
+                  label: Text('$filterCount'),
+                  child: const Icon(Icons.tune, size: 18),
+                ),
+                label: Text(l10n.manageFilters),
+              ),
+            ),
+          ] else ...[
+            const SizedBox(width: 8),
+            IconButton.filledTonal(
+              key: const ValueKey('manageViewFilterButton'),
+              tooltip: l10n.manageViewAndFilters,
+              style: IconButton.styleFrom(
+                backgroundColor: tuneBg,
+                foregroundColor: tuneFg,
+                fixedSize: const Size(42, 42),
+                padding: EdgeInsets.zero,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: () => _showViewFilterSheet(canSplit: false),
+              icon: Badge(
+                isLabelVisible: filterCount > 0,
+                label: Text('$filterCount'),
+                child: const Icon(Icons.tune, size: 20),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Purpose: Build the dynamic status strip showing active filters or series
+  /// sort, taking zero height when in default quarter view with no filters.
+  /// Inputs: `l10n`, `settings`, `canSplit`, `isSearching`.
+  /// Returns: `Widget?` — `null` when nothing active needs displaying.
+  /// Side effects: Chips clear individual filters or reopen the view/filter
+  /// modal.
+  /// Notes: Keeps default quarter browsing at zero extra vertical height while
+  /// making active filters transparent and one-tap removable.
+  Widget? _buildActiveControlsBar(
+    AppLocalizations l10n,
+    AppSettings settings, {
+    required bool canSplit,
+    required bool isSearching,
+  }) {
+    final hasCategory =
+        _categoryFilter != null && settings.autoCategoriesEnabled;
+    final hasArchive = _archiveFilter != _ArchiveFilter.all;
+    final showSeriesChip =
+        !isSearching && settings.manageViewMode == ManageViewMode.series;
+    if (!showSeriesChip && !hasCategory && !hasArchive) return null;
+
+    final chips = <Widget>[];
+    if (showSeriesChip) {
+      final sortLabel = _seriesSortLabel(settings.manageSeriesSort, l10n);
+      chips.add(
+        ActionChip(
+          avatar: Icon(
+            canSplit ? Icons.sort : Icons.account_tree_outlined,
+            size: 16,
+          ),
+          label: Text(
+            canSplit ? sortLabel : '${l10n.manageViewSeriesShort} · $sortLabel',
+          ),
+          tooltip: l10n.manageSeriesSort,
+          visualDensity: VisualDensity.compact,
+          onPressed: () => _showViewFilterSheet(canSplit: canSplit),
+        ),
+      );
+    }
+    if (hasCategory) {
+      chips.add(
+        InputChip(
+          selected: true,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          label: Text(categoryLabel(_categoryFilter!, l10n)),
+          onPressed: () => _showViewFilterSheet(canSplit: canSplit),
+          onDeleted: () => setState(() => _categoryFilter = null),
+        ),
+      );
+    }
+    if (hasArchive) {
+      chips.add(
+        InputChip(
+          selected: true,
+          showCheckmark: false,
+          visualDensity: VisualDensity.compact,
+          label: Text(_archiveFilterLabel(_archiveFilter, l10n)),
+          onPressed: () => _showViewFilterSheet(canSplit: canSplit),
+          onDeleted: () => setState(() => _archiveFilter = _ArchiveFilter.all),
+        ),
+      );
+    }
+    if (hasCategory && hasArchive) {
+      chips.add(
+        TextButton(
+          style: TextButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          onPressed: _clearFilters,
+          child: Text(l10n.manageClearFilters),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: SizedBox(
+        width: double.infinity,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (var i = 0; i < chips.length; i++) ...[
+                if (i > 0) const SizedBox(width: 8),
+                chips[i],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   /// Purpose: Build the current widget subtree for the active UI state.
   /// Inputs: `context`.
   /// Returns: The widget tree for the current state.
@@ -480,15 +930,25 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
     // The shell's navigation rail, when it is showing, is not part of the
     // width this list gets, so the capacity must be measured without it.
     final contentWidth = shellContentWidth(screen.width, context: context);
-    final capacity = canSplitLayout(screen.width, screen.height)
-        ? listColumnCapacity(contentWidth)
-        : 1;
+    final canSplit = canSplitLayout(screen.width, screen.height);
+    final capacity = canSplit ? listColumnCapacity(contentWidth) : 1;
     final columns = listColumnCount(
       screenWidth: screen.width,
       screenHeight: screen.height,
       contentWidth: contentWidth,
       preference: settings.manageListColumns,
     );
+    final activeControlsBar = _buildActiveControlsBar(
+      l10n,
+      settings,
+      canSplit: canSplit,
+      isSearching: isSearching,
+    );
+    final content = isSearching
+        ? _buildSearchResults(theme, l10n, columns)
+        : settings.manageViewMode == ManageViewMode.series
+        ? _buildSeriesView(theme, l10n, columns, settings.manageSeriesSort)
+        : _buildQuarterView(theme, l10n, columns);
 
     return Scaffold(
       appBar: AppBar(
@@ -504,15 +964,13 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
               icon: Badge(
                 isLabelVisible: _pendingUpdateCount > 0,
                 label: Text('$_pendingUpdateCount'),
-                child: const Icon(Icons.cloud_download_outlined),
+                child: const Icon(Icons.cloud_sync_outlined),
               ),
             ),
           if (DownloadCapability.isSupported) ...[
             IconButton(
               key: const ValueKey('manageDownloadsButton'),
-              tooltip: Localizations.localeOf(context).languageCode == 'zh'
-                  ? '下载任务'
-                  : 'Downloads',
+              tooltip: l10n.manageDownloadsTooltip,
               onPressed: () => context.push('/downloads'),
               icon: Badge(
                 isLabelVisible:
@@ -525,43 +983,11 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
             ),
             IconButton(
               key: const ValueKey('manageMediaLibraryButton'),
-              tooltip: Localizations.localeOf(context).languageCode == 'zh'
-                  ? '媒体库与整理'
-                  : 'Media library',
+              tooltip: l10n.manageMediaLibraryTooltip,
               onPressed: () => context.push('/media-library'),
-              icon: const Icon(Icons.video_library_outlined),
+              icon: const Icon(Icons.perm_media_outlined),
             ),
           ],
-          IconButton(
-            tooltip: settings.manageViewMode == ManageViewMode.series
-                ? l10n.manageViewQuarter
-                : l10n.manageViewSeries,
-            icon: Icon(
-              settings.manageViewMode == ManageViewMode.series
-                  ? Icons.calendar_view_month
-                  : Icons.account_tree_outlined,
-            ),
-            onPressed: () => _setViewMode(
-              settings.manageViewMode == ManageViewMode.series
-                  ? ManageViewMode.quarter
-                  : ManageViewMode.series,
-            ),
-          ),
-          if (settings.manageViewMode == ManageViewMode.series)
-            PopupMenuButton<ManageSeriesSort>(
-              icon: const Icon(Icons.sort),
-              tooltip: l10n.manageSeriesSort,
-              initialValue: settings.manageSeriesSort,
-              onSelected: (v) =>
-                  ref.read(appSettingsProvider.notifier).setManageSeriesSort(v),
-              itemBuilder: (context) => [
-                for (final s in ManageSeriesSort.values)
-                  PopupMenuItem(
-                    value: s,
-                    child: Text(_seriesSortLabel(s, l10n)),
-                  ),
-              ],
-            ),
           listColumnsButton(
             context,
             preference: settings.manageListColumns,
@@ -570,68 +996,20 @@ class _ManagementPageState extends ConsumerState<ManagementPage> {
                 .read(appSettingsProvider.notifier)
                 .setManageListColumns(value),
           ),
-          if (settings.autoCategoriesEnabled)
-            PopupMenuButton<String>(
-              icon: Icon(
-                _categoryFilter == null
-                    ? Icons.category_outlined
-                    : Icons.category,
-              ),
-              tooltip: l10n.manageFilterCategory,
-              initialValue: _categoryFilter ?? '',
-              onSelected: (v) =>
-                  setState(() => _categoryFilter = v.isEmpty ? null : v),
-              itemBuilder: (context) => [
-                PopupMenuItem(
-                  value: '',
-                  child: Text(l10n.manageFilterAllCategories),
-                ),
-                for (final c in animeCategories)
-                  PopupMenuItem(
-                    value: c.id,
-                    child: Text(categoryLabel(c.id, l10n)),
-                  ),
-              ],
-            ),
-          PopupMenuButton<_ArchiveFilter>(
-            icon: Icon(
-              _archiveFilter == _ArchiveFilter.all
-                  ? Icons.filter_alt_outlined
-                  : Icons.filter_alt,
-            ),
-            tooltip: l10n.manageFilterArchive,
-            initialValue: _archiveFilter,
-            onSelected: (v) => setState(() => _archiveFilter = v),
-            itemBuilder: (context) => [
-              for (final filter in _ArchiveFilter.values)
-                PopupMenuItem(
-                  value: filter,
-                  child: Text(_archiveFilterLabel(filter, l10n)),
-                ),
-            ],
-          ),
         ],
         bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(50),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: TextField(
-              decoration: InputDecoration(
-                hintText: l10n.animeSearchHint,
-                prefixIcon: const Icon(Icons.search),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(vertical: 8),
-              ),
-              onChanged: (v) => setState(() => _searchQuery = v),
-            ),
-          ),
+          preferredSize: const Size.fromHeight(54),
+          child: _buildSearchBar(theme, l10n, settings, canSplit: canSplit),
         ),
       ),
-      body: isSearching
-          ? _buildSearchResults(theme, l10n, columns)
-          : settings.manageViewMode == ManageViewMode.series
-          ? _buildSeriesView(theme, l10n, columns, settings.manageSeriesSort)
-          : _buildQuarterView(theme, l10n, columns),
+      body: activeControlsBar == null
+          ? content
+          : Column(
+              children: [
+                activeControlsBar,
+                Expanded(child: content),
+              ],
+            ),
       floatingActionButton: FloatingActionButton(
         onPressed: () => _showAddOptions(context),
         tooltip: l10n.animeAdd,

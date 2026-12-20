@@ -836,5 +836,16 @@
   "settingsWidgetLarge": "大型小工具",
   "settingsWidgetStrip": "橫條小工具",
   "aiSettingsEntryDesc": "AI 來源、模型與技術細節",
-  "episodeOpenExternal": "使用外部播放器開啟"
+  "episodeOpenExternal": "使用外部播放器開啟",
+  "manageDownloadsTooltip": "下載任務",
+  "manageMediaLibraryTooltip": "媒體庫與整理",
+  "manageViewAndFilters": "檢視與篩選",
+  "manageFilters": "篩選",
+  "manageFiltersAndSort": "篩選與排序",
+  "manageViewMode": "顯示方式",
+  "manageViewQuarterShort": "季度",
+  "manageViewSeriesShort": "系列",
+  "manageClearFilters": "清除篩選",
+  "manageClearSearch": "清除搜尋",
+  "manageDone": "完成"
 }

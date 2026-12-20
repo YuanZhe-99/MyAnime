@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.7 · 管理页顶栏精简、媒体库专属图标与自适应视图筛选控件（2026-12-20）
+
+精简 `ManagementPage` 应用栏，仅保留页面级入口操作——可用更新（改为 `Icons.cloud_sync_outlined`，与设置页统一且不再与下载任务双向下箭头混淆）、下载任务（`Icons.download_outlined`）、媒体库与整理（由与底部「管理」标签撞车的 `Icons.video_library_outlined` 更换为 `Icons.perm_media_outlined`，并同步更新 `DownloadTasksPage` 顶栏按钮与 `MediaLibraryPage` 空状态图标），以及宽屏列数按钮（手机最多 3 个图标，分栏宽屏最多 4 个）。为管理页搜索框新增行内一键清除按钮（`Icons.close`），并沿用现有 `canSplitLayout` 规则（不新增断点）将视图模式、系列排序、本地存档与分类筛选统一整合至搜索行旁：紧凑窗口显示单个柔和色调筛选按钮并打开使用根导航器的 `ModalBottomSheet`；分栏窗口（折叠屏展开横持、平板与桌面）在搜索框旁直接内联展示季度／系列 `SegmentedButton` 与带文字的「筛选」按钮，后者打开居中 `Dialog`（上限 560 dp）。激活的筛选条件与系列排序在列表上方以可一键清除的紧凑标签动态展示，默认季度视图无筛选时不增加额外纵向高度。补齐四语言 ARB 文案（`en`、`zh`、`zh_TW`、`ja`），扩展 `test/management_series_view_ui_test.dart` 并同步更新双语文档。
+
 ## 2.1.6 · SMB 本地优先传输、残留清理与续播竞态修复（2026-12-18）
 
 升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.2`：整理完成任务时改为先校验目标字节长度并等待 `onEntryOrganized` 写入索引成功后才删除对应暂存文件，`resume()` 与 HTTP `reconcile()` 在暂存区已有成品时直接重新整理而不重下覆盖，空暂存目录标为 `failed` 而非静默 `completed`，`cleanupOrphanStaging()` 保留 `failed` 任务的暂存目录与活跃传输临时目录。默认目标为 SMB 的下载现始终先落盘 `local_default` 本机媒体库（确保立即可见并可离线播放），随后自动入队校验后删除本机副本的后台移动任务（`deleteSourceAfterCopy: true`），未完成与失败任务严格持久化于本机 `library_transfers.json`（不参与同步、备份或 ZIP 导出）。重启后中断任务标为 `failed` 等待手动重试；重试时自动尝试重连离线 SMB 并携带最新本地续播进度；共享可折叠 `LibraryTransferTray` 同时展示在 `MediaLibraryPage` 与 `DownloadTasksPage` 顶部（下载列表为空时亦保留）。`LocalDirectoryFilesystem` 与 Android `SmbManager` 均先清理同目标残留 `.importing` 临时文件、写入隐藏 `.<name>.<ts>.importing` 临时文件后重命名并二次校验目标/远端 `endOfFile`；`_executeLibraryTransfer` 追踪 `pendingTargetPaths`，在失败/取消/重试/移除时通过只读远端索引探测清理未入库残留并覆盖长度不匹配的未入库半成品（绝不删除已入库文件，且保留同会话 `_pendingIndexes` 免重传复用）。修复继续播放恢复进度竞态：`MediaKitAnimePlayer` 通过 `Media.start`（`supportsNativeStart`）直接向 `libmpv` 传入起始偏移，`_applyResume` 延后至 `open()` 完成且得知时长后执行，若早期 `seek()` 被丢弃或回到开头则进行非重叠、带冷却的有界重试（最多 5 次 / 12 秒），未落位前禁止用 `0:00`–`0:05` 覆盖已保存进度，并在手动拖动（`onUserSeek`）或点击「从头播放」时立即取消待定重试。

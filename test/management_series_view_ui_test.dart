@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_anime/features/anime/views/management_page.dart';
+import 'package:my_anime/features/downloads/services/download_capability.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -71,6 +72,11 @@ void main() {
     );
   });
 
+  setUp(() {
+    final f = File(p.join(appDir.path, 'storage_config.json'));
+    if (f.existsSync()) f.deleteSync();
+  });
+
   tearDownAll(() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
@@ -110,18 +116,22 @@ void main() {
     }
   }
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    Size size = const Size(412, 915),
+    Locale locale = const Locale('en'),
+  }) async {
     tester.view.devicePixelRatio = 1.0;
-    tester.view.physicalSize = const Size(412, 915);
+    tester.view.physicalSize = size;
     addTearDown(tester.view.reset);
     await tester.runAsync(() async {
       await tester.pumpWidget(
-        const ProviderScope(
+        ProviderScope(
           child: MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            locale: Locale('en'),
-            home: ManagementPage(),
+            locale: locale,
+            home: const ManagementPage(),
           ),
         ),
       );
@@ -133,11 +143,31 @@ void main() {
     tester,
   ) async {
     await pump(tester);
+
+    // Compact phone uses the unified sheet button with no inline switch,
+    // and never collides with the Manage tab's video_library icon.
+    expect(find.byKey(const ValueKey('manageInlineViewSwitch')), findsNothing);
+    expect(find.byIcon(Icons.cloud_sync_outlined), findsOneWidget);
+    if (DownloadCapability.isSupported) {
+      expect(find.byIcon(Icons.perm_media_outlined), findsOneWidget);
+    }
+    expect(find.byIcon(Icons.video_library_outlined), findsNothing);
+    expect(find.byIcon(Icons.cloud_download_outlined), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('manageViewFilterButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.byType(Dialog), findsNothing);
+
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('View by series'));
+      await tester.tap(find.text('View by series'));
     });
     await settle(tester);
     expect(config()['manageViewMode'], 'series');
+
+    // Close the bottom sheet to inspect the series list behind it.
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
 
     // One expandable row for the series, one plain row for the other record.
     expect(find.byType(ExpansionTile), findsOneWidget);
@@ -155,12 +185,14 @@ void main() {
       lessThan(tester.getTopLeft(find.text('Akira')).dy),
     );
 
-    // Sort by title: "Akira" moves above "Frieren".
-    await tester.tap(find.byTooltip('Sort series'));
+    // Sort by title from the active series/sort chip (or view & filter sheet).
+    await tester.tap(find.byKey(const ValueKey('manageViewFilterButton')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Title').last);
+    await tester.tap(find.text('Title'));
     await tester.pumpAndSettle();
     await drainIo(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
     expect(config()['manageSeriesSort'], 'title');
     expect(
       tester.getTopLeft(find.text('Akira')).dy,
@@ -172,13 +204,114 @@ void main() {
     expect(find.byType(ExpansionTile), findsOneWidget);
 
     // Back to quarters removes the key: only non-defaults are stored.
+    await tester.tap(find.byKey(const ValueKey('manageViewFilterButton')));
+    await tester.pumpAndSettle();
     await tester.runAsync(() async {
-      await tester.tap(find.byTooltip('View by quarter'));
+      await tester.tap(find.text('View by quarter'));
     });
     await settle(tester);
+    await tester.tapAt(const Offset(20, 20));
+    await tester.pumpAndSettle();
     expect(config().containsKey('manageViewMode'), isFalse);
     expect(find.byType(ExpansionTile), findsNothing);
     expect(find.byType(PageView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('unfolded foldable shows inline view switch and centered dialog', (
+    tester,
+  ) async {
+    await pump(tester, size: const Size(933, 704));
+
+    // Split layout (Z Fold 8 landscape) shows inline Quarter/Series switch.
+    expect(
+      find.byKey(const ValueKey('manageInlineViewSwitch')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.video_library_outlined), findsNothing);
+
+    // One-tap switch to series view directly from the search row.
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Series'));
+    });
+    await settle(tester);
+    expect(find.byType(ExpansionTile), findsOneWidget);
+
+    // Filter button opens a centered Dialog (not a BottomSheet) without the
+    // redundant View mode section.
+    await tester.tap(find.byKey(const ValueKey('manageViewFilterButton')));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Sort series'), findsOneWidget);
+    expect(find.text('Local archive'), findsOneWidget);
+    expect(find.text('View by quarter'), findsNothing);
+
+    // Select an archive filter and dismiss via Done; removable chip appears.
+    await tester.tap(find.text('Not archived'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsNothing);
+    expect(find.byType(InputChip), findsOneWidget);
+
+    // Removing the chip clears the filter; switching back restores quarter view.
+    await tester.tap(
+      find.descendant(
+        of: find.byType(InputChip),
+        matching: find.byIcon(Icons.clear),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(InputChip), findsNothing);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Quarter'));
+    });
+    await settle(tester);
+    expect(find.byType(PageView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('search field clears text via the trailing close button', (
+    tester,
+  ) async {
+    await pump(tester);
+    expect(find.byKey(const ValueKey('manageClearSearchButton')), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'Akira');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('manageClearSearchButton')),
+      findsOneWidget,
+    );
+    expect(find.text('Akira'), findsWidgets);
+
+    await tester.tap(find.byKey(const ValueKey('manageClearSearchButton')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('manageClearSearchButton')), findsNothing);
+    expect(find.byType(PageView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('narrow split foldable fits inline search controls without overflow', (
+    tester,
+  ) async {
+    // Z Fold 5 portrait (659 x 791) is the narrowest canSplitLayout viewport;
+    // Chinese labels keep real-world proportions under flutter_test's em font.
+    await pump(
+      tester,
+      size: const Size(659, 791),
+      locale: const Locale('zh'),
+    );
+    expect(
+      find.byKey(const ValueKey('manageInlineViewSwitch')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('manageViewFilterButton')),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
   });
 }

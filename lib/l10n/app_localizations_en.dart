@@ -2616,4 +2616,37 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get episodeOpenExternal => 'Open in external player';
+
+  @override
+  String get manageDownloadsTooltip => 'Downloads';
+
+  @override
+  String get manageMediaLibraryTooltip => 'Media library & organize';
+
+  @override
+  String get manageViewAndFilters => 'View & filters';
+
+  @override
+  String get manageFilters => 'Filters';
+
+  @override
+  String get manageFiltersAndSort => 'Filters & sort';
+
+  @override
+  String get manageViewMode => 'View';
+
+  @override
+  String get manageViewQuarterShort => 'Quarter';
+
+  @override
+  String get manageViewSeriesShort => 'Series';
+
+  @override
+  String get manageClearFilters => 'Clear filters';
+
+  @override
+  String get manageClearSearch => 'Clear search';
+
+  @override
+  String get manageDone => 'Done';
 }

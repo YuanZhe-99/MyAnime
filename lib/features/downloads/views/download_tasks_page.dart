@@ -175,7 +175,7 @@ class _DownloadTasksPageState extends State<DownloadTasksPage> {
           IconButton(
             key: const ValueKey('tasksToLibraryButton'),
             tooltip: _tr('媒体库与整理', 'Media library'),
-            icon: const Icon(Icons.video_library_outlined),
+            icon: const Icon(Icons.perm_media_outlined),
             onPressed: () => Navigator.of(context).push<void>(
               MaterialPageRoute<void>(
                 builder: (_) =>

@@ -887,5 +887,16 @@
   "aiSettingsEntryDesc": "AI source, models and technical details",
   "@aiSettingsEntryDesc": { "description": "Settings: subtitle of the row that opens the AI settings page." },
   "episodeOpenExternal": "Open in external player",
-  "@episodeOpenExternal": { "description": "Player action opening a local video file in the operating system's default media player." }
+  "@episodeOpenExternal": { "description": "Player action opening a local video file in the operating system's default media player." },
+  "manageDownloadsTooltip": "Downloads",
+  "manageMediaLibraryTooltip": "Media library & organize",
+  "manageViewAndFilters": "View & filters",
+  "manageFilters": "Filters",
+  "manageFiltersAndSort": "Filters & sort",
+  "manageViewMode": "View",
+  "manageViewQuarterShort": "Quarter",
+  "manageViewSeriesShort": "Series",
+  "manageClearFilters": "Clear filters",
+  "manageClearSearch": "Clear search",
+  "manageDone": "Done"
 }

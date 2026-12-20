@@ -3,9 +3,9 @@
 P2：布局函数传入页面上下文并使用实际导航内容约束；
 全窗口路由不扣除不存在的导航。
 
-`ManagementPage` 是季浏览器：一个可滑动的季度 `PageView`（2000–2040）外加一个为没有 `firstAirDate` 的动画准备的末尾"其他"页、跳转季度选择器（[`quarter_picker_dialog.md`](quarter_picker_dialog.md)）、全局标题搜索，以及一个收窄本页每个列表的 AppBar 本地存档筛选器（全部 / 已存档 / 未存档），自动分类开启时（1.6.0 M4）旁边还有一个行为相同的分类筛选器。它通过 `AnimeStorage`（[`../services/anime_storage.md`](../services/anime_storage.md)）读写，并用 [`Anime.airsInQuarter`](../models/anime.md#airsinquarter) 把动画放进季度。功能概览见 [`../../../../features/home-management-statistics.md`](../../../../features/home-management-statistics.md)，本页分组依赖的季度归属规则见 [`../../../../features/anime-tracking.md`](../../../../features/anime-tracking.md#quarter-placement)。
+`ManagementPage` 是季浏览器：一个可滑动的季度 `PageView`（2000–2040）外加一个为没有 `firstAirDate` 的动画准备的末尾"其他"页、跳转季度选择器（[`quarter_picker_dialog.md`](quarter_picker_dialog.md)）、全局标题搜索（带行内一键清除按钮），以及收窄本页每个列表的统一视图、排序、本地存档筛选（全部 / 已存档 / 未存档）和——自动分类开启时（1.6.0 M4）——分类筛选。AppBar 保持聚焦于页面级入口操作：可用资料更新（`Icons.cloud_sync_outlined`，完整版）、下载任务（`Icons.download_outlined`）、媒体库与整理（`Icons.perm_media_outlined`，与管理标签页的 `Icons.video_library` 区分），以及宽屏列数按钮。它通过 `AnimeStorage`（[`../services/anime_storage.md`](../services/anime_storage.md)）读写，并用 [`Anime.airsInQuarter`](../models/anime.md#airsinquarter) 把动画放进季度。功能概览见 [`../../../../features/home-management-statistics.md`](../../../../features/home-management-statistics.md)，本页分组依赖的季度归属规则见 [`../../../../features/anime-tracking.md`](../../../../features/anime-tracking.md#quarter-placement)。
 
-自 1.6.2 起本页有第二种布局，即**系列视图**：每个有两条或更多记录的系列占一个可展开的行，其他每条记录各占一个普通行，并有一个排序菜单（最新首播在前、标题、最近编辑）。应用栏上的切换按钮在两者之间切换，视图和排序都在本设备的 `storage_config.json` 中记住（`manageViewMode`、`manageSeriesSort`）。分组本身是纯函数 [`groupForSeriesView`](../services/manage_grouping.md#groupforseriesview)。
+自 1.6.2 起本页有第二种布局，即**系列视图**：每个有两条或更多记录的系列占一个可展开的行，其他每条记录各占一个普通行，并提供排序选择（最新首播在前、标题、最近编辑）。在分栏布局（`canSplitLayout`）下，季度／系列内联分段开关直接位于搜索框旁，右侧配带文字的**筛选**按钮并打开居中 `Dialog`（上限 560 dp）；在紧凑布局下，搜索框旁仅放一个柔和色调的**视图与筛选**图标按钮，打开使用根导航器的 `ModalBottomSheet`，集中承载显示方式、系列排序、本地存档筛选与分类筛选。激活的筛选条件与系列排序会以紧凑的可移除标签浮现在列表上方（默认按季度查看且无筛选时不占额外高度）。视图和排序都在本设备的 `storage_config.json` 中记住（`manageViewMode`、`manageSeriesSort`）。分组本身是纯函数 [`groupForSeriesView`](../services/manage_grouping.md#groupforseriesview)。
 
 ## 声明
 
@@ -15,7 +15,8 @@ P2：布局函数传入页面上下文并使用实际导航内容约束；
 | `ManagementPage.createState` | 方法（`ManagementPage`） | B | 为此组件创建可变状态对象。 |
 | `_isOtherPage` | getter（`_ManagementPageState`） | B | 当前显示的页面是否是"其他"（无日期）页。 |
 | [`_ManagementPageState.initState`](#initstate-mgmt) | 方法（`_ManagementPageState`） | A | 加载数据并把 `PageView` 定位到当前季度。 |
-| `_ManagementPageState.dispose` | 方法（`_ManagementPageState`） | B | 注销同步重载与更新队列回调，并释放页面控制器。 |
+| `_ManagementPageState.dispose` | 方法（`_ManagementPageState`） | B | 注销监听器并释放搜索控制器与页面控制器。 |
+| `_onDownloadsChanged` | 方法（`_ManagementPageState`） | B | 活跃下载任务变化时刷新管理页应用栏下载角标。 |
 | `_onMetadataUpdatesChanged` | 方法（`_ManagementPageState`） | B | 队列变化时重建可用更新角标。 |
 | [`_pendingUpdateCount`](#_pendingupdatecount) | getter（`_ManagementPageState`） | A | 有多少记录在等待更新决定。 |
 | [`_currentPageAnimeIds`](#_currentpageanimeids) | getter（`_ManagementPageState`） | A | 用户当前正在查看的番剧 —— 即「本页」作用域。 |
@@ -36,7 +37,12 @@ P2：布局函数传入页面上下文并使用实际导航内容约束；
 | `_seriesSortLabel` | 方法（`_ManagementPageState`） | B | 为菜单本地化系列视图的排序方式（1.6.2）。 |
 | [`_buildSeriesView`](#_buildseriesview) | 方法（组件辅助） | A | 渲染系列视图（1.6.2）。 |
 | [`_showQuarterPicker`](#_showquarterpicker) | 方法（`_ManagementPageState`） | A | 打开季度选择器对话框并把视图翻页到所选季度。 |
-| `_ManagementPageState.build` | 方法（`_ManagementPageState`，组件构建） | B | 构建页面脚手架（搜索字段、季度视图、FAB）。 |
+| `_activeFilterCount` | 方法（`_ManagementPageState`） | B | 统计已激活的本地存档与分类筛选数量供角标显示。 |
+| `_clearFilters` | 方法（`_ManagementPageState`） | B | 重置本地存档与分类筛选，保留视图模式与系列排序不变。 |
+| [`_showViewFilterSheet`](#_showviewfiltersheet) | 方法（`_ManagementPageState`） | A | 在分栏布局下打开居中对话框、在紧凑布局下打开根导航器底部面板，统一承载视图、排序与筛选控制。 |
+| `_buildSearchBar` | 方法（组件辅助） | B | 渲染搜索输入框（带一键清除按钮）及自适应视图／筛选控件。 |
+| `_buildActiveControlsBar` | 方法（组件辅助） | B | 在存在非默认状态时渲染可移除的已激活筛选标签与系列排序标签。 |
+| `_ManagementPageState.build` | 方法（`_ManagementPageState`，组件构建） | B | 构建页面脚手架（精简应用栏、搜索／筛选栏、季度或系列视图、FAB）。 |
 | `_buildSearchResults` | 方法（组件辅助） | B | 渲染全局搜索结果列表。 |
 | `_buildQuarterView` | 方法（组件辅助） | B | 渲染季度导航行和可滑动的 `PageView`。 |
 | `_showActions` | 方法（`_ManagementPageState`） | B | 展示某个动画的长按操作面板并重新加载。 |
@@ -157,9 +163,9 @@ P2：布局函数传入页面上下文并使用实际导航内容约束；
 - **备注：** `notArchived` 刻意把"从未记录"（`localArchive == null`）和"明确记录为未保留"
   （`archived: false`）合为一类，因为该筛选回答的问题是"还有什么需要下载"。该筛选仅是视图状态——不持久化
   到 `storage_config.json`，外壳每次重建本页时都会重置为 `all`。分类筛选（`_categoryFilter`，`null` 表示全部）
-  同样只是视图状态，由 AppBar 中一个仅在自动分类开启时出现的 `PopupMenuButton` 设置（先是*全部分类*，然后是分类表中
-  每个 id 及其 [`categoryLabel`](category_widgets.md#categorylabel)）。关闭自动分类会隐藏该按钮，并让筛选不再生效，
-  即使仍保存着某个值。
+  同样只是视图状态，仅在自动分类开启时出现在 [`_showViewFilterSheet`](#_showviewfiltersheet) 中（先是*全部分类*，
+  然后是分类表中每个 id 及其 [`categoryLabel`](category_widgets.md#categorylabel)）。关闭自动分类会隐藏分类区段、
+  从 `_activeFilterCount` 和已激活标签条中排除它，并让筛选不再生效，即使仍保存着某个值。
 ### `Future<void> _deleteAnime(Anime anime)` <a id="_deleteanime"></a>
 - **种类：** `_ManagementPageState` 的方法
 - **来源：** `lib/features/anime/views/management_page.dart`（约第 176 行）
@@ -263,17 +269,35 @@ P2：布局函数传入页面上下文并使用实际导航内容约束；
   （`_buildQuarterView`，点击导航行中的季度标签）
 - **备注：** 选择器中显示的逐格计数来自 `airsInQuarter`（季度的完整潜在成员资格），而别处使用的 `_animeForQuarter` 应用相同过滤——因此计数总是与对应页面实际显示的内容匹配。
 
+### `Future<void> _showViewFilterSheet({required bool canSplit})` <a id="_showviewfiltersheet"></a>
+- **种类：** `_ManagementPageState` 的方法
+- **来源：** `lib/features/anime/views/management_page.dart`
+- **用途：** 在分栏布局（`canSplit == true`，最大宽 560 dp）下以居中对话框、在紧凑布局下以根导航器模态底部面板的形式统一展示视图模式、系列排序、本地存档与分类控件。
+- **输入：** `canSplit` — 当前窗口的 `canSplitLayout` 结果。
+- **返回：** `Future<void>`。
+- **副作用：** 弹出模态对话框或底部面板；点击标签或分段按钮时实时更新视图模式、系列排序与筛选条件。
+- **算法：**
+  1. 用 `StatefulBuilder` + `Consumer` 包裹可滚动面板内容，使改动立即同时刷新弹窗与底层页面。
+  2. 仅在 `canSplit` 为 `false` 时展示显示方式 `SegmentedButton`（分栏布局已在搜索框旁内联展示季度／系列分段开关）。
+  3. 当 `manageViewMode == ManageViewMode.series` 时展示系列排序标签；始终展示本地存档标签；当 `autoCategoriesEnabled` 为 `true` 时展示分类标签；当 `_activeFilterCount` 大于 0 时在顶部展示**清除筛选**按钮。
+  4. `canSplit` 为 `true` 时经 `showDialog`（`maxWidth: 560`，底部附**完成**按钮）打开，否则经 `showModalBottomSheet(useRootNavigator: true, showDragHandle: true)` 打开以覆盖悬浮导航栏。
+- **用法：**
+  ```dart
+  onPressed: () => _showViewFilterSheet(canSplit: canSplit),
+  ```
+  （`_buildSearchBar` 与 `_buildActiveControlsBar`，同一文件）
+- **备注：** 复用 `canSplitLayout` 且不新增宽度断点，与 `showCategoryEditor` 和 `showSeriesManageSheet` 保持一致。
+
 ### `void _setViewMode(ManageViewMode mode)` <a id="_setviewmode"></a>
 - **种类：** `_ManagementPageState` 的方法
-- **来源：** `lib/features/anime/views/management_page.dart`（约第 785 行）
+- **来源：** `lib/features/anime/views/management_page.dart`
 - **用途：** 在季度页和系列视图之间切换（1.6.2）。
 - **输入：** `mode`。
 - **返回：** 无。
 - **副作用：** `AppSettingsNotifier.setManageViewMode` — `storage_config.json`
   （`manageViewMode`，只在为 `series` 时写入）；可能替换 `_pageController`。
 - **算法：** 回到季度视图时，释放控制器并在 `_currentQuarterIndex` 处创建一个新的；然后设置模式。
-- **用法：** 应用栏上的视图切换按钮（季度视图中为 `Icons.account_tree_outlined`，系列视图中为
-  `Icons.calendar_view_month`；提示文字为「按系列查看」/「按季度查看」）。
+- **用法：** 分栏布局下位于 `_buildSearchBar` 中的季度／系列内联 `SegmentedButton`，以及紧凑布局下 [`_showViewFilterSheet`](#_showviewfiltersheet) 中的显示方式区段。
 - **备注：** 系列视图显示期间旧控制器已被分离，因此正是新建的控制器把用户带回上次查看的季度。
 
 ### `List<ManageSeriesGroup> _seriesGroups(ManageSeriesSort sort)` <a id="_seriesgroups"></a>

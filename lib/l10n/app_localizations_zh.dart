@@ -2500,6 +2500,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get episodeOpenExternal => '用外部播放器打开';
+
+  @override
+  String get manageDownloadsTooltip => '下载任务';
+
+  @override
+  String get manageMediaLibraryTooltip => '媒体库与整理';
+
+  @override
+  String get manageViewAndFilters => '视图与筛选';
+
+  @override
+  String get manageFilters => '筛选';
+
+  @override
+  String get manageFiltersAndSort => '筛选与排序';
+
+  @override
+  String get manageViewMode => '显示方式';
+
+  @override
+  String get manageViewQuarterShort => '季度';
+
+  @override
+  String get manageViewSeriesShort => '系列';
+
+  @override
+  String get manageClearFilters => '清除筛选';
+
+  @override
+  String get manageClearSearch => '清除搜索';
+
+  @override
+  String get manageDone => '完成';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
@@ -4998,4 +5031,37 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get episodeOpenExternal => '使用外部播放器開啟';
+
+  @override
+  String get manageDownloadsTooltip => '下載任務';
+
+  @override
+  String get manageMediaLibraryTooltip => '媒體庫與整理';
+
+  @override
+  String get manageViewAndFilters => '檢視與篩選';
+
+  @override
+  String get manageFilters => '篩選';
+
+  @override
+  String get manageFiltersAndSort => '篩選與排序';
+
+  @override
+  String get manageViewMode => '顯示方式';
+
+  @override
+  String get manageViewQuarterShort => '季度';
+
+  @override
+  String get manageViewSeriesShort => '系列';
+
+  @override
+  String get manageClearFilters => '清除篩選';
+
+  @override
+  String get manageClearSearch => '清除搜尋';
+
+  @override
+  String get manageDone => '完成';
 }

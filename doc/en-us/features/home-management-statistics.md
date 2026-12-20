@@ -35,30 +35,41 @@ model/quarter logic and [`../architecture.md`](../architecture.md) for how these
 ## Management (`management_page.dart`)
 
 - Seasonal quarter browser, and since 1.6.2 a series view (below).
-- Global search.
+- Global search with a one-tap clear button.
 - Dynamic year/quarter picker.
 - An "Other" page for anime without `firstAirDate` (which can't be quarter-placed — see
   [`anime-tracking.md`](anime-tracking.md)).
 - Creating a new anime navigates to the detail page, then returns Management to the anime's
   quarter when applicable.
-- While automatic categories are on (1.6.0), a category filter in the app bar, beside the
-  local-archive filter. Like that filter it is view state only — never persisted — and narrows the
-  quarter pages, "Other" and search results to records whose effective categories (the user's own,
-  mapped from genres, or AI-suggested) include the chosen one. See
+- Streamlined AppBar keeping only page-level entry actions — available updates
+  (`Icons.cloud_sync_outlined`), download tasks (`Icons.download_outlined`), media library &
+  organize (`Icons.perm_media_outlined`, distinct from the Manage tab icon), and the wide-screen
+  column button — while moving view, sort, and filter controls beside the search field.
+- Unified **View & filters** controls: on compact windows a single tonal filter button beside the
+  search field opens a modal bottom sheet (`useRootNavigator: true`) covering view mode, series
+  sort, local-archive filter, and (while automatic categories are on, 1.6.0) category filter; on
+  split windows (`canSplitLayout`, such as unfolded foldables in landscape, tablets, and desktop),
+  an inline Quarter / Series segmented switch sits right beside the search field next to a labeled
+  **Filters** button opening a centered `Dialog` (max width 560 dp). Active filters surface as
+  removable chips above the list (taking zero extra vertical height in the default quarter view
+  when no filters are active). Category and archive filters remain view state only — never
+  persisted — and narrow the quarter pages, "Other", series view, and search results. See
   [`categories-and-recommendations.md`](categories-and-recommendations.md).
-- **View by series** (1.6.2). An app-bar toggle switches the tab between the quarter pages and a
-  series view. The series view shows **one expandable row per series** of two or more records —
-  labelled by the first member's title without season markers, with "N entries · M completed" —
-  whose members, in series order, are the ordinary tiles (laid out with the tab's column count); every
-  other record — in no series, standalone, or the only member left after filtering — is its ordinary
-  row. Series come from the same grouping as the detail page's series card
-  ([`series-linking.md`](series-linking.md)), computed over the **whole** library, so the archive and
-  category filters only hide members and never change which records belong together. A sort menu
-  beside the toggle orders the rows by **newest premiere first** (the default; undated rows last),
-  **title**, or **recently edited**. The view and the sort are remembered **device-locally** in
-  `storage_config.json` (`manageViewMode`, `manageSeriesSort`, each written only when not the
-  default); expanded rows are remembered only for the session. Search still shows its flat result
-  list in either view, and "update this page" covers every visible series member.
+- **View by series** (1.6.2). Switching between the quarter pages and the series view (from the
+  inline switch on split layouts or the View & filters sheet on compact ones) shows **one
+  expandable row per series** of two or more records — labelled by the first member's title without
+  season markers, with "N entries · M completed" — whose members, in series order, are the ordinary
+  tiles (laid out with the tab's column count); every other record — in no series, standalone, or
+  the only member left after filtering — is its ordinary row. Series come from the same grouping as
+  the detail page's series card ([`series-linking.md`](series-linking.md)), computed over the
+  **whole** library, so the archive and category filters only hide members and never change which
+  records belong together. The series sort choice inside the View & filters sheet/dialog orders the
+  rows by **newest premiere first** (the default; undated rows last), **title**, or **recently
+  edited**, and the active sort is shown in the compact status chip above the series list. The view
+  and the sort are remembered **device-locally** in `storage_config.json` (`manageViewMode`,
+  `manageSeriesSort`, each written only when not the default); expanded rows are remembered only
+  for the session. Search still shows its flat result list in either view, and "update this page"
+  covers every visible series member.
 - **Download Tasks & Media Library** (2.1.0, `full` builds on Windows, macOS, and Android only).
   App-bar actions open dedicated **Download Tasks** (`/downloads`) and **Media Library**
   (`/media-library`) sub-pages for managing active/queued downloads, one-tap clearing of completed

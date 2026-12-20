@@ -2528,4 +2528,37 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get episodeOpenExternal => '外部プレーヤーで開く';
+
+  @override
+  String get manageDownloadsTooltip => 'ダウンロード';
+
+  @override
+  String get manageMediaLibraryTooltip => 'メディアライブラリと整理';
+
+  @override
+  String get manageViewAndFilters => '表示と絞り込み';
+
+  @override
+  String get manageFilters => '絞り込み';
+
+  @override
+  String get manageFiltersAndSort => '絞り込みと並び替え';
+
+  @override
+  String get manageViewMode => '表示形式';
+
+  @override
+  String get manageViewQuarterShort => 'クール';
+
+  @override
+  String get manageViewSeriesShort => 'シリーズ';
+
+  @override
+  String get manageClearFilters => '絞り込みをクリア';
+
+  @override
+  String get manageClearSearch => '検索をクリア';
+
+  @override
+  String get manageDone => '完了';
 }

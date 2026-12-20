@@ -299,6 +299,7 @@ when the device unfolds" needs — no lifecycle work, and no state to save and r
 |---|---|---|
 | `anime_detail_page.dart` | Yes | Through `useDetailTwoPane`, a one-line delegate to `canSplitLayout`. |
 | `home_page.dart`, `management_page.dart`, `statistics_page.dart` | Yes | Through `listColumnCount`. |
+| `management_page.dart` (search row & view/filter modal) | Yes | When `canSplitLayout` holds, renders an inline Quarter / Series `SegmentedButton` beside the search field and opens the filter/sort panel as a centered `Dialog` (max 560 dp); otherwise pairs the search field with a single tonal icon button opening a root-navigator `ModalBottomSheet` — no new breakpoint. |
 | `settings_page.dart` | Yes | Two panes: the first-level list on the left, the second-level page it leads to on the right. |
 | `kana_page.dart` | Yes | Gated by `canSplitLayout`, then by whether two 330 dp tables fit. |
 | `anime_edit_page.dart` | Yes | Through `useDetailTwoPane`, like the detail page. The cover and the two title fields are fixed on the left; everything below them scrolls on the right. |

@@ -950,7 +950,7 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      Icons.video_library_outlined,
+                      Icons.perm_media_outlined,
                       size: 48,
                       color: scheme.onSurfaceVariant,
                     ),
