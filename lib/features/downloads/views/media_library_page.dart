@@ -548,11 +548,26 @@ class _MediaLibraryPageState extends State<MediaLibraryPage>
       ),
     );
     if (choice == null) return;
-    await _service.deleteLibraryEntry(
+    final ok = await _service.deleteLibraryEntry(
       entry.id,
       entry: entry,
       deleteFiles: choice == 'delete',
     );
+    if (!ok && mounted) {
+      final reason =
+          _service.hub?.libraryById(entry.libraryId)?.indexDb.lastSaveError;
+      _showSnack(
+        reason != null && reason.isNotEmpty
+            ? _tr(
+                '无法更新媒体库索引，已取消删除：$reason',
+                'Could not update library index; delete aborted: $reason',
+              )
+            : _tr(
+                '无法更新媒体库索引，请检查访问权限后重试',
+                'Could not update library index. Check access and retry.',
+              ),
+      );
+    }
   }
 
   void _showSnack(String msg) {

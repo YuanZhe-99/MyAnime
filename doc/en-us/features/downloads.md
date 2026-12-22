@@ -1,8 +1,8 @@
 # Downloads, Local Media & Auto-Organization
 
-## 2.1.5 reliability
+## 2.1.5–2.1.8 reliability
 
-HTTP resumes validate Content-Range and length, request remaining segments and use If-Range when a validator is available. The primary cache is scoped to the selected root. Local and SMB writers acquire `.myanime_index.lock`, merge local edits into the latest index and verify the published bytes before deleting a move source. SAF serializes writes within the app. Retry a failed transfer after restoring access. If a crash leaves a lock, remove it only after all writers stop. Upgrade every writer for coordination.
+HTTP resumes validate Content-Range and length, request remaining segments and use If-Range when a validator is available. The primary cache is scoped to the selected root. Local and SMB writers acquire `.myanime_index.lock` with JSON lease metadata (`token` + UTC `createdAt`, 60-second TTL), merge local edits into the latest index, confirm lock ownership before publishing, verify the published bytes before deleting a move source, and release the lock with owner-token verification and up to 3 deletion retries. Abandoned locks past the 60-second TTL — including legacy empty locks from pre-2.1.8 writers, checked via `indexLockModifiedAt` while ignoring future-skewed NAS timestamps when JSON `createdAt` is present — are re-verified after a brief jitter and reclaimed automatically. `MediaLibraryHub.deleteEntry()` persists `.myanime_index.db` before deleting backing video/subtitle files on writable online libraries and rolls back in-memory removal if root publication fails, surfacing `LibraryIndexDb.lastSaveError` to callers and UI. SAF serializes writes within the app. Retry a failed transfer after restoring access. Upgrade every writer for full coordination.
 
 Phase 2 introduces device-local episode downloads, configurable directory organization, offline playback with automatic sidecar subtitle discovery, and manual-copy auto-matching. The pure-Dart engine lives in the shared `MyApps-Downloads` submodule (`packages/myapps_downloads`); MyAnime adds platform bridges, Watch integration, and management UI.
 

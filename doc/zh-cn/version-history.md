@@ -1,5 +1,9 @@
 # 版本历史
 
+## 2.1.8 · 媒体库过期索引锁自动回收与安全删除落盘（2026-12-22）
+
+升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.3`，修复因异常中断或瞬断残留 `.myanime_index.lock` 导致 SMB 与本地媒体库索引永久无法更新并触发 `Bad state: Library index was not saved. Check access and retry.` 的问题。`IndexLockFilesystem.tryLockIndex` 现于独占建锁时写入 JSON 租约元数据（`token` + UTC `createdAt`，60 秒 TTL），并新增 `indexLockModifiedAt()`（桌面端基于 `File.stat()`，Android SMB 经由 `smbSidecarModifiedAt` / `SmbManager.sidecarModifiedAt`），可自动识别并回收超时残留锁（完整兼容 2.1.8 之前旧版留下的 0 字节空锁，且存在 JSON `createdAt` 时规避偏快过多的 NAS 时钟偏差）。`_locked()` 在短暂抖动复核确认无变化后安全清除过期锁，`save()` 在发布 `.myanime_index.db` 前再次校对锁归属，`_releaseLock()` 仅释放归属自身的锁并对瞬断删除失败最多重试 3 次。新增 `LibraryIndexDb.lastSaveError` 记录具体失败原因并透出至 `MediaLibraryHub.recordEntry` 与 `MediaLibraryPage`。`MediaLibraryHub.deleteEntry()` 在可写在线库上改为先持久化 `.myanime_index.db` 成功后再删除实体视频与字幕文件，若写入失败则回滚内存删除并提示具体原因，避免“视频已删但数据库未更新”。同时补齐了 `LocalDirectoryFilesystem.writeSidecarBytes` 与 Android `SmbManager.writeSidecarBytes` 异常时的 `.tmp` 临时文件清理。
+
 ## 2.1.7 · 管理页顶栏精简、媒体库专属图标与自适应视图筛选控件（2026-12-20）
 
 精简 `ManagementPage` 应用栏，仅保留页面级入口操作——可用更新（改为 `Icons.cloud_sync_outlined`，与设置页统一且不再与下载任务双向下箭头混淆）、下载任务（`Icons.download_outlined`）、媒体库与整理（由与底部「管理」标签撞车的 `Icons.video_library_outlined` 更换为 `Icons.perm_media_outlined`，并同步更新 `DownloadTasksPage` 顶栏按钮与 `MediaLibraryPage` 空状态图标），以及宽屏列数按钮（手机最多 3 个图标，分栏宽屏最多 4 个）。为管理页搜索框新增行内一键清除按钮（`Icons.close`），并沿用现有 `canSplitLayout` 规则（不新增断点）将视图模式、系列排序、本地存档与分类筛选统一整合至搜索行旁：紧凑窗口显示单个柔和色调筛选按钮并打开使用根导航器的 `ModalBottomSheet`；分栏窗口（折叠屏展开横持、平板与桌面）在搜索框旁直接内联展示季度／系列 `SegmentedButton` 与带文字的「筛选」按钮，后者打开居中 `Dialog`（上限 560 dp）。激活的筛选条件与系列排序在列表上方以可一键清除的紧凑标签动态展示，默认季度视图无筛选时不增加额外纵向高度。补齐四语言 ARB 文案（`en`、`zh`、`zh_TW`、`ja`），扩展 `test/management_series_view_ui_test.dart` 并同步更新双语文档。

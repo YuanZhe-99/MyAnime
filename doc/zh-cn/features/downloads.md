@@ -1,8 +1,8 @@
 # 下载、本地媒体与自动整理
 
-## 2.1.5 可靠性
+## 2.1.5–2.1.8 可靠性
 
-HTTP 续传校验 Content-Range 和长度，继续请求剩余分段，并在有验证标识时使用 If-Range。主库缓存按所选目录隔离。本地与 SMB 写入方取得 `.myanime_index.lock` 后，将本机改动合入最新索引，回读验证成功后才删除移动源文件。SAF 在应用内串行写入。恢复访问后可重试失败的传输。崩溃残留的锁仅可在全部写入方停止后移除。所有写入端都需升级才能协同。
+HTTP 续传校验 Content-Range 和长度，继续请求剩余分段，并在有验证标识时使用 If-Range。主库缓存按所选目录隔离。本地与 SMB 写入方通过独占创建 `.myanime_index.lock` 并写入 JSON 租约元数据（`token` 与 UTC `createdAt`，60 秒 TTL）协调写入，合入最新索引后在发布前再次确认锁归属，回读验证成功后才删除移动源文件，并在释放锁时校验 `token` 且对瞬断删除失败最多重试 3 次。超过 60 秒 TTL 的残留锁（含 2.1.8 之前旧版留下的 0 字节空锁——通过 `indexLockModifiedAt` 判定，且存在 JSON `createdAt` 时自动忽略偏快过多的 NAS 时钟）会在短暂抖动复核后自动安全回收。`MediaLibraryHub.deleteEntry()` 在可写在线库上先持久化 `.myanime_index.db` 成功后再删除实体视频与字幕文件，若写入失败则回滚内存删除并向调用方与界面透出 `LibraryIndexDb.lastSaveError`。SAF 在应用内串行写入。恢复访问后可重试失败的传输。所有写入端均建议升级以获得完整协同。
 
 第二阶段引入了本机剧集下载、可配置目录整理、带自动外挂字幕发现的离线播放，以及手动复制文件的自动配对整理。纯 Dart 核心引擎位于共享子模块 `MyApps-Downloads`（`packages/myapps_downloads`）；MyAnime 负责平台桥接、观看页接入与管理界面。
 

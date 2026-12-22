@@ -209,27 +209,61 @@ class SmbManager {
 
     /**
      * Purpose: Coordinate index publication with desktop and mobile SMB writers.
-     * Inputs: Share target and shared lock name.
+     * Inputs: Share target, shared lock name, and optional UTF-8 lease metadata payload.
      * Returns: Whether a new lock was acquired.
-     * Side effects: Creates an empty file exclusively.
-     * Notes: FILE_CREATE fails if a competing writer already holds the lock.
+     * Side effects: Creates the lock file exclusively and writes optional payload bytes before closing.
+     * Notes: FILE_CREATE fails if a competing writer already holds the lock; cleans up if payload write fails.
      */
-    fun tryLockIndex(target: SmbTarget, fileName: String): Boolean = withShare(target) { share ->
+    fun tryLockIndex(target: SmbTarget, fileName: String, payload: String? = null): Boolean = withShare(target) { share ->
         validateSidecarName(fileName)
         val base = target.normalizedBase()
         if (base.isNotEmpty()) ensureDirs(share, base)
         val path = target.resolveSmbPath(fileName)
-        try {
+        val file = try {
             share.openFile(
                 path, EnumSet.of(AccessMask.GENERIC_WRITE),
                 EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL), SMB2ShareAccess.ALL,
                 SMB2CreateDisposition.FILE_CREATE, null
-            ).close()
-            true
+            )
         } catch (error: Exception) {
             if (!share.fileExists(path)) throw error
-            false
+            return@withShare false
         }
+        try {
+            file.use { opened ->
+                if (!payload.isNullOrEmpty()) {
+                    opened.outputStream.use { out ->
+                        out.write(payload.toByteArray(StandardCharsets.UTF_8))
+                        out.flush()
+                    }
+                }
+            }
+            true
+        } catch (error: Throwable) {
+            try {
+                if (share.fileExists(path)) share.rm(path)
+            } catch (_: Throwable) {
+            }
+            throw error
+        }
+    }
+
+    /**
+     * Purpose: Query the UTC modification timestamp (epoch milliseconds) of a root-level sidecar file over SMB.
+     * Inputs: Share target and root `fileName`.
+     * Returns: Epoch milliseconds, or null if absent or timestamp is unavailable.
+     * Side effects: Queries SMB file metadata.
+     * Notes: Used by `LibraryIndexDb` to expire stale `.myanime_index.lock` files.
+     */
+    fun sidecarModifiedAt(target: SmbTarget, fileName: String): Long? = withShare(target) { share ->
+        validateSidecarName(fileName)
+        val path = target.resolveSmbPath(fileName)
+        if (!share.fileExists(path)) return@withShare null
+        val basic = share.getFileInformation(path).basicInformation
+        val writeMs = basic.lastWriteTime.toEpochMillis()
+        if (writeMs > 0L) return@withShare writeMs
+        val createMs = basic.creationTime.toEpochMillis()
+        if (createMs > 0L) createMs else null
     }
 
     /**
@@ -279,19 +313,31 @@ class SmbManager {
                 if (base.isNotEmpty()) ensureDirs(share, base)
                 val destPath = target.resolveSmbPath(fileName)
                 val tmpPath = target.resolveSmbPath("$fileName.${System.currentTimeMillis()}.tmp")
-                share.openFile(
-                    tmpPath,
-                    EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
-                    EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
-                    SMB2ShareAccess.ALL,
-                    SMB2CreateDisposition.FILE_OVERWRITE_IF,
-                    null
-                ).use { tmpFile ->
-                    tmpFile.outputStream.use { out ->
-                        out.write(bytes)
-                        out.flush()
+                var renamed = false
+                try {
+                    share.openFile(
+                        tmpPath,
+                        EnumSet.of(AccessMask.GENERIC_WRITE, AccessMask.DELETE),
+                        EnumSet.of(FileAttributes.FILE_ATTRIBUTE_NORMAL),
+                        SMB2ShareAccess.ALL,
+                        SMB2CreateDisposition.FILE_OVERWRITE_IF,
+                        null
+                    ).use { tmpFile ->
+                        tmpFile.outputStream.use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        tmpFile.rename(destPath, true)
+                        renamed = true
                     }
-                    tmpFile.rename(destPath, true)
+                } catch (error: Throwable) {
+                    if (!renamed) {
+                        try {
+                            if (share.fileExists(tmpPath)) share.rm(tmpPath)
+                        } catch (_: Throwable) {
+                        }
+                    }
+                    throw error
                 }
                 true
             }

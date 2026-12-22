@@ -17,18 +17,40 @@ class AndroidSmbFilesystem implements IndexLockFilesystem {
   /// Notes: Playback uses `registerStream()` over loopback `127.0.0.1` HTTP Range streaming.
   const AndroidSmbFilesystem(this.config, {this.password});
 
-  /// Purpose: Coordinate portable database writes with other SMB clients.
-  /// Inputs: None.
+  /// Purpose: Coordinate portable database writes with other SMB clients using an exclusive lock file with lease metadata.
+  /// Inputs: Optional UTF-8 `payload` storing lock owner token and UTC timestamp.
   /// Returns: Whether this client created the exclusive lock.
   /// Side effects: Creates a root lock through the SMB bridge.
   /// Notes: The shared engine releases the lock after readback.
   @override
-  Future<bool> tryLockIndex() async =>
+  Future<bool> tryLockIndex({String? payload}) async =>
       await _channel.invokeMethod<bool>(
         'smbTryLockIndex',
-        _baseArgs({'fileName': indexLockName}),
+        _baseArgs({
+          'fileName': indexLockName,
+          if (payload != null && payload.isNotEmpty) 'payload': payload,
+        }),
       ) ==
       true;
+
+  /// Purpose: Query the SMB server's last-modified UTC timestamp for `.myanime_index.lock`.
+  /// Inputs: None.
+  /// Returns: UTC `DateTime`, or null if absent or unreadable.
+  /// Side effects: Queries SMB metadata through `DownloadsChannel`.
+  /// Notes: Enables safe stale-lock expiry of legacy empty lock files.
+  @override
+  Future<DateTime?> indexLockModifiedAt() async {
+    try {
+      final ms = await _channel.invokeMethod<num>(
+        'smbSidecarModifiedAt',
+        _baseArgs({'fileName': indexLockName}),
+      );
+      if (ms == null || ms <= 0) return null;
+      return DateTime.fromMillisecondsSinceEpoch(ms.toInt(), isUtc: true);
+    } catch (_) {
+      return null;
+    }
+  }
 
   Map<String, dynamic> _baseArgs([Map<String, dynamic> extra = const {}]) => {
     'host': config.host,

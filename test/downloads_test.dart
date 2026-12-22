@@ -1,11 +1,11 @@
 import 'dart:convert';
 import 'dart:ffi' show Abi;
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -19,6 +19,7 @@ import 'package:my_anime/features/anime/views/anime_player_page.dart';
 import 'package:my_anime/features/anime/views/resource_picker.dart';
 import 'package:my_anime/features/downloads/models/library_transfer_task.dart';
 import 'package:my_anime/features/downloads/models/synced_media_sources.dart';
+import 'package:my_anime/features/downloads/services/android_smb_filesystem.dart';
 import 'package:my_anime/features/downloads/services/aria2_process_manager.dart';
 import 'package:my_anime/features/downloads/services/desktop_aria2_installer.dart';
 import 'package:my_anime/features/downloads/services/download_capability.dart';
@@ -2325,6 +2326,188 @@ $pemBody
               await mgr.dispose();
               if (tmp.existsSync()) tmp.deleteSync(recursive: true);
             });
+          }
+        },
+      );
+      test(
+        'AndroidSmbFilesystem forwards lock payload and parses lock modified timestamp',
+        () async {
+          TestWidgetsFlutterBinding.ensureInitialized();
+          const channel = MethodChannel('com.yuanzhe.my_anime/downloads');
+          final calls = <MethodCall>[];
+          final expectedMs = DateTime.utc(2026, 12, 18, 14, 31).millisecondsSinceEpoch;
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+              .setMockMethodCallHandler(channel, (call) async {
+                calls.add(call);
+                if (call.method == 'smbTryLockIndex') return true;
+                if (call.method == 'smbSidecarModifiedAt') return expectedMs;
+                return null;
+              });
+          addTearDown(() {
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+                .setMockMethodCallHandler(channel, null);
+          });
+
+          const fs = AndroidSmbFilesystem(
+            SmbSourceConfig(
+              host: 'nas.local',
+              share: 'media',
+              basePath: 'Anime',
+            ),
+          );
+          final payload = jsonEncode({
+            'token': 'tok-1',
+            'createdAt': '2026-12-22T12:00:00.000Z',
+          });
+          expect(await fs.tryLockIndex(payload: payload), isTrue);
+          final mtime = await fs.indexLockModifiedAt();
+          expect(mtime, DateTime.utc(2026, 12, 18, 14, 31));
+
+          expect(calls, hasLength(2));
+          expect(calls[0].method, 'smbTryLockIndex');
+          expect((calls[0].arguments as Map)['fileName'], indexLockName);
+          expect((calls[0].arguments as Map)['payload'], payload);
+          expect(calls[1].method, 'smbSidecarModifiedAt');
+          expect((calls[1].arguments as Map)['fileName'], indexLockName);
+        },
+      );
+
+      test(
+        'background move recovers expired legacy .myanime_index.lock and deleteLibraryEntry aborts when locked',
+        () async {
+          DownloadCapability.debugSupportedOverride = true;
+          final tmp = Directory.systemTemp.createTempSync('myanime_lock_rec_');
+          final srcRoot = Directory(p.join(tmp.path, 'local'))..createSync();
+          final dstRoot = Directory(p.join(tmp.path, 'smb'))..createSync();
+          final cacheDir = Directory(p.join(tmp.path, 'cache'))..createSync();
+          final stateDir = Directory(p.join(tmp.path, 'state'))..createSync();
+          final stagingDir = Directory(p.join(tmp.path, 'staging'))..createSync();
+
+          final srcVideo = File(p.join(srcRoot.path, 'ep01.mkv'))
+            ..writeAsStringSync('video-bytes-for-move');
+          final staleLock = File(p.join(dstRoot.path, indexLockName))
+            ..writeAsBytesSync(const []);
+          // Backdate the legacy 0-byte lock file well past the 60s TTL.
+          staleLock.setLastModifiedSync(
+            DateTime.now().toUtc().subtract(const Duration(hours: 2)),
+          );
+
+          final hub = MediaLibraryHub(mirrorCacheDir: cacheDir);
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'local_default',
+              name: 'Local',
+              kind: MediaLibraryKind.local,
+              localPath: srcRoot.path,
+              updatedAt: DateTime.utc(2026, 12, 22),
+            ),
+            filesystem: LocalDirectoryFilesystem(srcRoot),
+          );
+          await hub.mount(
+            profile: MediaLibraryProfile(
+              id: 'smb_nas',
+              name: 'NAS',
+              kind: MediaLibraryKind.smb,
+              smb: const SmbSourceConfig(host: 'nas.local', share: 'anime'),
+              updatedAt: DateTime.utc(2026, 12, 22),
+            ),
+            filesystem: LocalDirectoryFilesystem(dstRoot),
+          );
+
+          final entry = LocalLibraryEntry(
+            id: 'src_ep1',
+            libraryId: 'local_default',
+            libraryName: 'Local',
+            animeId: 'a_lock',
+            animeTitle: 'Lock Recovery Show',
+            episode: 1,
+            media: LocalMediaFile(
+              relativePath: 'ep01.mkv',
+              fileName: 'ep01.mkv',
+              sizeBytes: srcVideo.lengthSync(),
+              episode: 1,
+            ),
+            origin: LocalMediaOrigin.downloaded,
+            managedCopy: true,
+            addedAt: DateTime.utc(2026, 12, 22),
+          );
+          await hub.recordEntry('local_default', entry);
+
+          final mgr = DownloadManager(
+            stateDir: stateDir,
+            stagingRoot: stagingDir,
+            filesystem: LocalDirectoryFilesystem(srcRoot),
+            manageInternalLibrary: false,
+            persistToDisk: false,
+            pollInterval: const Duration(hours: 1),
+          );
+          await mgr.initialize();
+          MyAnimeDownloadService.instance.debugConfigureForTesting(
+            manager: mgr,
+            hub: hub,
+            stateDir: stateDir,
+            stagingDir: stagingDir,
+            rootDisplay: srcRoot.path,
+          );
+
+          try {
+            final task = await MyAnimeDownloadService.instance
+                .enqueueLibraryTransfer(
+                  entry: entry,
+                  targetLibraryId: 'smb_nas',
+                  deleteSourceAfterCopy: true,
+                );
+            for (var i = 0; i < 60; i++) {
+              final cur = MyAnimeDownloadService.instance.libraryTransfers
+                  .where((t) => t.id == task.id)
+                  .first;
+              if (cur.isTerminal) break;
+              await Future<void>.delayed(const Duration(milliseconds: 50));
+            }
+            final finished = MyAnimeDownloadService.instance.libraryTransfers
+                .where((t) => t.id == task.id)
+                .first;
+            expect(finished.status, LibraryTransferStatus.completed, reason: finished.error);
+            expect(staleLock.existsSync(), isFalse);
+            expect(srcVideo.existsSync(), isFalse);
+            expect(hub.allEntries(libraryId: 'smb_nas'), hasLength(1));
+
+            // Now hold a fresh active lock on NAS: deleteLibraryEntry must abort cleanly without deleting the NAS file.
+            final movedEntry = hub.allEntries(libraryId: 'smb_nas').single;
+            final movedFile = File(p.join(dstRoot.path, movedEntry.media.relativePath));
+            expect(movedFile.existsSync(), isTrue);
+            final activeLock = File(p.join(dstRoot.path, indexLockName))
+              ..writeAsStringSync(
+                jsonEncode({
+                  'token': 'active-peer',
+                  'createdAt': DateTime.now().toUtc().toIso8601String(),
+                }),
+              );
+            final deletedLocked = await MyAnimeDownloadService.instance
+                .deleteLibraryEntry(
+                  movedEntry.id,
+                  entry: movedEntry,
+                  deleteFiles: true,
+                );
+            expect(deletedLocked, isFalse);
+            expect(movedFile.existsSync(), isTrue);
+            expect(hub.allEntries(libraryId: 'smb_nas'), hasLength(1));
+
+            // Clear active lock: deleteLibraryEntry succeeds and removes both DB row and video.
+            activeLock.deleteSync();
+            final deletedUnlocked = await MyAnimeDownloadService.instance
+                .deleteLibraryEntry(
+                  movedEntry.id,
+                  entry: movedEntry,
+                  deleteFiles: true,
+                );
+            expect(deletedUnlocked, isTrue);
+            expect(movedFile.existsSync(), isFalse);
+            expect(hub.allEntries(libraryId: 'smb_nas'), isEmpty);
+          } finally {
+            await MyAnimeDownloadService.instance.debugResetForTesting();
+            await mgr.dispose();
+            if (tmp.existsSync()) tmp.deleteSync(recursive: true);
           }
         },
       );
