@@ -1,36 +1,29 @@
 # 重复检测与合并
 
-`duplicate_service.dart` 为动画记录提供重复检测和合并逻辑。它在两处复用：专门的"检查重复"设置页，以及 `.myanimeitem` 捆绑的导入冲突解决（见 [`share-and-import.md`](share-and-import.md)）。
+`lib/shared/services/duplicate_service.dart` 提供传递性重复检测与多记录合并逻辑，同时服务于**设置 › 数据 › 重复检查**（`DuplicateCheckPage`）与 `.myanimeitem` v2 多番合集导入冲突处理（[`share-and-import.md`](share-and-import.md)）。
 
 ## 分组算法
 
-重复检测按以下任一条件分组记录：
+满足以下任一条件的两条番剧记录会被判定为重复项：
 
-- 相同 `id`。
-- 相同的非空 `infoUrl` 或 `watchUrl`。
-- 相同的规范化标题 + 季 + `firstAirDate`。
+- `id` 相同。
+- 非空的 `infoUrl` 或 `watchUrl` 相同。
+- 归一化标题 + `season` 季标签 + `firstAirDate` 首播日期三者同时相同。
 
-由于季标签是标题规则的一部分，同一系列中季标签不同（`Season 1`、`Season 2`）的成员永远不是重复条目——自 1.6.0 引入系列关联起，`test/duplicate_service_test.dart` 固定了这一点。把各季归到一起是 [`series-linking.md`](series-linking.md) 的工作，而它反过来也拒绝关联两条看起来是重复条目的记录。
+由于标题规则纳入了 `season` 季标签，同一作品的不同季（如 `Season 1` 与 `Season 2`）绝不会被误判为重复项；跨季归组由 [`series-linking.md`](series-linking.md) 负责。
 
-分组**传递性**地使用并查集结构形成：如果 A 匹配 B 且 B 匹配 C（即使 A 不直接匹配 C），三者都在同一组。每条动画至多出现在一组中。
+分组通过并查集（union-find）**传递性**闭包生成：若 A 匹配 B 且 B 匹配 C，即使 A 与 C 未直接命中同一条规则，三者也会归入同一个 `DuplicateGroup`。
 
 ## 合并优先级规则
 
-把重复组合并为一条记录时：
+将一组重复记录合并至选定的**主记录（primary）**时：
 
-- **主**记录的 `id` 被保留，主记录的字段赢得任何冲突。
-- 主记录上缺失的字段从后备（非主）记录补全。
-- 剧集状态逐集合并，优先级 **watched > skipped > unwatched**——即任何重复条目把某集标记为已看，合并结果就保持它已看，即使另一个重复条目把它标为未看。
-- 主记录缺失值的地方，评分子分从后备记录补全（见 [`../data-formats.md`](../data-formats.md) 中的 `AnimeRating`）。
-- 本地存档记录**整体**取自第一条拥有它的记录——主记录有就取主记录，否则取第一条有的后备记录。与评分不同，它不逐字段合并：一份存档描述的是同一份实体拷贝，把一条记录的 `source` 和另一条的 `location` 组合起来会描述出一份并不存在的拷贝（见 [`../data-formats.md`](../data-formats.md) 中的 `AnimeLocalArchive`）。
-- 系列链接（`seriesLink`，1.6.0）整体取用：主记录有就取主记录的，否则取第一条后备记录的。这避免主记录没有链接时丢失手动关联的归属或独立（不归入系列）的选择。
-- 用户的分类（`categories`，1.6.0）遵循同一规则：主记录有该字段（即使是 `[]`）就取主记录的，否则取第一条后备记录的；都没有时，合并后的记录保持自动分类。
-- 备注拼接（互相不去重）。
-- 未知 JSON 字段通过 `extraJson` 模式保留（见 [`../data-formats.md`](../data-formats.md)），与应用中每个其他合并路径相同。
+- **标识与标量字段**：保留主记录的 `id` 与所有非空字段；主记录为空的字段按顺序从备选记录补齐。
+- **单集观看状态**：逐集按 **`watched` > `skippedThisWeek` > `unwatched`** 优先级合并。
+- **个人评分**：主记录缺失的 `AnimeRating` 子评分从备选记录补齐（见 [`../data-formats.md`](../data-formats.md)）。
+- **整块取用的子记录（`localArchive`、`seriesLink`、`categories`）**：主记录存在时（含显式空列表 `categories: []`）整块采用主记录，否则整块采用第一条含有该字段的备选记录——绝不跨不同物理存档拷贝或系列归属做字段拼凑。
+- **备注与 `extraJson`**：备注按顺序拼接保留，未知 JSON 字段经 `withPreservedUnknownJson` 合并保留。
 
-## UI 入口
+## 与 WebDAV 同步合并的区别
 
-- 设置有一个**"检查重复"**入口，打开一个列出每个重复组（带保留/合并/删除选项）的专门页面。
-- 导入冲突解决复用同一检测来决定传入的 `.myanimeitem` 记录是否与既有本地记录冲突，并为每个冲突显示带保留本地/使用导入/合并选项的对话框——见 [`share-and-import.md`](share-and-import.md)。
-
-注意：这是**本地、一次性**的合并操作，与 WebDAV 同步的逐记录三方合并不同（见 [`../algorithms/three-way-merge.md`](../algorithms/three-way-merge.md)）——重复合并把两个 ID 不同的*不同*记录合并为一个，而同步合并调和同一条记录的 `id` 跨两台设备的一致性。
+重复项合并是用户在本机触发、将**不同 UUID** 的多条重复记录坍缩为一条的单次操作；而 WebDAV 同步的三方合并（[`../algorithms/three-way-merge.md`](../algorithms/three-way-merge.md)）则是跨设备协调**同一个 UUID** 记录的并发修改。

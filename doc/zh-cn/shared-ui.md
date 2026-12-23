@@ -1,63 +1,29 @@
-# 共享界面基础
+# 共享界面基础（`MyApps-UI`）
 
-MyApps-UI v0.1.7 用居中换行标签保持紧凑设置选项横向排列，超过两行才纵向回退。
+共享的主题构建、自适应布局原语、导航外壳、设置页通用控件以及个人资料组件统一维护在 `MyApps-UI` Git 子模块中（`packages/myapps_ui`，相对路径 `../MyApps-UI.git`，当前固定于 `v0.1.8`）。该库自身的完整文档位于 `packages/myapps_ui/doc/en-us/`。
 
-DATA v1.0.5 管理 WebDAV 连接和操作控件，AI v0.4.3 管理通用偏好组件。
-应用回调保留持久化和领域策略。
+## 职责边界与子包划分
 
-MyApps-UI v0.1.6 管理外观和导航设置行布局、全宽选项及大字体回退。
-MyApps-DATA v1.0.4 管理通用数据操作和备份偏好；MyApps-AI v0.4.2 管理 AI 呈现。
-值、文案和回调由应用负责。
+`packages/myapps_ui` 提供三个通过 `pubspec.yaml` 路径依赖接入的子包：
 
-## P5 分区策略与授权
+- **`myapps_ui`**：Material 3 与 Expressive `ThemeData` 构建器、`MyAppsNavigationShell`（紧凑悬浮胶囊底栏、经典通栏底栏与左／右侧边导航栏，并通过固定内容插槽在窗口缩放和导航栏位置切换时完整保留子页面状态）、`MyAppsPaneBody` 设置双栏容器、自适应横向换行设置选项行，以及在线 API 配置原语。
+- **`myapps_adaptive`**：零 Flutter 组件依赖的纯 Dart 窗口形状判定与多列排版算术（`canSplitLayout`、`useNavigationRail`、`columnCapacity`、`listRowCount` 及公共断点常量）。
+- **`myapps_profile`**：共享个人资料数据模型（`ProfileData`）、逐字段后写者胜合并（`mergeProfileData`）、后台 isolate EXIF 方向校正与 512 × 512 JPEG 裁剪、`ProfileRepository`、`ProfileAvatar`、`ProfileHeader` 及全屏交互式 `AvatarEditorPage`。
 
-MyApps-UI v0.1.5 提供自动和用户选择列数决策及设计分栏。既有列表偏好仍由应用
-保存并按容量限制。设置页使用 MyAppsPaneBody 避开分隔特征，保留窗口分栏条件
-和主栏宽度策略。LicensePage 明确列出使用的三个包、源码链接和 GNU GPL v3。
-其他页面设计仍由应用负责。
+## 应用侧门面与适配器
 
-## 设置与公共目录
+MyAnime!!!!! 仅保留应用级门面（facade）、领域策略与持久化适配器，不在应用层重复实现共享组件：
 
-应用固定 MyApps-UI v0.1.4。设置分组和分段控件委托公共组件，回调仍使用
-AppSettingsNotifier。公共外观及导航 ARB 值由库维护，shared_l10n_test 检查一致性。
-应用专用文字、本地化代理、路由及存储仍由应用负责。
-抽取已完成，库的正式概念文档替代已完成的路线图。
+- **主题（`lib/app/theme.dart` 与 `lib/app/app.dart`）**：注入深紫色品牌种子色（`0xFF673AB7`），保持 `AppUiStyle` / `NavPlacement` 的序列化键值兼容，并将 `DynamicColorBuilder` 壁纸动态取色严格限制在 Android 12+。
+- **自适应布局（`lib/shared/utils/adaptive_layout.dart`）**：重导出 `myapps_adaptive` 公共阈值，并定义 MyAnime 专属最小列宽与分栏宽度（番剧条目、假名表、排行筛选行、剧集网格与统计页并排窗格；见 [`adaptive-layout.md`](adaptive-layout.md)）。
+- **导航与设置（`ShellScaffold`、`SettingsPage`）**：管理 `go_router` 路由表、可选假名标签页显隐、`AppSettingsNotifier` 持久化，以及公共＋应用专属 ARB 多语言文案（由 `test/shared_l10n_test.dart` 校验一致性）。
+- **个人资料（`lib/features/profile/` 与 `lib/app/data_modules.dart`）**：`ProfileStore` 注入 `AnimeStorage.getAppDir()` 根目录、原子写入器、`ImageService` 文件解析与清理及 `AutoSyncService` 通知；`data_modules.dart` 保持 `profile.json` 为第四个注册模块；`ProfileNotifier` 订阅同步与备份恢复后的重载事件。
+- **开源许可署名（`lib/features/settings/views/license_page.dart`）**：明确标注 `MyApps-UI`（`myapps_ui`、`myapps_adaptive`、`myapps_profile`）、源码仓库地址及 GNU GPL v3 协议。
 
-MyApps-UI `v0.1.2` 作为子模块放在 `packages/myapps_ui`，相对地址为
-`../MyApps-UI.git`。克隆后递归初始化子模块。
+## 更新子模块流程
 
-`lib/app/theme.dart` 调用 `myapps_ui`，保留原接口和紫色
-`0xFF673AB7` 品牌色。公共枚举保持存储名称和默认值。
-仅 Android 启用动态配色的策略仍由应用根组件控制。
+严禁在应用垫片文件中重新写回共享主题、导航、布局规则或个人资料实现。需要修改 `MyApps-UI` 时：
 
-`lib/shared/utils/adaptive_layout.dart` 重新导出 `myapps_adaptive` 的
-公共阈值和 `canSplitLayout`、`useNavigationRail`、`columnCapacity`、`listRowCount`。
-动画条目、排行榜控件、统计分栏和剧集布局尺寸仍由应用负责。
-
-## 升级
-
-先将共享库发布到两个远程，固定到标签提交，再验证并提交
-应用指针。库文档维护公共行为和声明；
-应用文档维护品牌配置、业务尺寸和接入说明。
-
-## P2 导航与实际空间
-
-应用现在把导航绘制交给 `MyAppsNavigationShell`。应用导航壳保留路由、
-目的地过滤、选中位置持久化和提醒回调。页面把 `context` 传入宽度和底部留白
-函数，只使用一次实际内容宽度；全窗口路由不再扣除侧栏。无上下文的兼容函数
-保留原计算方式。固定内容位置在缩放、风格和侧栏方向切换时保留页面状态。
-MyVidComp 保留经典导航、展开侧栏和审核角标。
-
-P3 资料抽取已完成，数据格式不变。
-
-## P3 资料与头像
-
-五个拥有资料功能的应用接入 `myapps_profile`，共享资料模型、合并、图片处理、
-存储协调、头像显示、编辑器和标题组件。应用 ProfileStore 提供当前目录、原子写入
-和同步通知，图片解析和删除通过适配注入。原导入文件成为重新导出包装。
-Riverpod 状态、数据模块注册、选择器和本地化编辑对话框仍由应用负责。
-JSON、模块顺序、图片命名和字段合并行为不变。
-
-## 统一 AI 设置
-
-应用固定 MyApps-UI v0.1.8、MyApps-DATA v1.1.0 与 MyApps-AI v0.6.4。AI 设置使用 MyAppsAiSettingsSkeleton、MyAppsAiSourcePicker 与共享模型管理。已有开关和快速模型设置保持序列化键名。本地 CPU 推理不再受系统 AI 平台限制；GPU 为可选项。WebDAV 操作要求本设备确认提醒。
+1. 在 `packages/myapps_ui` 内切到 `main` 分支完成修改与验证（含 `packages/myapps_ui/tool/check_docs.py`）并创建版本标签。
+2. 先将共享库的提交与标签同时推送到 `origin` 和 `github` 两个远程仓库。
+3. 在本仓库 `packages/myapps_ui` 检出已发布标签，回到根目录运行 `flutter analyze` 与 `flutter test` 验证通过后，再提交子模块指针更新。

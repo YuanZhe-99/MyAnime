@@ -1,5 +1,7 @@
 # 版本历史
 
+MyAnime!!!!! 的逐版本摘要。在改动一个行为之前理解它*为什么*存在很有用——多条记录记录的是刻意的安全修复，否则看起来像怪癖。
+
 ## 2.1.8 · 媒体库过期索引锁自动回收与安全删除落盘（2026-12-22）
 
 升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.3`，修复因异常中断或瞬断残留 `.myanime_index.lock` 导致 SMB 与本地媒体库索引永久无法更新并触发 `Bad state: Library index was not saved. Check access and retry.` 的问题。`IndexLockFilesystem.tryLockIndex` 现于独占建锁时写入 JSON 租约元数据（`token` + UTC `createdAt`，60 秒 TTL），并新增 `indexLockModifiedAt()`（桌面端基于 `File.stat()`，Android SMB 经由 `smbSidecarModifiedAt` / `SmbManager.sidecarModifiedAt`），可自动识别并回收超时残留锁（完整兼容 2.1.8 之前旧版留下的 0 字节空锁，且存在 JSON `createdAt` 时规避偏快过多的 NAS 时钟偏差）。`_locked()` 在短暂抖动复核确认无变化后安全清除过期锁，`save()` 在发布 `.myanime_index.db` 前再次校对锁归属，`_releaseLock()` 仅释放归属自身的锁并对瞬断删除失败最多重试 3 次。新增 `LibraryIndexDb.lastSaveError` 记录具体失败原因并透出至 `MediaLibraryHub.recordEntry` 与 `MediaLibraryPage`。`MediaLibraryHub.deleteEntry()` 在可写在线库上改为先持久化 `.myanime_index.db` 成功后再删除实体视频与字幕文件，若写入失败则回滚内存删除并提示具体原因，避免“视频已删但数据库未更新”。同时补齐了 `LocalDirectoryFilesystem.writeSidecarBytes` 与 Android `SmbManager.writeSidecarBytes` 异常时的 `.tmp` 临时文件清理。
@@ -199,8 +201,6 @@ P2 接入 MyApps-UI `v0.1.1`，先发布共享库到两个远程再更新应用�
 完整 Flutter 测试：656 项通过，3 项跳过。版本 `1.8.0+73`；MSIX `1.8.0.0`；
 安装器 `1.8.0`；搜索 User-Agent `MyAnime/1.8.0`。
 
-MyAnime!!!!! 的逐版本摘要。在改动一个行为之前理解它*为什么*存在很有用——多条记录记录的是刻意的安全修复，否则看起来像怪癖。
-
 ## 1.7.3 — 外壳页面与面板不再被悬浮导航栏遮挡
 
 - **对 1.7.2 `navBarAwarePadding` 排查的补充，那次排查并不完整。** 1.7.2 的条目只覆盖了五个标签页的列表，但外壳导航器中的每个页面同样会绘制到 Expressive 底栏之后。设置页双栏布局的详情页（许可、隐私政策、WebDAV、重复检查）会把最后的内容滚到底栏下面；它们现在用 `navBarAwarePadding` 包住内边距，而 `SingleChildScrollView` 会把 `EdgeInsets.zero` 传入其中，因为只有内边距为 null 的 `ListView` 才会自己加上这份内边距。`ShellRoute` 之外的路由与 `rootNavigator: true` 的推入本来就位于底栏之上。
@@ -272,9 +272,6 @@ MyAnime!!!!! 的逐版本摘要。在改动一个行为之前理解它*为什么
 添加文档指南之前的最近发布标签是 `v0.6.7`，`origin/master` 和 `github/master` 在那里对齐。早期历史有一个褶皱：一次早期的 `git commit --amend` 之后，两个根提交共享相同内容，标签 `v0.1.0` 指向较晚的根。**避免对根提交使用 `git commit --amend`。**
 
 ## 版本
-
-- `v1.8.0` — 2026-10-04。先将共享库提交和标签发布到两个远程，再接入 MyApps-UI `v0.1.0`。公共 Material 3 / Expressive 构造替代重复主题代码；通过原布局入口重新导出公共分屏和列容量规则。品牌色、公开接口、导航和数据格式保持兼容。本地完整 Flutter 测试：656 项通过，3 项跳过。版本 `1.8.0+73`。在原 try/catch 内等待预取封面复制，异步失败按预期返回 null。
-
 
 - `v0.1.0`：最初的动画跟踪器。
 - `v0.1.1`：store/full 风味、每日提醒、JST 日历备注、macOS 支持、CI/CD、平台命名和图标。

@@ -1,132 +1,55 @@
-# MyAnime!!!!! Documentation (Concepts)
+# MyAnime!!!!! Documentation
 
-**MyAnime!!!!!** (five exclamation marks in every user-facing name — app title, installer
-metadata, macOS bundle name, iOS display name, and window titles) is a privacy-first anime
-tracking app. It combines a JST-aware calendar, seasonal quarter and series management, series
-linking, statistics and ranking, automatic categories and recommendations (with optional system,
-local, or online AI), unified multi-source anime search and background updates, pluggable episode
-resource discovery (Anime Garden), native offline playback with subtitles and synced/portable
-resume, Phase 2 downloads and multi-library SMB/NAS management (Windows, macOS, and Android `full`
-builds), daily reminders, Android/iOS home-screen widgets, synced user profiles, share/export
-flows, WebDAV sync, local backup, a desktop local API server, tray behavior, launch-at-startup,
-and an optional kana quick-reference module (off by default since 1.6.0).
+**MyAnime!!!!!** (spelled with five exclamation marks in all user-facing titles, bundle names, and installers) is a privacy-first anime tracking, playback, and media-library management app for **Windows, macOS, Android, and iOS**, built with Flutter.
 
-- **Author / package id:** `yuanzhe`, `com.yuanzhe.my_anime`
-- **License:** GPL-3.0
-- **Platforms:** Windows, Android, iOS, macOS (Linux project files exist and some desktop services
-  have Linux branches, but Linux is not a primary release target; Web is not targeted)
-- **Framework:** Flutter, Dart SDK `^3.11.3`; CI uses Flutter `3.44.2`
+`doc/en-us/` is the authoritative English specification and `doc/zh-cn/` is its complete Simplified Chinese structural mirror, validated by `dart run tool/check_docs.dart`.
 
-This tree holds **concept** documentation — architecture, data formats, algorithms, and worked
-examples — written for humans and agents who need to understand *why* the app behaves the way it
-does. Function-by-function API documentation lives separately under
-[`functions/`](functions/) (indexed in [`functions/INDEX.md`](functions/INDEX.md)) and translation
-rules live in [`translation-guide.md`](translation-guide.md).
+## Guides and Reference
 
-**These docs are the authoritative description of the code.** The repository's `AGENTS.md` is
-deliberately limited to instructions for agents — workflow, authoring rules, the behavior contract,
-and the release process — and points here for everything else. When code changes, these pages are
-updated first; when docs and code disagree, verify against the code and then fix the page.
+| Document | Audience | Covers |
+|---|---|---|
+| [user-guide.md](user-guide.md) | Users | Installation, `full` vs. `store` builds, adding & matching anime, JST calendar, Watch & playback, `aria2c` downloads & SMB/NAS libraries, AI setup, WebDAV sync, backups, Local HTTP API |
+| [architecture.md](architecture.md) | Developers | App shell, routes, build flavors, Riverpod state, l10n, repository layout, shared submodules, cross-cutting rules |
+| [functions/INDEX.md](functions/INDEX.md) | Developers | Module-by-module directory of responsibilities and primary entry declarations across `lib/`, `packages/`, and `tool/` |
+| [adaptive-layout.md](adaptive-layout.md) | Developers | Shape-aware split gate (`600 × 480`, aspect `0.82`), foldable & tablet behavior, column capacity, navigation placement, Expressive floating bar insets |
+| [data-formats.md](data-formats.md) | Developers | `Anime` model schema, `extraJson` unknown-field preservation, UTC & JSON conventions, full persisted-data inventory (synced vs. device-local), `.myanimeitem` format |
+| [sync.md](sync.md) | Users & Developers | 10-step WebDAV sync flow, `.lock` lease & 20 s heartbeat, per-record three-way merge, manual conflict resolution, image sync, privacy notice, all five registered modules |
+| [backup-restore.md](backup-restore.md) | Users & Developers | Backup format v2 (`backups/blobs/` SHA-256 deduplication & reference-counted GC), corrupt-bundle protection, restore auto-sync safety contract, ZIP & Markdown export/import |
+| [platform-notes.md](platform-notes.md) | Users & Developers | Concrete OS mechanisms, toolchain constraints, player & download backends, Desktop Local HTTP API, tray/startup, and known platform limitations across Windows, macOS, iOS, and Android |
+| [on-device-ai.md](on-device-ai.md) | Users & Developers | AI privacy gates, request queue, Android ML Kit GenAI (AICore), Apple Foundation Models & weak linking, Statistics insight cards, device verification checklist |
+| [shared-ui.md](shared-ui.md) | Developers | `MyApps-UI` integration: Material 3 & Expressive themes, adaptive layout primitives, navigation shell, settings controls, and `myapps_profile` adapters |
+| [shared-ai.md](shared-ai.md) | Developers | `MyApps-AI` integration: system AI channel, local `llama.cpp` GGUF model management, online AI sources & device-local `SecretStore` |
+| [shared-widget.md](shared-widget.md) | Developers | `MyApps-Widget` integration: envelope transport, bridge channel, preview controls, legacy snapshot fallback, and native widget renderers |
+| [ci-cd.md](ci-cd.md) | Developers & Maintainers | GitHub Actions release pipeline, recursive submodule checkout, local build & verification commands, and `tool/` scripts |
+| [features/anime-tracking.md](features/anime-tracking.md) | Users & Developers | Cour quarter placement, JST air dates & `25:00` late-night rollover, viewing status derivation, personal vs. database ratings, local-archive metadata, detail/edit two-pane layouts |
+| [features/home-management-statistics.md](features/home-management-statistics.md) | Users & Developers | Home calendar, Management quarter & series views, adaptive View & filters controls, Statistics trend charts, personal & external Ranking views, row actions |
+| [features/series-linking.md](features/series-linking.md) | Users & Developers | Automatic multi-season grouping (database relations, legacy titles, base-title keys), derived season labels, manual series curation, missing-sequel hints |
+| [features/categories-and-recommendations.md](features/categories-and-recommendations.md) | Users & Developers | 23-category taxonomy, user/genre/AI resolution, deterministic library recommendations, AI reasons, pinning, missing-sequel cards, synced trash & detail-page Related cards |
+| [features/multi-source-search.md](features/multi-source-search.md) | Developers | Five metadata providers, two-round cross-language search, `acgsecrets.hk` season caching, relevance scoring, by-URL refresh, `AppFlavor.isFull` gating |
+| [features/metadata-auto-update.md](features/metadata-auto-update.md) | Developers | Foreground/background refresh & discovery queues, `modifiedAt` preservation, confidence thresholds, rate limits & backoff, link-type network policy, manual scan |
+| [features/watch-url-lookup.md](features/watch-url-lookup.md) | Users & Developers | Unified Watch screen (`ResourcePicker`), Anime Garden release filters & multi-page cache, custom `media_kit` controls, embedded/external subtitles, synced & portable playback resume |
+| [features/downloads.md](features/downloads.md) | Users & Developers | Two-stage staging & folder templates, bundled Android / app-private desktop `aria2c`, HTTP(S) resume, local/SAF/SMB multi-library `.myanime_index.db` SQLite DBs, `.myanime_index.lock` recovery, background library transfers, `media_sources.json` |
+| [features/profile.md](features/profile.md) | Users & Developers | Synced display name & circular avatar, EXIF-aware isolate processing, interactive full-screen avatar cropper, conflict-free field-level LWW sync |
+| [features/home-screen-widgets.md](features/home-screen-widgets.md) | Users & Developers | Android RemoteViews & iOS WidgetKit "Up next" widgets (2×2 and 2×1 / lock-screen strip), independent text-size scaling & live previews, 8-day offline lookahead envelope |
+| [features/share-and-import.md](features/share-and-import.md) | Users & Developers | Single-anime & multi-page statistics/ranking PNG image cards, `.myanimeitem` v1/v2 export & personal-data stripping, TXT export, inbound file import & conflict merge |
+| [features/duplicate-detection.md](features/duplicate-detection.md) | Developers | Transitive union-find duplicate grouping and field-by-field / whole-subrecord merge precedence |
+| [features/reminders.md](features/reminders.md) | Developers | Content-aware 7-day mobile `zonedSchedule` notifications (IANA timezone) and desktop 60-second `local_notifier` checks |
+| [features/kana-reference.md](features/kana-reference.md) | Users & Developers | Optional UI-only hiragana/katakana gojuon, dakuten, yoon, and pronunciation quick-reference tab |
+| [algorithms/three-way-merge.md](algorithms/three-way-merge.md) | Developers | Generic `mergeRecords<T>` three-way merge algorithm, absence-based deletion semantics, identical-content conflict suppression, and `mergeAnimeData` unknown-JSON preservation |
+| [examples/sync-walkthrough.md](examples/sync-walkthrough.md) | Developers | End-to-end two-device WebDAV sync trace covering one-sided auto-resolve and two-sided manual conflict finalization |
+| [examples/backup-restore-walkthrough.md](examples/backup-restore-walkthrough.md) | Developers | End-to-end v2 backup deduplication, corrupt-bundle GC protection, and WebDAV auto-sync safety during restore |
+| [translation-guide.md](translation-guide.md) | Contributors | Structural mirror rules between `doc/en-us/` and `doc/zh-cn/`, style conventions, and shared + MyAnime-specific English–Chinese terminology glossary |
+| [version-history.md](version-history.md) | Users & Developers | Chronological release notes and historical design context |
 
-Shared engines and foundations live in six sibling git submodules under `packages/`:
+## Tracked Toolchain and Shared Submodules
 
-- `packages/myapps_data` — shared WebDAV sync, backup, and ZIP engines (documented at
-  `packages/myapps_data/doc/en-us/`).
-- `packages/myapps_ui` — shared Material 3 / Expressive theme, adaptive layout, navigation shell,
-  and synced profile library (`shared-ui.md`).
-- `packages/myapps_ai` — shared system/local (`llama.cpp`) / online AI runtime and UI
-  (`shared-ai.md`).
-- `packages/myapps_widget` — shared home-screen widget envelope transport (`shared-widget.md`).
-- `packages/myapps_resources` — provider-independent metadata aggregation, candidate merging,
-  episode resource adapters (Anime Garden), and auto-fetch planning (`packages/myapps_resources/README.md`).
-- `packages/myapps_downloads` — pure-Dart `aria2` JSON-RPC / HTTP(S) download manager,
-  configurable directory organization, manual-copy matcher, portable `.myanime_index.db` SQLite DB, and
-  multi-library hub (`packages/myapps_downloads/README.md`).
-
-## Contents
-
-### Core concepts
-
-- [`architecture.md`](architecture.md) — app shell, state management, navigation, l10n, repository
-  layout, shared submodules, and the core architectural rules the whole codebase follows.
-- [`adaptive-layout.md`](adaptive-layout.md) — the app-wide split-pane, multi-column, and
-  navigation-rail rules for phones, foldables, tablets, and desktops.
-- [`data-formats.md`](data-formats.md) — the `Anime` model's fields, on-disk JSON formats, and the
-  full persisted-data inventory (what's synced, what's device-local).
-- [`sync.md`](sync.md) — the WebDAV sync algorithm end to end: locking, download, three-way merge,
-  conflict handling, retries, heartbeats, image sync, auto-sync triggers, and all five registered
-  modules (`anime_data.json`, `recommendations.json`, `playback_progress.json`, `profile.json`,
-  and optional `media_sources.json`).
-- [`backup-restore.md`](backup-restore.md) — local backup format v2 (content-addressed image
-  blobs, GC, retention), restore safety rules, and ZIP/Markdown import-export.
-- [`platform-notes.md`](platform-notes.md) — Windows/macOS/iOS/Android platform caveats, Phase 2
-  storage/aria2c notes, and the desktop local API server, tray, and launch-at-startup behavior.
-- [`on-device-ai.md`](on-device-ai.md) — on-device AI platform facts (Android AICore, Apple
-  Foundation Models), the policy, the code layout, weak linking, and the device checklist.
-- [`shared-ui.md`](shared-ui.md) — MyApps-UI ownership (theme, adaptive layout, navigation shell,
-  settings widgets, and shared profile).
-- [`shared-ai.md`](shared-ai.md) — MyApps-AI ownership (system AI, local GGUF models, online
-  sources, and privacy gates).
-- [`shared-widget.md`](shared-widget.md) — MyApps-Widget ownership and envelope transport.
-- [`ci-cd.md`](ci-cd.md) — CI jobs and workflow caveats, the build/verify command set, `tool/`
-  scripts, and fresh-clone (submodule) steps.
-- [`roadmap.md`](roadmap.md) — MyAnime v2 roadmap covering Phase 1 (`MyApps-Resources`), unified
-  matching/Watch, and Phase 2 (`MyApps-Downloads`) delivery and remaining live-device checks.
-- [`version-history.md`](version-history.md) — release-by-release summary. Worth checking before
-  changing a behavior that looks odd; several entries record deliberate safety fixes.
-
-### Feature areas
-
-- [`features/anime-tracking.md`](features/anime-tracking.md) — the `Anime` model and quarter
-  placement/tracking logic.
-- [`features/series-linking.md`](features/series-linking.md) — series linking (1.6.0): automatic
-  grouping of a work's seasons, manual curation, the series card and the `seriesLink` field.
-- [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md) — automatic
-  categories (1.6.0): the taxonomy, genre mapping, on-device AI gap-filling, the `categories` field
-  and the `ai_insights.json` cache; recommendations (1.6.0): deterministic ranking from the library,
-  optional AI reasons, and the synced *Not interested* trash.
-- [`features/home-management-statistics.md`](features/home-management-statistics.md) — the Home,
-  Manage, and Stats tabs (including series view, AI insight cards, and Downloads / Media Library
-  entry points).
-- [`features/kana-reference.md`](features/kana-reference.md) — the UI-only kana quick-reference
-  module, off by default since 1.6.0.
-- [`features/profile.md`](features/profile.md) — the synced profile (1.7.0): display name and avatar, where they appear, editing, avatar processing, and sync.
-- [`features/multi-source-search.md`](features/multi-source-search.md) — multi-source anime
-  search, dedup, fuzzy matching, unified candidate merging, and flavor gating.
-- [`features/metadata-auto-update.md`](features/metadata-auto-update.md) — background metadata
-  refresh/discovery queues, opt-in resource auto-fetch, rate limits, network policy, and update
-  review proposals.
-- [`features/watch-url-lookup.md`](features/watch-url-lookup.md) — episode playback, mapping,
-  native player controls, embedded/external subtitles, synced + portable playback resume, and
-  `ResourcePicker` watch integration (Anime1.me removed in 1.9.9).
-- [`features/downloads.md`](features/downloads.md) — Phase 2 downloads, two-stage organization,
-  bundled Android / isolated desktop `aria2c`, multi-library local/SAF/SMB support, portable SQLite
-  `.myanime_index.db` DB (auto-migrating legacy `.myanime_index.json`), background library copy/move, manual-copy auto-matching, and
-  password-free `media_sources.json` sync.
-- [`features/share-and-import.md`](features/share-and-import.md) — share/export flows and
-  `.myanimeitem` file import/export.
-- [`features/duplicate-detection.md`](features/duplicate-detection.md) — duplicate grouping and
-  merge logic.
-- [`features/reminders.md`](features/reminders.md) — mobile/desktop reminder notification
-  scheduling.
-- [`features/home-screen-widgets.md`](features/home-screen-widgets.md) — the Android/iOS "Up next"
-  widgets (2×2 and the 2×1 strip): what they show, the snapshot format, and native refresh.
-
-### Algorithms
-
-- [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md) — a deep dive on the generic
-  `mergeRecords<T>` engine that backs WebDAV sync.
-
-### Worked examples
-
-- [`examples/sync-walkthrough.md`](examples/sync-walkthrough.md) — a concrete two-device sync
-  scenario, from auto-resolve through to a manual conflict resolution.
-- [`examples/backup-restore-walkthrough.md`](examples/backup-restore-walkthrough.md) — a concrete
-  backup/corruption/restore scenario, including the WebDAV auto-sync interplay.
-
-## Related trees
-
-- [`functions/INDEX.md`](functions/INDEX.md) — per-source-file Function Explanation Layer pages
-  (Tier A/B declaration tables mirroring `lib/`).
-- [`../zh-cn/README.md`](../zh-cn/README.md) — Simplified Chinese mirror of this documentation
-  tree, kept in 1:1 structural parity per [`translation-guide.md`](translation-guide.md).
+| Component | Version | Source of Truth |
+|---|---|---|
+| Dart SDK / CI Flutter | `^3.11.3` / `3.44.2` | `pubspec.yaml` / `.github/workflows/build.yml` |
+| `myapps_data` | `v1.2.0` | `packages/myapps_data` submodule |
+| `myapps_ui` (`myapps_ui`, `myapps_adaptive`, `myapps_profile`) | `v0.1.8` | `packages/myapps_ui` submodule |
+| `myapps_ai` (system AI, `llama.cpp`, online sources) | `v0.6.5` | `packages/myapps_ai` submodule |
+| `myapps_widget` (`myapps_widget`, `myapps_widget_ui`) | `v0.2.0` | `packages/myapps_widget` submodule |
+| `myapps_resources` (metadata & episode resource adapters) | `v1.1.1` | `packages/myapps_resources` submodule |
+| `myapps_downloads` (`aria2` RPC, HTTP resume, `.myanime_index.db` hub) | `v1.2.3` | `packages/myapps_downloads` submodule |
+| Bundled Android `aria2` / OpenSSL / zlib (`full` flavor) | `1.37.0` / `3.5.10` / `1.3.1` | `tool/build_android_aria2.sh` |

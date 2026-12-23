@@ -1,81 +1,39 @@
-# Episode Playback and Mapping
+# Watch, Episode Resources, and Playback
 
-> **1.9.9 update:** The `anime1.me` watch-URL lookup (`Anime1Service`), site-progress labels
-> (`anime1_labels.dart`, `AnimeWatchProgress`), WordPress directory crawler, and `v.anime1.me`
-> media resolver were removed after Anime1.me shut down. The generic episode-directory and
-> season-mapping layer, native `media_kit` + WebView player, custom controls, and synced
-> `playback_progress.json` module remain intact for future sources. While no online provider is
-> configured (`AnimeEpisodeService.isPageUrl` returns `false`), Watch actions open `watchUrl` in
-> the external browser.
+MyAnime!!!!! unifies episode resource discovery, local/SMB media playback, custom HTTP(S) watch links, native `media_kit` controls, subtitle management, and synced + portable playback resume behind a single entry point (`openAnimeWatch`). Online resource adapters and downloads run in **`full` builds only**; `store` builds open saved custom HTTP(S) links in the external browser while ignoring retired `anime1.me` hosts.
 
-## Season-aware episode playback (1.6.4)
+## Unified Watch screen (`ResourcePicker`)
 
-The episode-mapping layer (`anime_episode.dart`, `AnimeEpisodeService.resolve`,
-`AnimeEpisodeLinksPage`) maps a cached `AnimeEpisodeCatalog` and user-owned
-`AnimeEpisodeMapping` onto local episodes. Directory refreshes preserve `modifiedAt`, while
-user-confirmed season scope, starting number, and individual overrides are separate user data;
-changing `watchUrl` invalidates both. Incomplete directories never replace a complete directory.
-Titles, explicit season markers, and the collection's own names identify the season while keeping
-every season guard intact (explicit season numbers must agree, an unmarked group cannot map a
-sequel, and a sibling on the same URL keeps an unmarked group ambiguous). A matching index range or
-an unambiguous episode 1 establishes its start; the smallest available number greater than 1 does
-not. Gaps remain gaps, duplicate numbers need selection, and fractional episodes, OVA, and SP
-remain separate extras.
+Opening **Watch** from Home or Anime Detail launches `ResourcePicker` (splitting into two panes via `useDetailTwoPane` on unfolded foldables in landscape, tablets, and desktops; see [`../adaptive-layout.md`](../adaptive-layout.md)):
 
-The mapping screen previews local episodes and provides season scope, starting number,
-individual page choices, and reset to automatic. Manual choices survive refreshes. Home and
-detail share the same mapping. Native playback falls back once to the embedded episode page
-on failure. External opening is explicit. Playback never auto-advances. Since 1.6.5 passing 95% of
-a numbered episode marks it watched (below).
+- **Local & SMB offline cards**: Episodes indexed in any enabled local, Android SAF, or SMB/NAS library display a badge on the equal-column episode grid (collapsible above 24 episodes) and a **Local Ready / SMB** card featuring a localized season+episode headline (`media_display_label.dart`) above the raw filename, plus a saved resume progress bar.
+- **Pluggable episode resource discovery (Anime Garden)**:
+  - Queries `api.animes.garden` via `MyApps-Resources` using confirmed bindings, Bangumi IDs, multilingual aliases, and season dates, supporting interactive `Get / Real` episode offset alignment (`EpisodeOffsetAligner` in `AnimeMatchPage`) and mixed continuous / `SxxExx` numbering while excluding `PV`/`NCOP`/`NCED` extras.
+  - Recognizes both ASCII (`[...]`) and Chinese/CJK (`【...】`, `［...］`, `〖...〗`, `〔...〕`) fansub team brackets, keeps active `Team` / `Language` / `Quality` / `Codec` filters sticky across episode switches (pruning only dimensions with zero matches on the newly chosen episode), exposes clean tracker-free BEP-9 magnet links (`Release.magnetUri`) and one-tap download queueing, and persists accumulated **Load more** pages (up to **1,000 releases / 512 KiB** per anime per source) across exits and page-1 refreshes.
+- **Season-aware directory mapping (`AnimeEpisodeService`)**: Retains the generic `AnimeEpisodeCatalog` / `AnimeEpisodeMapping` resolver and `AnimeEpisodeLinksPage` for public episode directories (clearing stale mappings automatically when `watchUrl` is cleared or replaced while preserving independent `resource:<key>` bindings).
 
-## Player controls (1.6.5)
+## Custom player controls and subtitles
 
-Native playback draws the app's own controls (`anime_player_controls.dart`) instead of media_kit's
-stock ones, identically on every platform. The website fallback keeps the site's own player.
+Native playback (`AnimePlayerPage`, `MediaKitAnimePlayer`, `AnimePlayerControls`) renders uniform custom controls over `media_kit` across supported platforms (falling back to embedded WebView or browser for web pages, or the system media player for local files on Windows ARM64; see [`../platform-notes.md`](../platform-notes.md)):
 
-| Input | Effect |
+| Input | Action |
 |---|---|
-| Tap | Show or hide the controls; they hide after 3 s while playing and stay while paused |
+| Single tap | Show or hide controls (auto-hides after 3 s while playing; stays visible while paused) |
 | Double tap | Play or pause |
-| Horizontal swipe | Preview the target (`12:34 / 23:40 (+15s)`), seek once on release; a full-width swipe covers at most 90 s |
-| Long press | While held, play one step faster — current speed + 1.0, at most 3.0 (1.0 → 2.0, 1.5 → 2.5, 2.0 → 3.0); release restores it |
-| −5 s / +5 s buttons | Jump back or forward five seconds, clamped to the episode |
-| Speed menu | 0.25, 0.5, 1.0, 1.5, 2.0, 3.0; the choice carries to the next episode of the session |
-| Seek bar | Drag to scrub; seeks on release |
-| Fullscreen button | media_kit fullscreen: on phones the system bars hide and the screen turns landscape; on desktop native fullscreen. A title row with a back button replaces the app bar there |
-| Keyboard (desktop) | Space play/pause, ← / → five seconds, F fullscreen, Esc leave fullscreen |
+| Horizontal drag | Live target timestamp preview (`12:34 / 23:40 (+15s)`), seeking on release (up to ±90 s across full width) |
+| Long press | Temporary speed boost (`current + 1.0×`, capped at `3.0×`) while held; restores previous speed on release |
+| `−5 s` / `+5 s` & Seek bar | Five-second step jumps and scrubbing on release (enabled once media duration is known) |
+| Speed menu | `0.25×`, `0.5×`, `1.0×`, `1.5×`, `2.0×`, `3.0×` (persists across episodes within the session) |
+| Subtitles menu | Switch embedded MKV/MP4 subtitle tracks or load sibling `.ass` / `.ssa` / `.srt` / `.vtt` sidecar files |
+| Fullscreen & Desktop keys | Immersive mobile landscape / native desktop fullscreen; `Space` play/pause, `←` / `→` ±5 s, `F` fullscreen, `Esc` exit fullscreen |
 
-The seek bar, the jump buttons and the swipe are disabled until the media duration is known.
+Playback never auto-advances to the next episode without user interaction.
 
-## Playback progress (1.6.5)
+## Playback progress
 
-Native playback records where each episode stopped in `playback_progress.json`, a synced and
-backed-up data module (schema in [`../data-formats.md`](../data-formats.md), merge in
-[`../sync.md`](../sync.md#the-playback-progress-file)).
+In-app playback records resume points in `playback_progress.json` (the third synced and backed-up `DataModule`; see [`../data-formats.md`](../data-formats.md) and [`../sync.md`](../sync.md#the-playback-progress-file)) and, for local/SMB library entries, mirrors per-entry resume metadata inside `<LibraryRoot>/.myanime_index.db` ([`downloads.md`](downloads.md)):
 
-- **Under 5%** of the episode nothing is written, and an existing resume point is left alone, so
-  opening an episode and leaving at once does not erase where it stopped.
-- **Between 5% and 95%** the position is written about every five seconds of media, on pause, and
-  when playback stops — leaving the player, switching episodes from its menu, or falling back to
-  the website player.
-- **Past 95%** the resume point is deleted and, for a numbered episode, the episode is marked
-  watched in the record with a fresh `modifiedAt`, once per session. Extras only lose their resume
-  point.
-- **Resuming.** When an episode with a resume point starts, the player seeks there once the duration
-  is known and shows a snackbar with **Start over**. The episode screen shows each resume point as
-  a bar and “Resume at m:ss”, and its automatic first playback continues the most recently
-  stopped unwatched episode before the first unwatched one.
-- The website player exposes no position, so it records nothing. No media address or credential is
-  ever stored.
-
-Temporary media URLs and credentials are session-only, never synced, backed up or logged.
-## 2.0.1 · Watch
-
-Home and details share `openAnimeWatch`. Full builds show saved HTTP(S) pages and episode releases together, preserving the requested episode. Store builds only open valid custom links. Retired `anime1.me` hosts and subdomains are ignored. Clearing or replacing the URL invalidates its mapping while retaining independent bindings. Future playback and downloads extend the same entry point.
-
-## 2.1.0–2.1.3 · Offline Playback, Subtitles & Resource Picker UX
-
-- **Local & SMB offline playback:** Episodes available in any enabled local, Android SAF, or SMB/NAS library display an indicator badge on the `ResourcePicker` episode grid and a **Local Ready / SMB** card leading with a localized season+episode headline above the smaller raw filename (`media_display_label.dart`), alongside a resume progress bar and timestamp.
-- **Embedded & external subtitles:** Native playback (`AnimePlayerPage`, `MediaKitAnimePlayer`, `AnimePlayerControls`) supports switching embedded MKV/MP4 subtitle tracks and auto-loading sibling `.ass`/`.ssa`/`.srt`/`.vtt` sidecar files refreshed by `MyAnimeDownloadService.buildPlayableMediaSource`.
-- **Portable + synced resume:** Local/SMB playback records path-free `local://` keys in `playback_progress.json` and mirrors resume metadata inside each library's portable SQLite `.myanime_index.db` (merged by newest `updatedAt`; cleared past 95%), with one-shot live-frame seek verification in `AnimePlayerPage` for HTTP/SMB streams.
-- **Fansub parsing, sticky filters & multi-page cache persistence:** `MyApps-Resources v1.1.1` recognizes ASCII and Chinese/CJK fansub brackets (`[...]`, `【...】`, `［...］`, `〖...〗`, `〔...〕`), `ResourcePicker` preserves active source filters across episode switches—pruning only dimensions that yield zero matches on the newly selected episode—and persists accumulated paginated **Load more** pages (up to 1,000 releases / 512 KiB) into the anime cache while merging fresh page-1 refreshes on top of previously loaded pages so exiting/re-entering Watch or refreshing never drops older episodes. See [`downloads.md`](downloads.md).
+- **Below 5%**: Ignored so brief peeks never overwrite an existing resume point (and early `0:00`–`0:05` frames are suppressed while an initial resume seek is pending).
+- **Between 5% and 95%**: Saved roughly every 5 seconds of media playback, on pause, and on exit (using path-free `local://` keys for local/SMB files so local paths, SAF URIs, and session tokens never enter synced JSON).
+- **Past 95%**: Deletes the resume entry and marks numbered episodes **Watched** in `anime_data.json` with a fresh UTC `modifiedAt` once per session.
+- **Reliable resume seeking**: Passes the start offset via `Media.start`, waits for `open()` and known duration, runs bounded cooldown-gated seek verification retries (up to 5 attempts / 12 s, canceled immediately on manual seek or **Start over**), and merges synced `playback_progress.json` with portable `.myanime_index.db` resume points by newest `updatedAt`.

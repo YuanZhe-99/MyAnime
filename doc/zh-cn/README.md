@@ -1,70 +1,55 @@
-# MyAnime!!!!! 文档（概念）
+# MyAnime!!!!! 文档
 
-**MyAnime!!!!!**（每个面向用户的名称中都有五个感叹号——应用标题、安装包元数据、macOS bundle 名称、iOS 显示名称和窗口标题）是一款隐私优先的动画追番应用。它结合了感知 JST 的日历、季度与系列管理、系列关联、统计与排名、自动分类与推荐（支持可选的系统、本地或在线 AI）、统一的多源动画搜索与后台更新、可插拔分集资源发现（Anime Garden）、支持字幕与同步/便携续播的原生离线播放、第二阶段下载与多媒体库 SMB/NAS 管理（Windows、macOS 和 Android `full` 构建）、每日提醒、Android/iOS 桌面小组件、同步的个人资料、分享/导出流程、WebDAV 同步、本地备份、桌面本地 API 服务器、托盘行为、开机自启，以及可选的假名速查模块（自 1.6.0 起默认关闭）。
+**MyAnime!!!!!**（所有面向用户的应用名称、安装包元数据与窗口标题均包含五个感叹号）是一款注重隐私的跨平台追番管理、视频播放与多媒体库应用，基于 Flutter 构建，支持 **Windows、macOS、Android 与 iOS**。
 
-- **作者 / 包 id：** `yuanzhe`、`com.yuanzhe.my_anime`
-- **许可证：** GPL-3.0
-- **平台：** Windows、Android、iOS、macOS（Linux 项目文件存在，部分桌面服务有 Linux 分支，但 Linux 不是主要发布目标；不面向 Web）
-- **框架：** Flutter，Dart SDK `^3.11.3`；CI 使用 Flutter `3.44.2`
+`doc/en-us/` 是权威英文技术与用户规范，`doc/zh-cn/` 是其 1:1 结构对应的简体中文镜像，由 `dart run tool/check_docs.dart` 自动校验一致性。
 
-本树保存**概念**文档——架构、数据格式、算法和实例演练——为需要理解应用*为什么*这样行为的用户和代理而写。逐函数的 API 文档单独位于 [`functions/`](functions/)（索引见 [`functions/INDEX.md`](functions/INDEX.md)），翻译规则在 [`translation-guide.md`](translation-guide.md) 中。
+## 指南与参考目录
 
-**这些文档是代码的权威描述。** 仓库的 `AGENTS.md` 刻意只保留给代理的指令——工作流、编写规则、行为契约和发布流程——并在这里指向其余一切。代码变更时，这些页面先行更新；当文档与代码不一致时，以代码核实后修正页面。
+| 文档 | 受众 | 涵盖内容 |
+|---|---|---|
+| [user-guide.md](user-guide.md) | 用户 | 安装指南、`full` 与 `store` 构建差异、添加与匹配番剧、JST 日历、观看与播放、`aria2c` 下载与 SMB/NAS 媒体库、AI 配置、WebDAV 同步、备份与本地 HTTP API |
+| [architecture.md](architecture.md) | 开发者 | 应用外壳、路由、构建风味、Riverpod 状态管理、本地化（l10n）、仓库结构、共享子模块与跨模块核心规则 |
+| [functions/INDEX.md](functions/INDEX.md) | 开发者 | `lib/`、`packages/` 与 `tool/` 各模块的职责目录与核心入口声明 |
+| [adaptive-layout.md](adaptive-layout.md) | 开发者 | 形状感知分栏门控（`600 × 480`、宽高比 `0.82`）、折叠屏与平板行为、自适应列容量、导航栏位置与 Expressive 悬浮底栏避让 |
+| [data-formats.md](data-formats.md) | 开发者 | `Anime` 数据模型、`extraJson` 未知键保留、UTC 与 JSON 规范、持久化数据完整清单（同步数据与设备本地数据）及 `.myanimeitem` 格式 |
+| [sync.md](sync.md) | 用户与开发者 | WebDAV 10 步同步流程、`.lock` 租约与 20 秒心跳、逐记录三方合并、手动冲突解决、图片增量同步、隐私提醒确认及五个注册数据模块 |
+| [backup-restore.md](backup-restore.md) | 用户与开发者 | 备份格式 v2（`backups/blobs/` SHA-256 去重与引用计数垃圾回收）、损坏包防护、恢复时禁用 WebDAV 自动同步的安全契约、ZIP 与 Markdown 导出导入 |
+| [platform-notes.md](platform-notes.md) | 用户与开发者 | Windows、macOS、iOS 与 Android 的系统集成机制、工具链约束、播放器与下载后端、桌面本地 HTTP API、系统托盘与开机自启及当前平台限制 |
+| [on-device-ai.md](on-device-ai.md) | 用户与开发者 | AI 隐私门控、单飞优先级队列、Android ML Kit GenAI（AICore）、Apple Foundation Models 与弱链接、统计页洞察卡片及真机检查清单 |
+| [shared-ui.md](shared-ui.md) | 开发者 | `MyApps-UI` 集成：Material 3 与 Expressive 主题、自适应布局原语、导航外壳、设置控件与 `myapps_profile` 适配器 |
+| [shared-ai.md](shared-ai.md) | 开发者 | `MyApps-AI` 集成：系统 AI 通道、本地 `llama.cpp` GGUF 模型管理、在线 AI 来源与设备本地 `SecretStore` |
+| [shared-widget.md](shared-widget.md) | 开发者 | `MyApps-Widget` 集成：外层封装传输、桥接通道、预览控件、旧版快照回退读取与原生小组件渲染端 |
+| [ci-cd.md](ci-cd.md) | 开发者与维护者 | GitHub Actions 发布流水线、子模块递归检出、本地构建与验证命令及 `tool/` 脚本说明 |
+| [features/anime-tracking.md](features/anime-tracking.md) | 用户与开发者 | 季度（cour）排期定位、JST 播出日期与 `25:00` 深夜跨日规则、观看状态派生、个人评分与外部评分分离、本地存档及详情／编辑双栏布局 |
+| [features/home-management-statistics.md](features/home-management-statistics.md) | 用户与开发者 | 首页日历、管理页按季度与按系列视图、自适应视图筛选栏、统计页趋势图、个人与外部资料库排行视图及列表行操作 |
+| [features/series-linking.md](features/series-linking.md) | 用户与开发者 | 多季自动归入（资料库关联关系、同标题异季、归一化基础标题键）、默认季标签自动修正、手动系列整理与缺失续作提示 |
+| [features/categories-and-recommendations.md](features/categories-and-recommendations.md) | 用户与开发者 | 23 类固定分类表、用户／类型标签／AI 三级解析、确定性片库推荐、AI 推荐理由、钉选、缺失续作卡片、同步推荐垃圾箱与详情页相关推荐 |
+| [features/multi-source-search.md](features/multi-source-search.md) | 开发者 | 五大元数据数据源、两阶段跨语言检索、`acgsecrets.hk` 季度缓存、相关度打分、按 URL 刷新与 `AppFlavor.isFull` 风味门控 |
+| [features/metadata-auto-update.md](features/metadata-auto-update.md) | 开发者 | 前后台刷新与探索队列、`modifiedAt` 时间戳保留规则、置信度阈值、速率限制与退避、连接类型网络策略及手动检查 |
+| [features/watch-url-lookup.md](features/watch-url-lookup.md) | 用户与开发者 | 统一观看页（`ResourcePicker`）、Anime Garden 资源筛选与多页缓存、自定义 `media_kit` 播放控件、内嵌与外挂字幕及同步＋便携播放进度 |
+| [features/downloads.md](features/downloads.md) | 用户与开发者 | 两阶段私有暂存与目录模板、Android 内嵌／桌面应用私有 `aria2c`、HTTP(S) 断点续传、本地／SAF／SMB 多媒体库 `.myanime_index.db`、`.myanime_index.lock` 自动回收、后台库间传输与 `media_sources.json` |
+| [features/profile.md](features/profile.md) | 用户与开发者 | 同步个人资料（名称与圆形头像）、后台 isolate EXIF 图像处理、全屏交互式头像编辑器与无冲突逐字段合并 |
+| [features/home-screen-widgets.md](features/home-screen-widgets.md) | 用户与开发者 | Android RemoteViews 与 iOS WidgetKit「待看」桌面小组件（2×2 与 2×1／锁屏横条）、独立小组件字号与实时预览及 8 天离线前瞻外层封装 |
+| [features/share-and-import.md](features/share-and-import.md) | 用户与开发者 | 单番与统计／排行多页 PNG 分享图、`.myanimeitem` v1/v2 导出与个人数据剥离、TXT 导出及文件导入冲突合并 |
+| [features/duplicate-detection.md](features/duplicate-detection.md) | 开发者 | 基于并查集的传递性重复检测分组，以及逐字段与整子记录合并优先级 |
+| [features/reminders.md](features/reminders.md) | 开发者 | 移动端基于 IANA 时区的 7 天按内容通知调度与桌面端 60 秒周期检查 |
+| [features/kana-reference.md](features/kana-reference.md) | 用户与开发者 | 可选的纯前端平假名／片假名五十音、浊音、拗音与发音规则速查标签页 |
+| [algorithms/three-way-merge.md](algorithms/three-way-merge.md) | 开发者 | 通用 `mergeRecords<T>` 三方合并算法、基于基线缺席的删除语义、同内容冲突抑制与 `mergeAnimeData` 未知键保留 |
+| [examples/sync-walkthrough.md](examples/sync-walkthrough.md) | 开发者 | 双设备 WebDAV 同步端到端推演：单侧编辑自动合并与双侧冲突手动提交 |
+| [examples/backup-restore-walkthrough.md](examples/backup-restore-walkthrough.md) | 开发者 | 备份格式 v2 去重、损坏备份包 GC 保护及恢复时暂停 WebDAV 自动同步的完整推演 |
+| [translation-guide.md](translation-guide.md) | 贡献者 | `doc/en-us/` 与 `doc/zh-cn/` 的结构对齐规范、行文准则及跨项目与 MyAnime 专属中英术语表 |
+| [version-history.md](version-history.md) | 用户与开发者 | 按版本顺序排列的更新日志与历史设计背景 |
 
-共享引擎与基础组件位于 `packages/` 下的六个同级 git 子模块中：
+## 工具链与共享子模块版本
 
-- `packages/myapps_data` — 共享 WebDAV 同步、备份和 ZIP 引擎（文档位于 `packages/myapps_data/doc/zh-cn/`）。
-- `packages/myapps_ui` — 共享 Material 3 / Expressive 主题、自适应布局、导航外壳与个人资料库（[`shared-ui.md`](shared-ui.md)）。
-- `packages/myapps_ai` — 共享系统 / 本地（`llama.cpp`） / 在线 AI 运行时与界面（[`shared-ai.md`](shared-ai.md)）。
-- `packages/myapps_widget` — 共享桌面小组件外层封装传输层（[`shared-widget.md`](shared-widget.md)）。
-- `packages/myapps_resources` — 与来源解耦的元数据聚合、候选合并、分集资源适配器（Anime Garden）及自动抓取规划（`packages/myapps_resources/README.md`）。
-- `packages/myapps_downloads` — 纯 Dart `aria2` JSON-RPC / HTTP(S) 下载管理器、可配置目录整理、手动复制匹配器、随库便携 SQLite 索引 DB（`.myanime_index.db`）及多媒体库中枢（`packages/myapps_downloads/README.md`）。
-
-## 目录
-
-### 核心概念
-
-- [`architecture.md`](architecture.md) — 应用外壳、状态管理、导航、本地化（l10n）、仓库布局、共享子模块，以及整个代码库遵循的核心架构规则。
-- [`adaptive-layout.md`](adaptive-layout.md) — 面向手机、折叠屏设备、平板和桌面的全应用分栏、多列与侧边导航栏规则。
-- [`data-formats.md`](data-formats.md) — `Anime` 模型的字段、磁盘 JSON 格式，以及完整持久化数据清单（哪些同步、哪些仅设备本地）。
-- [`sync.md`](sync.md) — 端到端的 WebDAV 同步算法：加锁、下载、三方合并、冲突处理、重试、心跳、图像同步、自动同步触发，以及全部五个已注册模块（`anime_data.json`、`recommendations.json`、`playback_progress.json`、`profile.json` 及可选 `media_sources.json`）。
-- [`backup-restore.md`](backup-restore.md) — 本地备份格式 v2（内容寻址图像 blob、GC、保留）、恢复安全规则，以及 ZIP/Markdown 导入导出。
-- [`platform-notes.md`](platform-notes.md) — Windows/macOS/iOS/Android 平台注意事项、第二阶段存储与 `aria2c` 说明，以及桌面本地 API 服务器、托盘和开机自启行为。
-- [`on-device-ai.md`](on-device-ai.md) — 端侧 AI 的平台事实（Android AICore、Apple Foundation Models）、策略、代码布局、弱链接和设备检查清单。
-- [`shared-ui.md`](shared-ui.md) — MyApps-UI 职责归属（主题、自适应布局、导航外壳、设置组件与共享个人资料）。
-- [`shared-ai.md`](shared-ai.md) — MyApps-AI 职责归属（系统 AI、本地 GGUF 模型、在线来源与隐私门控）。
-- [`shared-widget.md`](shared-widget.md) — MyApps-Widget 职责归属与外层封装传输。
-- [`ci-cd.md`](ci-cd.md) — CI 任务和工作流注意事项、构建/校验命令集、`tool/` 脚本和全新克隆（子模块）步骤。
-- [`roadmap.md`](roadmap.md) — MyAnime v2 路线图，涵盖第一阶段（`MyApps-Resources`）、统一匹配/观看以及第二阶段（`MyApps-Downloads`）的交付状态与待办实机检查。
-- [`version-history.md`](version-history.md) — 逐版本摘要。在改动一个看起来奇怪的行为前值得先查；多条记录是刻意的安全修复。
-
-### 功能区域
-
-- [`features/anime-tracking.md`](features/anime-tracking.md) — `Anime` 模型和季度归属/跟踪逻辑。
-- [`features/series-linking.md`](features/series-linking.md) — 系列关联（1.6.0）：自动把一部作品的各季归为系列、手动整理、系列卡片与 `seriesLink` 字段。
-- [`features/categories-and-recommendations.md`](features/categories-and-recommendations.md) — 自动分类（1.6.0）：分类表、类型标签映射、端侧 AI 补全、`categories` 字段与 `ai_insights.json` 缓存；推荐（1.6.0）：基于片库的确定性排序、可选 AI 理由，以及可同步的「不感兴趣」垃圾箱。
-- [`features/home-management-statistics.md`](features/home-management-statistics.md) — 主页、管理和统计三个标签（含按系列查看、AI 洞察卡片以及下载任务 / 媒体库入口）。
-- [`features/kana-reference.md`](features/kana-reference.md) — 纯 UI 的假名速查模块，自 1.6.0 起默认关闭。
-- [`features/profile.md`](features/profile.md) — 同步的个人资料（1.7.0）：名称和头像、出现位置、编辑、头像处理与同步。
-- [`features/multi-source-search.md`](features/multi-source-search.md) — 多源动画搜索、去重、模糊匹配、跨源候选合并和风味门控。
-- [`features/metadata-auto-update.md`](features/metadata-auto-update.md) — 后台资料刷新与探索队列、可选资源自动抓取、限流退避、网络策略及更新建议审阅。
-- [`features/watch-url-lookup.md`](features/watch-url-lookup.md) — 分集播放、映射、原生播放器控件、内嵌/外挂字幕、同步与便携续播及 `ResourcePicker` 观看集成（Anime1.me 已于 1.9.9 移除）。
-- [`features/downloads.md`](features/downloads.md) — 第二阶段下载、两阶段整理、Android 内置 / 桌面隔离 `aria2c`、本地/SAF/SMB 多媒体库、随库 `.myanime_index.db` 便携 SQLite DB（自动迁移旧版 `.myanime_index.json`）、后台跨库复制/移动、手动复制自动匹配及无密码 `media_sources.json` 同步。
-- [`features/share-and-import.md`](features/share-and-import.md) — 分享/导出流程和 `.myanimeitem` 文件导入/导出。
-- [`features/duplicate-detection.md`](features/duplicate-detection.md) — 重复分组和合并逻辑。
-- [`features/reminders.md`](features/reminders.md) — 移动/桌面提醒通知调度。
-- [`features/home-screen-widgets.md`](features/home-screen-widgets.md) — Android/iOS「接下来」桌面小组件（2×2 与 2×1 横条）：显示什么、快照格式以及原生刷新。
-
-### 算法
-
-- [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md) — 深入探讨支撑 WebDAV 同步的泛型 `mergeRecords<T>` 引擎。
-
-### 实例演练
-
-- [`examples/sync-walkthrough.md`](examples/sync-walkthrough.md) — 一个具体的双设备同步场景，从自动解决到手动冲突解决。
-- [`examples/backup-restore-walkthrough.md`](examples/backup-restore-walkthrough.md) — 一个具体的备份/损坏/恢复场景，包括 WebDAV 自动同步交互。
-
-## 相关文档树
-
-- [`functions/INDEX.md`](functions/INDEX.md) — 逐源文件的函数解释层页面（镜像 `lib/` 的 Tier A/B 声明表）。
-- [`../en-us/README.md`](../en-us/README.md) — 本文档树的权威英文原文，与中文树按 [`translation-guide.md`](translation-guide.md) 保持 1:1 结构镜像。
+| 组件 | 版本 | 权威来源 |
+|---|---|---|
+| Dart SDK / CI Flutter | `^3.11.3` / `3.44.2` | `pubspec.yaml` / `.github/workflows/build.yml` |
+| `myapps_data` | `v1.2.0` | `packages/myapps_data` 子模块 |
+| `myapps_ui`（`myapps_ui`、`myapps_adaptive`、`myapps_profile`） | `v0.1.8` | `packages/myapps_ui` 子模块 |
+| `myapps_ai`（系统 AI、`llama.cpp`、在线来源） | `v0.6.5` | `packages/myapps_ai` 子模块 |
+| `myapps_widget`（`myapps_widget`、`myapps_widget_ui`） | `v0.2.0` | `packages/myapps_widget` 子模块 |
+| `myapps_resources`（元数据与剧集资源适配器） | `v1.1.1` | `packages/myapps_resources` 子模块 |
+| `myapps_downloads`（`aria2` RPC、HTTP 续传、`.myanime_index.db` 中枢） | `v1.2.3` | `packages/myapps_downloads` 子模块 |
+| Android 内嵌 `aria2` / OpenSSL / zlib（`full` 构建风味） | `1.37.0` / `3.5.10` / `1.3.1` | `tool/build_android_aria2.sh` |

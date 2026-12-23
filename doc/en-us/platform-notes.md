@@ -1,210 +1,72 @@
 # Platform Notes
 
-Platform-specific caveats, plus the desktop-only local API server, tray behavior, and
-launch-at-startup handling. See [`architecture.md`](architecture.md) for build flavors and
-[`features/multi-source-search.md`](features/multi-source-search.md) for how the API server
-reuses the shared search service.
+This document summarizes concrete operating-system integration mechanisms, toolchain constraints, desktop background services, and current platform limitations across **Windows, macOS, iOS, and Android**. See [`architecture.md`](architecture.md) for `full` vs. `store` build flavors and [`ci-cd.md`](ci-cd.md) for release build commands.
 
 ## Windows
 
-- The Inno Setup installer is defined in `installer.iss`; output goes to `build/installer/`.
-- The installer creates Start Menu shortcuts — shortcuts are **not** created programmatically.
-- App icon: `windows/runner/resources/app_icon.ico`.
-- File association: `.myanimeitem` -> `MyAnimeItem` -> `my_anime.exe "%1"`, via registry entries
-  in `installer.iss`.
-- Inno uses `#ifdef ARM64` to build both x64 and ARM64 installers from one script.
+- **Packaging & architecture support**: Inno Setup (`installer.iss`, output under `build/installer/`) builds native **x64** (`iscc installer.iss`) and **ARM64** (`iscc /DARM64 installer.iss`) installers from a single script. Installers create Start Menu shortcuts and register the `.myanimeitem` file association (`MyAnimeItem` → `my_anime.exe "%1"`). Application icon: `windows/runner/resources/app_icon.ico`.
+- **MSVC toolchain flag**: Windows builds set `CL=/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` (add `/FS` locally if a prior interrupted build locked a plugin PDB) while WinRT plugin headers still reference `<experimental/coroutine>`. On Windows ARM64 hosts, clone the pinned Flutter stable tag via Git rather than using the x64 zip archive so Flutter downloads native `windows-arm64` engine artifacts.
+- **Media playback (`media_kit` & WebView2)**: Native in-app video playback uses `media_kit` (`1.2.6`) / `media_kit_video` (`2.0.1`) with custom `AnimePlayerControls`, falling back to `flutter_inappwebview` (`6.2.0-beta.3`, requiring NuGet at build time and Edge WebView2 at runtime). Because upstream `media_kit_libs_windows_video` (`1.0.11`) distributes x64 `libmpv`/ANGLE DLLs only, the vendored override at `packages/media_kit_libs_windows_video` preserves x64 binaries on x64 and compiles a clean no-library registration stub on **Windows ARM64** (never bundling x64 DLLs in ARM64 installers). On Windows ARM64, online web pages use WebView2 and local/SMB video entries open directly in the system default media player.
+- **Downloads & storage (`full` flavor)**: Local folders use the native directory picker; SMB shares connect via authenticated UNC paths (`SmbConnector`). `Aria2ProcessManager` discovers `aria2c.exe` in app-private `<ApplicationSupportDirectory>/myapps_downloads/bin/`, WinGet, Scoop, Chocolatey, or `PATH`, and `DownloadSettingsPage` offers one-tap SHA-256-verified app-private installation (`DesktopAria2Installer`, native x64 and ARM64 binaries from `motrixapp/aria2`, zero system `PATH`/Registry edits) alongside `winget install aria2.aria2`.
 
 ## macOS
 
-- App name is `MyAnime!!!!!` in `macos/Runner/Configs/AppInfo.xcconfig`.
-- `com.apple.security.network.client` must be present in both `DebugProfile.entitlements` and
-  `Release.entitlements` for network access.
-- Custom app icons are generated with `flutter_launcher_icons`.
-- `.myanimeitem` file association uses UTI `com.yuanzhe.my-anime.myanimeitem` in `Info.plist`.
-- On-device AI (1.6.0) uses the same plugin and weak-link rules as iOS below; the deployment target
-  stays macOS 13.0.
+- **App bundle & App Sandbox**: Bundle name is `MyAnime!!!!!` (`macos/Runner/Configs/AppInfo.xcconfig`), minimum deployment target **macOS 13.0**. Both `DebugProfile.entitlements` and `Release.entitlements` include `com.apple.security.network.client`, `com.apple.security.files.user-selected.read-write`, and `com.apple.security.files.bookmarks.app-scope`. `.myanimeitem` files register under UTI `com.yuanzhe.my-anime.myanimeitem` in `Info.plist`.
+- **WebView override**: `packages/flutter_inappwebview_macos` vendors `1.2.0-beta.3` with upstream PR [#2870](https://github.com/pichillilorenzo/flutter_inappwebview/pull/2870) (`8db1d528a2dc467112ec5e1a5233172f3dd828b4`), fixing an `@available(macOS 10.15, *)` protocol conformance error under Xcode 26.6 while keeping the app's macOS 13.0 deployment target.
+- **Downloads & SMB (`full` flavor)**: `AppDelegate.swift` (`com.yuanzhe.my_anime/downloads_macos`) persists and restores security-scoped folder bookmarks across launches, mounts SMB shares via `NetFS`, and reveals files in Finder. `DownloadSettingsPage` offers one-tap app-private installation of standalone ad-hoc-signed `arm64`/`x64` `aria2c` binaries inside the sandbox container (`<ApplicationSupportDirectory>/myapps_downloads/bin/aria2c`) alongside `brew install aria2` guidance.
+- **System AI**: Shares the `myapps_ai_platform` Darwin bridge and `FoundationModels` weak-linking contract with iOS (`@available(macOS 26.0, *)`, verified in CI by `tool/check_weak_link.sh`).
 
 ## iOS
 
-- `CFBundleDisplayName` is `MyAnime!!!!!` in `Info.plist`.
-- HTTPS network access needs no special entitlement.
-- iOS app icons use dedicated padded sources for default, dark, and tinted modes:
-  `assets/icon/app_icon_ios.png`, `assets/icon/app_icon_ios_dark.png`,
-  `assets/icon/app_icon_ios_tinted.png`.
-- `.myanimeitem` file association uses the same UTI declarations as macOS.
-- App Store IPA requires signing/provisioning and is not built by CI.
-- **On-device AI (1.6.0):** Apple's Foundation Models framework is bridged by the local Flutter
-  plugin `packages/myapps_ai/packages/myapps_ai_platform/` (a tracked directory, not a submodule), declared with
-  `sharedDarwinSource: true` so one Swift source serves iOS and macOS. It registers the
-  `com.yuanzhe.myapps_ai/genai` channel and exposes no Dart API; the Flutter tool integrates it like
-  any other plugin, so no `project.pbxproj` was edited. FoundationModels is **weak-linked**
-  (`s.weak_frameworks` in the podspec; under Swift Package Manager the `@available` guards make the
-  linker weak-link it) and every use sits behind `#if canImport(FoundationModels)` and
-  `@available(iOS 26.0, macOS 26.0, *)`, so the deployment target stays iOS 13.0 and the app still
-  launches on iOS 18 and earlier. Building the bridge needs the Xcode 26 SDK; with an older SDK
-  `canImport` is false and the plugin answers `unsupported`. No entitlement or `Info.plist` key is
-  needed. See [`on-device-ai.md`](on-device-ai.md).
-- **Home-screen widgets:** the `UpNextWidget` WidgetKit app extension (`ios/UpNextWidget/`,
-  bundle id `com.yuanzhe.myAnime.UpNextWidget`, deployment target iOS 14) is a hand-added target in
-  `project.pbxproj`, embedded by Runner's *Embed Foundation Extensions* phase, which sits before
-  *Thin Binary* to avoid Xcode's build-cycle error. Runner and the extension share the App Group
-  `group.com.yuanzhe.myAnime` (`Runner/Runner.entitlements`, `UpNextWidget/UpNextWidget.entitlements`);
-  a signed build needs that App Group enabled on both App IDs, while the CI `--no-codesign` build
-  does not. Runner stays at iOS 13.0 and links WidgetKit with `-weak_framework WidgetKit`. Since
-  1.9.5 the shared `myapps_widget` plugin (MyApps-Widget, registered by the generated plugin
-  registrant in `didInitializeImplicitFlutterEngine`) writes the App Group and calls `WidgetCenter`
-  behind `#available(iOS 14.0, *)`; the extension compiles
-  `packages/myapps_widget/apple/MyAppsWidgetKit/MyAppsWidgetKit.swift` through a file reference. The
-  third-party `home_widget` plugin is not used: it requires iOS 14 and pulls Glance/Compose into
-  Android. See [`shared-widget.md`](shared-widget.md) and
-  [`features/home-screen-widgets.md`](features/home-screen-widgets.md).
+- **Bundle, icons & deployment target**: `CFBundleDisplayName` is `MyAnime!!!!!`, minimum deployment target **iOS 13.0**. App icons use padded default, dark, and tinted sources (`assets/icon/app_icon_ios*.png` via `tool/generate_ios_icons.dart` and `flutter_launcher_icons`), and `.myanimeitem` shares the macOS UTI declaration. Signed App Store IPAs require Apple signing and provisioning profiles outside CI; CI packages an unsigned `full`-flavor sideload IPA (`MyAnime_sideload.ipa`).
+- **Home-screen & lock-screen widgets**: The `UpNextWidget` WidgetKit extension (`ios/UpNextWidget/`, bundle ID `com.yuanzhe.myAnime.UpNextWidget`, deployment target **iOS 14.0**, embedded before *Thin Binary*) shares App Group `group.com.yuanzhe.myAnime` with `Runner` (which weak-links `WidgetKit` so iOS 13 launch compatibility is preserved). `myapps_widget` writes widget envelopes to the App Group `UserDefaults` and reloads `MyAnimeUpNextWidget` timelines (see [`shared-widget.md`](shared-widget.md) and [`features/home-screen-widgets.md`](features/home-screen-widgets.md)).
+- **System AI (`FoundationModels`)**: Bridged by `packages/myapps_ai/packages/myapps_ai_platform/` (`sharedDarwinSource: true`, channel `com.yuanzhe.myapps_ai/genai`), guarded by `#if canImport(FoundationModels)` and `@available(iOS 26.0, macOS 26.0, *)`, and weak-linked (`tool/check_weak_link.sh` verifies `LC_LOAD_WEAK_DYLIB` in CI so builds launch cleanly on iOS 18 and earlier). Apple Private Cloud Compute entitlements are intentionally omitted.
+- **Downloads**: Episode download and multi-library features are disabled on iOS (`DownloadCapability.isSupported == false`); tracking, sync, backups, widgets, AI, and `full`-build online search and resource browsing are supported.
 
 ## Android
 
-- `android/app/build.gradle.kts` should use `import java.util.Properties`.
-- **Home-screen widgets:** two RemoteViews `AppWidgetProvider`s (`widget/UpNextWidgetProvider.kt`,
-  2×2; `widget/UpNextStripWidgetProvider.kt`, 2×1) registered in `AndroidManifest.xml`, with no
-  extra Gradle dependency. Colors come from `res/values*/widget_colors.xml`: Material You system
-  colors in `values-v31`/`values-night-v31`, seed-derived Material 3 tones below Android 12. The
-  corner radius is `system_app_widget_background_radius` on Android 12+. Since 1.9.5 the shared
-  `myapps_widget` plugin stores the envelope in the private `myapps_widget` shared preferences and
-  broadcasts the redraw; both providers extend its `EnvelopeWidgetProvider`. Widget layouts may use only `@RemoteView` classes
-  (`FrameLayout`, `LinearLayout`, `TextView`, `ImageView`, …): a plain `<View>` spacer made the
-  launcher reject the 2×2 widget with "Couldn't add widget" in 1.9.2. See
-  [`features/home-screen-widgets.md`](features/home-screen-widgets.md).
-- **Kotlin migration state (app side migrated):** Gradle wrapper `9.3.1`, AGP `9.1.1`, and the app
-  no longer applies `kotlin-android`. The Kotlin `jvmTarget` is set by a top-level
-  `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }` block — deliberately **not**
-  `jvmToolchain` (which requires a real JDK 17 install) and **not** `kotlinOptions` (removed).
-  `android/gradle.properties` keeps the Flutter-migrator compat flags `android.builtInKotlin=false`
-  and `android.newDsl=false`, because several plugins still apply Kotlin Gradle Plugin (KGP)
-  directly — setting `builtInKotlin=true` breaks every KGP-applying plugin (verified). Keep
-  `org.jetbrains.kotlin.android` declared (`apply false`) in `settings.gradle.kts`; KGP-applying
-  plugins resolve it from there.
-- **`file_picker` is pinned to exactly `10.3.7`** (not a caret constraint) because it is the last
-  release that both applies KGP itself (required while `builtInKotlin=false`) *and* compiles
-  against `flutter.compileSdkVersion` (required by AGP 9 AAR metadata checks). `10.3.9+` and
-  `11.x` rely on AGP's built-in Kotlin and fail to compile in compat mode; `10.3.2` and older pin
-  `compileSdk 34` and fail the metadata check. Its Dart API is `FilePicker.platform.*`.
-- Keystore properties should use nullable casts such as `as String?`.
-- Core library desugaring is enabled.
-- **`minSdk` is 26 since 1.6.0**, set explicitly in `defaultConfig` instead of
-  `flutter.minSdkVersion` (24), because the ML Kit GenAI library requires API 26. This drops
-  Android 7.0 and 7.1. `tools:overrideLibrary` with run-time guards was rejected: it risks
-  class-verification crashes on API 24 and 25.
-- **On-device AI dependencies are pinned exactly:** `com.google.mlkit:genai-prompt:1.0.0-beta4` (a
-  beta API with no deprecation policy) and `org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2`.
-  Both build on the current toolchain (AGP 9.1.1, KGP 2.2.20, `builtInKotlin=false`).
-- **R8 keep rules:** the release build type adds `proguardFiles("proguard-rules.pro")`.
-  `android/app/proguard-rules.pro` keeps `com.google.mlkit.**`,
-  `com.google.android.gms.internal.mlkit_**` and `kotlinx.coroutines.**` (without them a release
-  build fails at run time in a way that looks like an unsupported device, while debug builds work),
-  and keeps `com.hierynomus.**`, `net.engio.mbassy.**` and `*Annotation*` while suppressing R8
-  warnings for `org.bouncycastle.**` and optional Java EE `javax.el.**` references from
-  `mbassador`'s unused `ElFilter`.
-- `AndroidManifest.xml` has `<package android:name="com.google.android.aicore"/>` in `<queries>`, so
-  the AICore version is visible on API 30 and later.
-- `GenAiChannel` (`packages/myapps_ai/packages/myapps_ai_platform/android/src/main/kotlin/com/yuanzhe/myapps_ai/GenAiChannel.kt`) is attached in
-  `MainActivity.configureFlutterEngine` next to the share and file-open channels and detached in
-  `onDestroy`, which closes the AICore client. See [`on-device-ai.md`](on-device-ai.md).
-- Signing is optional locally via `key.properties`; CI uses GitHub Secrets.
-- `FileProvider` and `FLAG_ACTIVITY_NEW_TASK` support share/import flows (see
-  [`features/share-and-import.md`](features/share-and-import.md)).
+- **Toolchain & SDK floor**: `minSdk = 26` (Android 8.0, required by ML Kit GenAI), Gradle `9.3.1`, Android Gradle Plugin `9.1.1`, Kotlin `jvmTarget = JvmTarget.JVM_17` via `compilerOptions` (with core library desugaring enabled). `android/gradle.properties` retains `android.builtInKotlin=false` and `android.newDsl=false` (with `org.jetbrains.kotlin.android` declared `apply false` in `settings.gradle.kts`) while upstream Flutter plugins still apply the Kotlin Gradle Plugin directly.
+- **Pinned dependencies & R8 rules**:
+  - `file_picker` is pinned to exact `10.3.7` (the last release that applies KGP for `builtInKotlin=false` while compiling against `flutter.compileSdkVersion` for AGP 9 AAR checks).
+  - `flutter_inappwebview` uses `6.2.0-beta.3` for AGP 9 ProGuard compatibility.
+  - System AI pins `com.google.mlkit:genai-prompt:1.0.0-beta4` and `kotlinx-coroutines-android:1.10.2`, with `<package android:name="com.google.android.aicore"/>` declared in `AndroidManifest.xml` `<queries>`.
+  - `android/app/proguard-rules.pro` preserves ML Kit (`com.google.mlkit.**`, `com.google.android.gms.internal.mlkit_**`), `kotlinx.coroutines.**`, and SMB (`com.hierynomus.**`, `net.engio.mbassy.**`, `*Annotation*`) classes under R8 release shrinking.
+- **Home-screen widgets**: `UpNextWidgetProvider` (2×2) and `UpNextStripWidgetProvider` (2×1) extend `myapps_widget`'s `EnvelopeWidgetProvider` using standard `@RemoteView` widgets (`FrameLayout`, `LinearLayout`, `TextView`, `ImageView` — never plain `<View>`, which launchers reject) and Material You `values-v31` / seed fallback colors.
+- **Downloads, SAF, SMB & bundled `aria2c` (`full` flavor)**:
+  - `DownloadsChannel.kt` (`com.yuanzhe.my_anime/downloads`) manages persistable SAF folder trees (`ACTION_OPEN_DOCUMENT_TREE`), SMB2/SMB3 shares via `smbj` (`SmbManager.kt`), loopback-only (`127.0.0.1`) HTTP Range video streaming (`SafStreamServer` / `SmbStreamServer`), and `DownloadForegroundService` (`dataSync`).
+  - `tool/build_android_aria2.sh` compiles PIE, **16 KB page-aligned** `libaria2c.so` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) from `aria2` 1.37.0 + static OpenSSL 3.5 LTS + zlib 1.3.1 into `android/app/src/full/jniLibs/`. `FLAVOR=full` packages them with `useLegacyPackaging = true` (verified by `tool/check_full_has_aria2.sh`, exporting system CAs to `android_cacerts.pem` at runtime), whereas `FLAVOR=store` excludes `**/libaria2c.so` (verified by `tool/check_store_no_aria2.sh`).
 
-## Dynamic color (1.7.0)
+## Dynamic color
 
-The app uses stock Material 3 colors generated from one seed color (deep purple, `AppTheme.seedColor`). Both interface styles (Material 3 and the default Expressive, 1.7.1) share these colors.
-On **Android 12 and newer** the `dynamic_color` plugin supplies the wallpaper-derived (Material You)
-scheme and the app uses it instead of the seed, in light and dark. On **Android 11 and older**, **iOS**,
-**Windows**, **macOS** and any other platform the seed scheme applies.
-
-Desktop is excluded on purpose. On Windows and macOS the plugin does not return a wallpaper palette; it
-returns the system **accent color**, and using that would replace the app's own seed color, so each app
-in the series would look like whatever accent the user picked instead of keeping its identity.
-`MyAnimeApp.build` therefore passes the plugin's schemes to `AppTheme` only when
-`!kIsWeb && defaultTargetPlatform == TargetPlatform.android` (see
-[`functions/app/app.md`](functions/app/app.md) and [`functions/app/theme.md`](functions/app/theme.md)).
-Android dynamic color has not been verified on a device yet.
+`MyAnimeApp.build` applies wallpaper-derived palettes from `dynamic_color` **only on Android 12+** (`!kIsWeb && defaultTargetPlatform == TargetPlatform.android`). Windows and macOS are intentionally excluded because `dynamic_color` reports the OS accent color rather than a wallpaper palette there, which would override MyAnime!!!!!'s deep-purple brand identity (`AppTheme.seedColor`).
 
 ## Desktop API server, tray, and launch-at-startup
 
-`local_api_server.dart` is a **desktop-only** Shelf server. It is disabled by default and
-controlled from Settings.
+`lib/shared/services/local_api_server.dart` runs an optional **desktop-only** Shelf HTTP server (disabled by default; default `localhost:7788`):
 
-- Default listen address: `localhost`.
-- Default port: `7788`.
-- Users may set `0.0.0.0` for LAN access.
-- Non-loopback listening requires API credentials; an unsafe non-localhost startup without
-  credentials is refused outright.
-- Browser requests must come from a local origin (1.6.7): an `Origin` header other than `http`/`https`
-  on `localhost` or a loopback IP gets `403` for every method and no CORS headers. Requests without an
-  `Origin` header (curl, scripts) are unaffected; an allowed origin is echoed back rather than `*`.
-- When credentials **are** configured, HTTP Basic Auth is required for every non-`OPTIONS`
-  request, **including loopback** — so a page on an allowed local origin still cannot read the API
-  without them. Without credentials configured, loopback requests are allowed and non-loopback
-  requests are rejected.
+- **Access control**: Listening on non-loopback addresses (such as `0.0.0.0`) requires Basic Auth credentials and refuses unsafe unauthenticated startup. When credentials are configured, HTTP Basic Auth is enforced on **every** non-`OPTIONS` request, including loopback.
+- **Browser origin protection**: Requests carrying an `Origin` header from anything other than `http`/`https` on `localhost` or a loopback IP receive `403` with no CORS headers (CLI scripts and `curl` without `Origin` are unaffected; allowed local origins are echoed explicitly rather than `*`).
 
 ### Endpoints
 
 | Endpoint | Notes |
 | --- | --- |
 | `GET /ping` | Health check |
-| `POST /anime/search` | Calls `AnimeSearchService.searchAll()` — see [`features/multi-source-search.md`](features/multi-source-search.md) |
-| `POST /anime/add` | Add an anime record |
-| `GET /anime/list` | Returns `{total, counts, data}` |
-| `GET /anime/unwatched` | Unwatched aired episodes |
-| `GET /anime/history` | Returns `{total, counts, data}` |
-| `GET /anime/ranking` | Rated anime, returns `{total, filters, sort, limit, data}` |
-
-- Anime API item JSON includes the derived `status` (`completed`, `watching`, `dropped`, or
-  `notStarted`), progress counts, URLs, cover path, notes, modified timestamp, and an optional
-  rating summary, while preserving older fields for backward compatibility.
-- `/anime/ranking` filters include all/quarter/year/range, anime type, rating field, sort order,
-  and result limit.
-- `/anime/ranking` also takes `scoreSource=personal|external` (default `personal`) and, with
-  `external`, an optional `externalSource=<name>` to pin one database instead of averaging every
-  source that scored the anime. Both are echoed back in `sort`. The default keeps every existing
-  client's answer unchanged; `externalSource` without `scoreSource=external` is a `400`.
-- Season filters include `current`, `YYYYQn`, `unassigned`, and `all`; `all` may sample returned
-  rows while still keeping full counts accurate.
-- API date serialization converts JST-derived episode dates to UTC strings with a trailing `Z`.
+| `POST /anime/search` | Multi-source search via `AnimeSearchService.searchAll()` (`query`, optional `language`, `limit`) |
+| `POST /anime/add` | Create a new local anime record |
+| `GET /anime/list` | Returns `{total, counts, data}` (`season`: `current`, `YYYYQn`, `unassigned`, `all`) |
+| `GET /anime/unwatched` | Currently aired unwatched episodes (JST dates serialized as UTC ISO-8601 `Z`) |
+| `GET /anime/history` | Returns `{total, counts, data}` for completed/watched history |
+| `GET /anime/ranking` | Rated anime `{total, filters, sort, limit, data}` (`scoreSource=personal\|external`, optional `externalSource`) |
 
 ### Tray and startup
 
-`tray_service.dart` handles desktop tray behavior: Show, Quit, minimize-to-tray, close-to-tray, and
-macOS/Linux/Windows branches. `launch_at_startup` (the package) handles desktop auto-start.
+`lib/shared/services/tray_service.dart` manages desktop system-tray menus (Show / Quit), minimize-to-tray, and close-to-tray across Windows, macOS, and Linux branches; `launch_at_startup` configures per-user login auto-start.
 
 ## Connectivity detection
 
-`connectivity_plus` (added in 1.5.0) gates the background metadata updater. It supports all four
-target platforms and comes from the same `plus` family already in use (`share_plus`,
-`package_info_plus`, `wakelock_plus`), so it needs no per-platform wiring beyond `pub get`. On
-Android it merges its own `ACCESS_NETWORK_STATE` permission into the manifest.
+`connectivity_plus` gates unattended background metadata updates (`noCellular` on mobile by default). Because the plugin reports transport link type (`wifi`, `mobile`, `ethernet`, `vpn`) rather than OS metered-network flags (`NET_CAPABILITY_NOT_METERED`), a Wi-Fi tether/hotspot or active VPN cannot be distinguished from unmetered Wi-Fi — a limitation stated explicitly in both Settings and [`features/metadata-auto-update.md`](features/metadata-auto-update.md).
 
-**It reports the link type, not whether the link is metered.** This limit is real and worth stating
-plainly, because the setting it drives is called "don't use cellular data":
+## Verification scope and current hardware gaps
 
-- A device on a phone's Wi-Fi hotspot reports `wifi` while the uplink is cellular. Undetectable.
-- A mobile VPN may report `vpn` and mask the underlying transport.
-- Android exposes a correct answer through `NetworkCapabilities.NET_CAPABILITY_NOT_METERED`, but
-  `connectivity_plus` does not surface it.
-
-So the `noCellular` policy is a good heuristic, not a guarantee. A plugin failure is treated as
-"allowed" rather than blocking the feature on a platform that cannot answer. See
-[`features/metadata-auto-update.md`](features/metadata-auto-update.md).
-
-
-## Player dependencies (1.6.4)
-
-The macOS implementation is vendored from the published 1.2.0-beta.3 archive with the patch from upstream PR [#2870](https://github.com/pichillilorenzo/flutter_inappwebview/pull/2870), immutable commit `8db1d528a2dc467112ec5e1a5233172f3dd828b4`. Xcode 26.6 rejects the published 1.2.0-beta.3 implementation: its presentation-context protocol conformance is available from macOS 10.14, but the required method is marked 10.15. The patch moves the conformance into a 10.15-available provider, retains it for the session lifetime and releases it on disposal. The upstream Git tree omits six Swift files present in the archive, so the complete published runtime is retained in `packages/flutter_inappwebview_macos`. Only this macOS package uses the path override; replace it with an official release containing the fix when available. The app's minimum macOS version remains 13.0.
-
-media_kit 1.2.6 / media_kit_video 2.0.1 provide native playback; since 1.6.5 the app draws its own controls over media_kit's `Video` and keeps its wakelock, pause-in-background and fullscreen behavior; flutter_inappwebview 6.2.0-beta.3 provides the fallback. Windows needs NuGet at build time and WebView2 at runtime. Upstream media_kit_libs_windows_video 1.0.11 ships x64-only libmpv/ANGLE. The vendored MIT package preserves upstream x64 checksums and builds a registration stub on ARM64; media_kit_video then uses its upstream no-library stub. ARM64 selects the website player before attempting media resolution. Other native initialization or decoding failures also fall back. Missing WebView support exposes an explicit browser button. Keep the existing MSVC coroutine compatibility define used by CI (`CL: /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS` in `build.yml`). A local Windows build with MSVC 14.51 needs the same define in the `CL` environment variable, plus `/FS` when a previous failed build left a compiler holding the plugin's PDB: `$env:CL = '/FS /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'`.
-
-WebView is pinned to 6.2.0-beta.3 because stable 6.1.5 uses an Android ProGuard API removed by this project's AGP 9.1.1; the [upstream release fixes AGP 9 compatibility](https://pub.dev/packages/flutter_inappwebview/versions/6.2.0-beta.3/changelog). Treat the prerelease dependency as a platform acceptance risk until device playback is verified.
-
-## Phase 2 downloads and platform storage
-
-- **Windows (`full`):** User-chosen local folders via native directory picker and SMB shares via authenticated UNC paths (`SmbConnector`). On Windows ARM64, where upstream `media_kit_libs_windows_video` lacks libmpv, `MyAnimeDownloadService.openLocalEntryInPlayer` opens local files directly in the system default media player instead of falling back to WebView. `Aria2ProcessManager.discoverBinary` checks app-private `<ApplicationSupportDirectory>/myapps_downloads/bin/aria2c.exe`, WinGet (`%LOCALAPPDATA%\Microsoft\WinGet\Links\aria2c.exe`), Scoop, Chocolatey, and `PATH`; `DownloadSettingsPage` offers both one-tap app-private install (`DesktopAria2Installer`, zero system environment changes, native x64/ARM64 static `motrixapp/aria2`) and direct `winget install aria2.aria2`.
-- **macOS (`full`):** `DebugProfile.entitlements` and `Release.entitlements` declare `com.apple.security.files.user-selected.read-write` and `com.apple.security.files.bookmarks.app-scope`; `AppDelegate.swift` (`com.yuanzhe.my_anime/downloads_macos`) persists and restores security-scoped bookmarks across restarts, mounts SMB shares via `NetFS`, and supports Finder reveal. Because macOS builds run inside App Sandbox, `DownloadSettingsPage` offers one-tap app-private install directly into the sandbox container (`<ApplicationSupportDirectory>/myapps_downloads/bin/aria2c`, ad-hoc signed standalone `arm64`/`x64` binary with zero non-system dylibs) alongside copyable `brew install aria2` Terminal guidance.
-- **Android (`full`):** `DownloadsChannel.kt` (`com.yuanzhe.my_anime/downloads`) uses SAF (`ACTION_OPEN_DOCUMENT_TREE`, hinting `Movies/`), persists URI permissions, connects to SMB2/SMB3 shares via `smbj` (`SmbManager.kt`), streams SAF/SMB videos to `media_kit` through loopback-only `SafStreamServer` / `SmbStreamServer`, and drives `DownloadForegroundService` (`foregroundServiceType="dataSync"`). `tool/build_android_aria2.sh` cross-compiles PIE, 16 KB page-aligned `libaria2c.so` (`arm64-v8a`, `armeabi-v7a`, `x86_64`) from official `aria2` 1.37.0 + OpenSSL 3.5 LTS (`no-shared no-module`) + zlib 1.3.1 into `android/app/src/full/jniLibs/` (gitignored, cached in CI). `android/app/build.gradle.kts` bundles those binaries with `useLegacyPackaging = true` on `FLAVOR=full` and always excludes `**/libaria2c.so` on `FLAVOR=store`; CI enforces both sides with `tool/check_full_has_aria2.sh` and `tool/check_store_no_aria2.sh`. At runtime `Aria2ProcessManager` exports Android's system CA store into `<stateDir>/android_cacerts.pem` for `--ca-certificate` and stores `dht.dat` in writable app state.
-- **iOS:** Phase 2 downloads are deferred and disabled by `DownloadCapability.isSupported`; `Info.plist` file sharing remains off. See [`features/downloads.md`](features/downloads.md).
+Automated unit, widget, golden, and multi-viewport adaptive layout tests execute cross-platform via `flutter test`, and GitHub Actions compiles release artifacts across Android (`full` APK + `store` AAB with `aria2c` inclusion/exclusion gates), Windows x64, Windows ARM64, iOS (`full` sideload IPA + `FoundationModels` weak-link gate), and macOS (`full` DMG + `FoundationModels` weak-link gate). Physical on-device AICore / Apple Intelligence inference, Android 12+ live wallpaper dynamic color, and multi-host live SMB/WebDAV hardware acceptance require real target hardware when modifying native channels or media engines.

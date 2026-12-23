@@ -1,5 +1,7 @@
 # Version history
 
+Release-by-release summary of MyAnime!!!!!. Useful for understanding *why* a behavior exists before changing it — several entries record deliberate safety fixes that look like quirks otherwise.
+
 ## 2.1.8 · Stale Library Index Lock Auto-Recovery & Safe Deletion Persistence (2026-12-22)
 
 Upgraded `MyApps-Downloads` (`packages/myapps_downloads`) to `v1.2.3` to prevent abandoned `.myanime_index.lock` files from permanently blocking SMB and local library index updates (`Bad state: Library index was not saved. Check access and retry.`). `IndexLockFilesystem.tryLockIndex` now writes JSON lease metadata (`token` + UTC `createdAt`, 60-second TTL) on creation, and `indexLockModifiedAt()` (backed by `File.stat()` on desktop and `smbSidecarModifiedAt` / `SmbManager.sidecarModifiedAt` on Android SMB) enables automatic recovery of expired locks including legacy 0-byte locks left by pre-2.1.8 writers while defending against future-skewed NAS clocks. `_locked()` re-verifies stale locks after a short jitter before reclaiming them, `save()` confirms lock ownership right before publishing `.myanime_index.db`, and `_releaseLock()` checks owner tokens and retries transient lock deletions up to 3 times. `LibraryIndexDb.lastSaveError` records the concrete failure cause and is surfaced by `MediaLibraryHub.recordEntry` and `MediaLibraryPage`. `MediaLibraryHub.deleteEntry()` now persists `.myanime_index.db` before deleting backing video/subtitle files on writable online libraries and rolls back in-memory removal if root persistence fails so files are never deleted ahead of a stuck index. Both `LocalDirectoryFilesystem.writeSidecarBytes` and Android `SmbManager.writeSidecarBytes` also clean up temporary `.tmp` files on write/rename errors.
@@ -246,9 +248,6 @@ cover copying inside its try/catch so asynchronous failures use the intended fal
 Full Flutter suite: 656 passed, 3 skipped. Version `1.8.0+73`; MSIX `1.8.0.0`;
 installer `1.8.0`; search User-Agent `MyAnime/1.8.0`.
 
-Release-by-release summary of MyAnime!!!!!. Useful for understanding *why* a behavior exists before
-changing it — several entries record deliberate safety fixes that look like quirks otherwise.
-
 ## 1.7.3 — Shell pages and sheets stay clear of the floating nav bar
 
 - **A follow-up to 1.7.2's `navBarAwarePadding` audit, which was incomplete.** The 1.7.2 entry covered the five tab lists, but every page in the shell's navigator also draws behind the Expressive bar. Settings' two-pane detail pages (License, Privacy policy, WebDAV, Duplicate check) scrolled their last content under it; they now wrap their padding in `navBarAwarePadding`, and a `SingleChildScrollView` passes `EdgeInsets.zero` through it because only a `ListView` with null padding adds the inset itself. Routes outside the `ShellRoute` and `rootNavigator: true` pushes already sit above the bar.
@@ -323,9 +322,6 @@ content after an early `git commit --amend`, and tag `v0.1.0` points to the late
 `git commit --amend` on root commits.**
 
 ## Releases
-
-- `v1.8.0` — 2026-10-04. Adopt MyApps-UI `v0.1.0` after publishing the shared commit and tag to both remotes. Shared Material 3 / Expressive construction replaces duplicated theme code; common split and packing rules are re-exported through the existing layout entry point. Brand colors, public APIs, navigation and data formats remain compatible. Local full Flutter suite: 656 passed, 3 skipped. Version `1.8.0+73`. Await prefetched-cover copying inside its existing try/catch so asynchronous failures use the intended null fallback.
-
 
 - `v0.1.0`: Initial anime tracker.
 - `v0.1.1`: Store/full flavors, daily reminders, JST calendar note, macOS support, CI/CD, platform naming and icons.

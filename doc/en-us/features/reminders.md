@@ -1,40 +1,19 @@
 # Reminder Notifications
 
-`reminder_service.dart` schedules daily "what's airing / what's unwatched" reminders, with
-different mechanisms on mobile vs. desktop. Reminder settings themselves live in
-`storage_config.json` (see [`../data-formats.md`](../data-formats.md)).
+`lib/shared/services/reminder_service.dart` schedules daily local notifications summarizing today's airing and unwatched episodes, using native OS scheduling on mobile and an in-process timer on desktop. Preferences (`reminderEnabled`, `reminderHour`, `reminderMinute`, `lastReminderDate`) live in device-local `storage_config.json` (see [`../data-formats.md`](../data-formats.md)).
 
-## Mobile (Android/iOS)
+## Mobile (Android and iOS)
 
-- Uses `flutter_local_notifications` with `zonedSchedule()` to schedule per-day **one-shot**
-  notifications for the **next 7 days**.
-- Each day's notification body is computed from current anime data (airing + unwatched counts);
-  days with nothing to watch are **skipped**, so no generic or empty reminder ever fires.
-- Schedules are refreshed on: app launch, reminder-settings change, after anime data saves
-  (`ReminderService.notifyDataChanged()`, debounced), and app resume.
-- The timezone database location is resolved from the OS **IANA zone id** via `flutter_timezone`.
-  `DateTime.now().timeZoneName` is deliberately never used for this — it returns an abbreviation
-  (e.g. "JST", "PST") that the `tz` package's timezone database cannot look up by name.
-- Android requires notification and boot permissions, plus `ScheduledNotificationReceiver` and
-  `ScheduledNotificationBootReceiver` in `AndroidManifest.xml`. `SCHEDULE_EXACT_ALARM` is
-  intentionally **not** requested, because scheduling uses `inexactAllowWhileIdle`.
+- **7-day content-aware rolling window**: Uses `flutter_local_notifications` (`zonedSchedule` with `AndroidScheduleMode.inexactAllowWhileIdle`, requiring no `SCHEDULE_EXACT_ALARM` permission) to schedule one-shot per-day notifications for the **next 7 days**.
+- **Zero empty alerts**: Each day's notification body is precomputed from current library data; days with zero airing or unwatched episodes are skipped outright.
+- **IANA timezone lookup**: Resolves the local timezone location from the OS IANA identifier via `flutter_timezone` (never `DateTime.now().timeZoneName`, whose short abbreviations like `JST` or `PST` cannot be resolved reliably by the `timezone` database).
+- **Refresh triggers**: Rebuilds the 7-day schedule on app launch, foreground resume, reminder preference edits, and debounced library writes (`ReminderService.notifyDataChanged()`). Android registers `ScheduledNotificationReceiver` and `ScheduledNotificationBootReceiver` in `AndroidManifest.xml` to survive device reboots.
 
-## Desktop
+## Desktop (Windows and macOS)
 
-- Uses a **60-second periodic check** through `local_notifier` instead of OS-level scheduled
-  notifications.
-- This in-process check is **desktop-only**, so mobile is never double-notified by both the
-  `zonedSchedule` mechanism and a periodic check.
-- Fires when `now >= reminder time` and not yet notified today; `lastReminderDate` (persisted in
-  `storage_config.json`) prevents duplicate notifications on the same day.
+- **In-process 60-second check**: Runs a lightweight 60-second periodic timer via `local_notifier` exclusively on desktop platforms (preventing duplicate notifications on mobile) while the app is open or minimized to the system tray.
+- **Deduplication**: Fires when local wall-clock time reaches the configured reminder time and `lastReminderDate` in `storage_config.json` has not yet recorded today's date (and at least one airing or unwatched episode exists).
 
-## Reminder content
+## Timezone semantics
 
-Reminder counts include today's JST airing episodes and unwatched episodes that have already
-aired — note that reminder *time* comparison itself uses local system time, not JST (see
-[`../architecture.md`](../architecture.md)'s core architecture rules), even though the underlying
-episode air-date calculation is JST-based (see [`anime-tracking.md`](anime-tracking.md)).
-
-## Rescheduling
-
-When reminder settings change, call `ReminderService.startPeriodicCheck()` to reschedule.
+Episode air dates and airing eligibility are always evaluated in **Japan Standard Time (JST)** ([`anime-tracking.md`](anime-tracking.md)), whereas the notification delivery clock compares against the device's **local system time**. Call `ReminderService.startPeriodicCheck()` whenever reminder settings change.

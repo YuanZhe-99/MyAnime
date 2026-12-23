@@ -1,38 +1,27 @@
-# 共享 AI
+# 共享 AI 基础（`MyApps-AI`）
 
-## 所有权
+多来源 AI 推理调度、原生系统生成式 AI 通道、本地 `llama.cpp` GGUF 模型管理、在线服务商模板库以及统一 AI 设置页面均维护在 `MyApps-AI` Git 子模块中（`packages/myapps_ai`，相对路径 `../MyApps-AI.git`，当前固定于 `v0.6.5`）。Android AICore 与 Apple Foundation Models 的平台细则见 [`on-device-ai.md`](on-device-ai.md)。
 
-MyApps-AI v0.4.1 通过相对同级 URL `../MyApps-AI.git` 嵌入 `packages/myapps_ai`。
-全新检出先执行 `git submodule update --init --recursive`，再执行 `flutter pub get`。
-依赖路径为 `packages/myapps_ai/packages/myapps_ai`。
+## 职责边界与子包划分
 
-`genai_backend.dart` 保留既有通道名称并导出共享类型。
-`on_device_ai_service.dart` 负责单例和 Riverpod provider，共享代码负责执行。
-`output_validation.dart` 导出共享清理工具。原生通道、业务提示词、事实、解析器和
-缓存格式留在应用，原生通道由共享 myapps_ai_platform 插件注册。
-授权页列出 myapps_ai、myapps_ai_platform 及 GPL v3 源码。
+MyAnime!!!!! 通过路径依赖接入 `packages/myapps_ai/packages/` 下的模块化子包：
 
-## 行为
+- **`myapps_ai` 与 `myapps_ai_platform`**：统一请求队列、状态与失败枚举、输出清洗工具（如剥离推理块的 `stripThinking`），以及在 Android AICore 与 iOS/macOS Foundation Models 上注册 `com.yuanzhe.myapps_ai/genai` 的原生 Flutter 插件。
+- **`myapps_ai_models`、`myapps_ai_llm`、`myapps_ai_llm_llama` 与 `myapps_ai_local_ui`**：内置量化 GGUF 模型目录（Qwen3.5 0.8B/2B `Q4_K_M`、Gemma 4 E2B `Q4_0`）、自定义 Hugging Face GGUF 仓库浏览器、SHA-256 下载校验、模型使用租约（防止推理中途误删模型）与 `llama.cpp` 本地推理后端。
+- **`myapps_ai_sources`、`myapps_ai_online` 与 `myapps_ai_online_ui`**：全局来源路由器、内置 31+ 可搜索服务商模板与图标的 `OnlineSourceManager`、按需模型列表拉取，以及基于设备本地 `SecretStore`（`anime_ai_secrets.json`）的 API 密钥存储。
+- **`myapps_ai_ui`**：统一设置入口行（`MyAppsAiSettingsEntry`）、二级设置页 `MyAppsAiSettingsPage`（使用 `LayoutBuilder` 测量自身容器宽度以适配设置页双栏右窗格）、`MyAppsAiSourcePicker` 与 `MyAppsAiInsightCard`。
 
-关闭时不查询后端或生成。开关和模型偏好变更使晚到结果失效。45 秒超时现在会在
-推进队列前请求原生后端取消。应用 dispose 结束队列中的任务。保留交互优先、
-后台节奏、生命周期门控和当日配额行为。取消仍受原生系统实现约束。
+MyAnime!!!!! 自身保留业务功能开关门控（`autoCategoriesEnabled`、`recommendationsEnabled`、`onDeviceAiEnabled`）、番剧 23 类分类表与分类提示词、推荐确定性排序与推荐语提示词、统计页事实提取器，以及设备本地缓存（`ai_insights.json`、`ai_insight_cards.json`）。`LicensePage` 明确列出 `MyApps-AI`、`llama.cpp`（MIT）及按需下载的模型权重许可信息。
 
-## 验证
+## 来源选择、本地模型与隐私边界
 
-适配器变更后运行 flutter analyze 和应用测试套件。共享包测试覆盖独立能力状态和
-晚到结果失效。共享 CI 已通过 Android ARM64、iOS/macOS release 构建和 Apple 弱链接。
-消费者 release 构建及真机推理仍是独立检查。
+- **仅限本机的来源选择**：`storage_config.json` 中的 `aiSourceSelection` 默认指向系统 AI，且绝不自动回退到任何在线来源。切换来源会立即取消排队或进行中的旧请求并释放模型资源。
+- **本地 GGUF 模型**：仅在用户主动点击下载时从 Hugging Face 拉取至 `ai_models/`（位于 `data_modules.dart` 之外，绝不进入 WebDAV 同步、本地备份或 ZIP 导出）。内置目录模型强制校验 SHA-256；添加自定义 Hugging Face GGUF 仓库须先确认未验证模型风险提示。默认使用 CPU 推理，仅在经验证支持的设备上由用户显式开启时才启用 GPU（自动记录本机 `aiGpuFailures`）。`aiComputePreference`、`aiGpuFailures`、`aiCustomModels` 与 `aiModelAliases` 均严格留在本机。
+- **在线 AI 来源**：服务商配置（`aiOnlineProviders`）、逐主机隐私提醒确认记录（`aiOnlineAcknowledgements`）与明文 API 密钥（`anime_ai_secrets.json`）严格保存在当前设备，绝不参与同步、备份或 ZIP 导出。当前选择格式为 `online:model:<来源>:<模型>`（向前兼容旧版 `provider:<id>`）。仅当用户显式选中某在线模型且已在本机确认对应主机的隐私提醒时，提示词才会发往该服务商。
+- **WebDAV 隐私门控**：共享包 `myapps_data` / `WebDavPrivacy` 同样要求每台设备先在 `storage_config.json` 中确认第 1 版 WebDAV 隐私提醒，方可测试连接或执行手动／自动同步（见 [`sync.md`](sync.md)）。
 
-共享呈现使用 myapps_ai_ui，设置文案、功能门控和操作由应用负责。
-分类与推荐流程由应用负责。
-自 1.9.7（MyApps-AI v0.6.3）起，设备端 AI 各行位于单独的页面：「分类与推荐」分区中的
-`MyAppsAiSettingsEntry` 入口行打开一个 `MyAppsAiSettingsPage`，其中承载由应用负责的 `AiSettingsTiles`。
+## 运行时行为与验证
 
-## AI 来源与 WebDAV 隐私
-
-MyApps-AI v0.6.4 显式拆分运行时、平台、模型、本地 UI 和 llama.cpp 包。设置使用统一分区骨架。全局来源选择保存在设备本地（`aiSourceSelection`），默认系统 AI，不会自动回退到在线来源。Qwen3.5 0.8B/2B Q4_K_M 与 Gemma 4 E2B Q4_0 默认在 CPU 上运行；仅当在来源分区中开启且设备经验证时才使用 GPU，GPU 失败会记录在本设备。可在强制警告后从 Hugging Face 仓库添加自定义 GGUF 模型，也可重命名模型。设备本地键 `aiComputePreference`、`aiGpuFailures`、`aiCustomModels` 与 `aiModelAliases` 不同步，也不进入备份。下载仅由明确操作触发，使用固定地址与 SHA-256，保存在 `ai_models/`，不进入数据模块、同步、备份或 ZIP。模型租约避免使用中移除文件。切换来源取消旧任务并释放模型资源。MyNihongo 的系统校对保持独立。
-
-WebDAV 第 1 版提醒必须在每个设备上确认后，才能测试连接、手动/强制同步或后台同步。记录保存在设备本地 storage_config.json。已有配置保持不变，同步暂停时 WebDAV 页面显示查看提醒横幅。拒绝不保存配置、不发出请求。JSON/图片没有应用层加密；HTTPS 加密传输，HTTP 不加密。线格式、锁和冲突策略保持不变。
-
-在线来源使用共享在线 UI/后端及 MyApps-UI 输入组件。来源记录和明文 API 密钥仅保存在本设备；密钥使用 SecretStore，不进入同步/备份/ZIP。必须明确选择并确认对应接收主机的隐私提醒。提示词包含分类/推荐输入，不自动回退到在线来源。单个在线来源可配置多个模型，选择键为 `online:model:<source>:<model>`，旧的 `provider:<id>` 选择继续有效。
+- 关闭**使用 AI 功能**会阻断一切状态探测与生成调用；修改开关或模型偏好会自动使先前在途请求的迟到响应失效。
+- 单次推理设有 **45 秒超时**，超时后先通知原生后端取消任务再推进队列；活跃的模型引用租约可阻止运行期间删除模型文件。
+- 修改 AI 适配层或升级 `packages/myapps_ai` 后，运行 `flutter analyze` 与 `flutter test`（重点覆盖 `test/on_device_ai_test.dart`、`test/ai_settings_tiles_ui_test.dart`、`test/ai_source_backend_test.dart`、`test/ai_origin_test.dart`、`test/online_sources_test.dart`、`test/categories_test.dart`、`test/recommendations_test.dart` 与 `test/statistics_insight_facts_test.dart`）。

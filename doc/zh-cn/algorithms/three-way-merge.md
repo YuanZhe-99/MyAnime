@@ -1,8 +1,8 @@
 # 三方合并引擎
 
-这是对 `lib/shared/services/sync_merge.dart`（共 221 行）中泛型合并引擎的深入探讨。它是 [`../sync.md`](../sync.md) 描述的 WebDAV 同步流程第 4 步背后的算法，同一文件也合并重复检测分组（见 [`../features/duplicate-detection.md`](../features/duplicate-detection.md)）——不过那条路径在 `duplicate_service.dart` 中使用一个不同的、非泛型的合并例程，不是这个引擎。
+本文档剖析通用逐记录三方合并引擎（`mergeRecords<T>`，实现位于 `packages/myapps_data`，由 `lib/shared/services/sync_merge.dart` 重导出）以及 MyAnime!!!!! 的番剧合并封装函数 `mergeAnimeData()`。它是 [`../sync.md`](../sync.md) 第 4 步的核心算法。（[`../features/duplicate-detection.md`](../features/duplicate-detection.md) 中的本地重复项合并则是将两条不同 UUID 记录合二为一的单次本地操作，与本引擎相互独立。）
 
-## 类型
+## 核心类型
 
 ```dart
 class RecordConflict<T> {
@@ -18,7 +18,7 @@ class RecordMergeResult<T> {
 }
 ```
 
-`RecordConflict<T>` 表示一个双方自基线快照以来都变化、且无法自动解决的记录 ID。`RecordMergeResult<T>` 是整体结果：干净合并的记录列表，外加任何未解决的冲突。
+`RecordConflict<T>` 表示某个记录 ID 在基线快照之后被本地与远端同时做了不兼容修改；`RecordMergeResult<T>` 汇总已无冲突合并的记录列表与待用户裁决的冲突列表。
 
 ## `mergeRecords<T>()`
 
@@ -35,43 +35,41 @@ RecordMergeResult<T> mergeRecords<T>({
 })
 ```
 
-这是一个**泛型**引擎——它对 `Anime` 一无所知。它由访问器函数（`getId`、`getModifiedAt`、`getDisplayName`）和一个只用于相同内容检测的可选 `serialize` 函数参数化。
+该引擎与具体领域模型解耦，通过访问器函数 `getId`、UTC `getModifiedAt`、`getDisplayName` 以及可选的规范化序列化回调 `serialize`（仅用于同内容冲突抑制）驱动。
 
-### 算法
+### 算法步骤
 
-1. 为 `local`、`remote` 和 `base` 构建 `id -> record` 映射（base 可能缺失，如首次同步时）。
-2. 把 `allIds` 计算为三张映射中任何一张出现的每个 ID 的并集。
-3. 对每个 ID，查找 `l`（本地）、`r`（远程）、`b`（基线）并分支：
-
-   - **两侧都存在（`l != null && r != null`）：**
-     - **有基线记录（`b != null`，三方情形）：**
-       - 计算 `localChanged = getModifiedAt(l).isAfter(getModifiedAt(b))`，`remoteChanged` 同理。
-       - **两侧都变化：**
-         - **相同内容冲突抑制：** 如果提供了 `serialize` 且 `serialize(l) == serialize(r)`，即使两侧独立提升了 `modifiedAt`，也不当作真正的冲突——本地副本原样保留。这专门处理过期基线（如早前一次失败上传留下）使两侧看起来分歧、而实际记录内容相同的情形。
-         - 否则，如果 `autoResolve` 为 true，取 `modifiedAt` 较晚的那条记录（逐记录最后写入者胜出）。
-         - 否则，发出一个 `RecordConflict` 让调用方解决。
-       - **只有本地变化：** 保留本地。
-       - **只有远程变化：** 保留远程。
-       - **都没变化：** 保留本地（任意但稳定，因为内容应当相同）。
-     - **没有基线记录（`b == null`）：** 这是首次同步，或两侧独立新增了同 ID 的记录。没有"谁变了"的问题可问，引擎只取 `modifiedAt` 较晚者。
-   - **只有本地存在（`l != null && r == null`）：**
-     - **有基线**且记录曾存在：它被远程删除。如果 `l` 自基线以来变化，本地编辑被当作有意为之并保留（编辑胜过并发的远程删除）。如果本地没变，尊重远程删除，丢弃该记录。
-     - **没有基线：** 该记录本地新增，无条件保留。
-   - **只有远程存在（`l == null && r != null`）：** 与上面对称——基线记录本地缺失意味着"本地删除"；只有远程侧自基线以来变化才保留，否则丢弃、以本地删除为准。没有基线时，它远程新增，保留。
-   - **都不存在（两侧 null，但曾在基线中）：** 该记录两侧都被删除——直接从合并结果中排除。
-
+1. 将 `local`、`remote` 与 `base`（首次同步时可为 `null`）分别建立 `id -> record` 哈希表。
+2. 取三张表中全部 ID 的并集 `allIds`。
+3. 对每个 ID 取出 `l`（本地）、`r`（远端）与 `b`（基线）并按分支判定：
+   - **双端均存在（`l != null && r != null`）**：
+     - **存在基线记录（`b != null`）**：
+       - 计算 `localChanged = getModifiedAt(l).isAfter(getModifiedAt(b))` 与 `remoteChanged = getModifiedAt(r).isAfter(getModifiedAt(b))`。
+       - **双端均变更**：
+         - *同内容冲突抑制*：若提供了 `serialize` 且 `serialize(l) == serialize(r)`，即便两侧各自推进了 `modifiedAt` 也直接保留 `l` 而不报错（消除因先前上传中断遗留旧基线但实际数据完全一致时的假冲突）。
+         - 否则若 `autoResolve == true`，取 `modifiedAt` 较晚的一侧（注：MyAnime!!!!! 在所有调用点均固定传入 `autoResolve: false`）。
+         - 否则生成一条 `RecordConflict<T>` 交由调用方解决。
+       - **仅本地变更**：保留 `l`。
+       - **仅远端变更**：保留 `r`。
+       - **双端均未变更**：保留 `l`。
+     - **不存在基线记录（`b == null`）**：首次同步或双端独立创建了同 ID 记录，取 `modifiedAt` 较晚的一侧。
+   - **仅本地存在（`l != null && r == null`）**：
+     - **基线中存在**：说明远端已删除。若 `l` 自基线之后发生过修改，则保留本地编辑（编辑优先于并发删除）；否则尊重远端删除，丢弃该记录。
+     - **基线中不存在**：说明是本地新增记录，无条件保留 `l`。
+   - **仅远端存在（`l == null && r != null`）**：
+     - **基线中存在**：说明本地已删除。仅当 `r` 自基线之后发生过修改时才保留 `r`，否则尊重本地删除将其丢弃。
+     - **基线中不存在**：说明是远端新增记录，无条件保留 `r`。
+   - **双端均不存在（`l == null && r == null`）**：双端均已删除，不进入结果集。
 4. 返回 `RecordMergeResult(merged: merged, conflicts: conflicts)`。
 
 ### 删除语义
 
-这个引擎中没有显式的"墓碑"概念——删除纯粹从**相对基线快照的缺席**推断：
+`mergeRecords<T>` 不依赖显式墓碑记录，而是完全通过**相对于 `.sync_base/` 基线快照的缺席**推断删除：
+- 基线中存在、某一侧消失 = 该侧执行了删除。
+- 若存活一侧在基线之后还有新编辑，编辑始终优先于删除，确保用户修改不会在删除竞态中静默丢失。
+- 基线中从未出现过的记录一律视为新增并做并集保留。
 
-- 基线中存在、但一侧缺失的记录，就是该侧的删除。
-- 如果*另一*侧在基线快照之后也动过该记录，编辑优先于删除（没有东西会静默丢失给删除竞争）。
-- 如果两侧都没有再动它，删除得到尊重。
-- 完全不在基线中的记录（即不属于上次同步）总是添加式的——任一侧有它，它都是新的并被纳入，绝不会被当作"已删除"。
-
-## `mergeAnimeData()`——动画专用包装器
+## `mergeAnimeData()` —— 番剧领域包装层
 
 ```dart
 AnimeMergeResult mergeAnimeData(
@@ -82,16 +80,10 @@ AnimeMergeResult mergeAnimeData(
 })
 ```
 
-这是 `sync.md` 第 4 步实际调用的函数。它：
+1. 调用 `AnimeData.fromJson` 解析 `localJson`、`remoteJson` 与可选的 `baseJson`。
+2. 以 `id`、`modifiedAt`、`displayTitle` 及 `serialize: (a) => jsonEncode(a.toJson())` 调用 `mergeRecords<Anime>()`。
+3. 对每条已合并记录执行 `withPreservedUnknownJson([localCopy, remoteCopy])`，使高版本客户端写入的未知 `extraJson` 字段在合并后无损保留（见 [`../data-formats.md`](../data-formats.md)）。
+4. 对顶层 `AnimeData.extraJson` 同样合并本地与远端未知字段。
+5. 返回 `AnimeMergeResult { merged, conflicts, extraJson }`；待用户逐条裁决完冲突后，通过其 `buildResolved(Map<String, Anime> resolutions)` 方法将裁决结果（同样保留冲突双方的 `extraJson`）与 `merged` 拼成完整 `AnimeData`，在 `.lock` 保护下上传。
 
-1. 通过 `AnimeData.fromJson` 把 `localJson`/`remoteJson`/`baseJson` 解析成 `AnimeData`。
-2. 用以下参数调用上面的泛型 `mergeRecords<Anime>()`：
-   - `getId: (a) => a.id`
-   - `getModifiedAt: (a) => a.modifiedAt`
-   - `getDisplayName: (a) => a.displayTitle`
-   - `serialize: (a) => jsonEncode(a.toJson())` — 这正是为动画记录专门驱动相同内容冲突抑制的东西。
-3. 让每条合并记录经过 `withPreservedUnknownJson([localCopy, remoteCopy])`，使本应用版本不认识的 `extraJson` 字段在合并中存活（见 [`../data-formats.md`](../data-formats.md)）。
-4. 用同样的方式合并本地和远程 `AnimeData` 的顶层 `extraJson`。
-5. 把结果包装进 `AnimeMergeResult { merged, conflicts, extraJson }`，它暴露 `hasConflicts` 和一个 `buildResolved(Map<String, Anime> resolutions)` 辅助：调用方解决完每个冲突（把冲突 ID 映射到选中的 `Anime`）后，`buildResolved` 把已解决记录——每一条也都对照本地和远程冲突副本经过 `withPreservedUnknownJson`——追加到干净合并的列表上，产出要强制上传的最终 `AnimeData`（`sync.md` 第 8–9 步）。
-
-这条完整流水线用具体 JSON 走查见 [`../examples/sync-walkthrough.md`](../examples/sync-walkthrough.md)。
+结合具体 JSON 的完整流程推演见 [`../examples/sync-walkthrough.md`](../examples/sync-walkthrough.md)。

@@ -28,7 +28,7 @@
 - 配置键（如 `storage_config.json` 的键、`webdav_config.json` 的键）。
 - URL 和被掩码的占位符 `<local_gitea_address>`。
 - 产品、框架和协议名称：WebDAV、Riverpod、go_router、Flutter、Dart、Gitea、GitHub、MSIX、Inno Setup、AGP、Gradle、Jikan、AniList。
-- 函数索引中使用的 Tier A / Tier B 标签。
+- 相邻仓库使用的 `Tier A` / `Tier B` 标签以及 `functions/INDEX.md` 中的入口声明标识符。
 - 围栏代码块内的任何内容，包括作为示例代码一部分写下的注释——除非该注释是在可执行行之外解释示例的散文，此时只翻译解释性注释文字，绝不翻译代码记号本身。
 
 ## 4. 风格规则
@@ -134,11 +134,20 @@
 | metric | 指标 | a selectable series on a trend chart |
 | quarter / cour | 季度 / 一季（cour） | 动画播出档期语境下保留英文 cour |
 | episode | 集 | |
-| episode mapping | 集数对应 | Anime1 站点页面与本地各集的对应关系 |
-| episode directory | 分集目录 | 从 Anime1 合集分页解析的真实分集页面 |
+| episode mapping | 集数对应 | 外部剧集页面或发布资源与本地各集的对应关系 |
+| episode directory | 分集目录 | 从外部合集解析的分集页面列表 |
 | season scope | 本季范围 | 已确认属于当前季的标题分组及编号范围 |
-| website player | 网页播放器 | App 内嵌 Anime1 的原有播放器 |
-| native playback | 原生播放 | 使用应用播放器直接播放临时媒体来源 |
+| website player | 网页播放器 | 应用内嵌 WebView 网页回退播放器 |
+| native playback | 原生播放 | 使用应用内 `media_kit` 播放器直接播放视频与字幕 |
+| episode resource | 剧集资源 | `MyApps-Resources` 资源适配器（如 Anime Garden）检索到的分集发布元数据 |
+| resource binding | 资源绑定 | 番剧与资源提供方条目确认关联的绑定标识与集数偏移（`resource:<key>`） |
+| unified matching (`AnimeMatchPage`) | 统一匹配 | 全屏跨源候选合并、差异字段点选、封面画廊与资源绑定一体化流程 |
+| private staging | 私有暂存区 | 下载完成校验与目录整理前隔离存放半成品的本机目录 |
+| media library | 媒体库 | 挂载至 `MediaLibraryHub` 的本地目录、Android SAF 目录树或 SMB/NAS 共享 |
+| portable library index (`.myanime_index.db`) | 随库索引数据库 | 存放在媒体库根目录的单文件 SQLite 数据库，供跨设备免扫描识别与便携续播 |
+| sidecar subtitle | 外挂字幕 | 与视频同目录配对的 `.ass` / `.ssa` / `.srt` / `.vtt` 字幕文件 |
+| library transfer | 库间传输 | 在已挂载媒体库之间（如本机与 SMB 之间）串行执行的后台复制或校验后移动任务 |
+| app-private `aria2c` | 应用私有 `aria2c` | 桌面端经 SHA-256 校验安装至应用支持目录内、不改动系统环境的独立 `aria2c` 可执行文件 |
 | air date / air time | 播出日期 / 播出时间 | |
 | JST (Japan Standard Time) | 日本标准时间（JST） | 番组播出时间基准时区 |
 | local archive | 本地存档 | 是否下载并保管了本地资源的记录；zh-TW 用「本機存檔」，ja 用「ローカル保存」 |
@@ -167,23 +176,10 @@
 | window size class | 窗口尺寸等级 | Material 的 compact/medium/expanded 断点分级 |
 | foldable | 折叠屏 | zh-TW 用「摺疊螢幕」，ja 用「折りたたみ」 |
 | aspect ratio | 宽高比 | 拆分判据中的宽除以高 |
-| series index | 系列索引 | anime1.me 的 `animelist.json`，站点全部作品的一张表 |
-| watch URL | 观看链接 | zh-TW 用「觀看連結」，ja 用「視聴URL」 |
-| folded form / fold | 归一化形式 / 归一化 | 只用于匹配、不用于显示的标题形式：半角、小写、去标点、转简体 |
-| season boost | 档期加分 | 行的年份/季节与记录首播季度一致时的加分 |
-| alias harvest | 别名补采 | 本地无命中时向 bangumi.tv 取一次别名再匹配 |
-| episode text | 集数文本 | Anime1 的原文单元格，如 `1-12+OVA`、`連載中(09)` |
-| watch progress | 观看进度 | 观看站点已更新到第几集；zh-TW 用「觀看進度」，ja 用「視聴進捗」 |
-| update proposal | 更新建议 | 已下载但等待用户确认的核心字段改动，绝不自动应用 |
-| discovery | 探索 | 为资料不全的记录发起的全源搜索，区别于「刷新」 |
-| confidence threshold | 置信度阈值 | 决定一条搜索结果是否值得提议的相关度下限 |
-| needs manual selection | 需要手动选择 | 匹配不够可靠、被排除在批量更新之外的条目 |
-| backoff | 退避 | 连续失败后逐级拉长的重试间隔 |
-| cover prefetch | 封面预下载 | 提前下载候选封面到本地缓存，默认关闭 |
-| series | 系列 | 一部作品的各季、剧场版与 OVA 组成的有序分组；与 anime1.me 的「系列索引」（series index）无关，勿混用 |
+| series | 系列 | 一部作品的各季、剧场版与 OVA 组成的有序分组 |
 | curated series | 手动关联的系列 | 用户操作创建、共享同一 `seriesId` 的系列；成员完全按用户所设 |
 | derived series | 自动归入的系列 | 应用根据标题或关联关系算出的系列，不写入任何数据；界面文案为「自动归入」 |
-| series grouping (`SeriesIndex`) | 系列分组 | 1.6.0 起在内存中计算全部系列的结构；虽然类名叫 `SeriesIndex`，中文勿译成「系列索引」，那是 anime1.me 的片库表 |
+| series grouping (`SeriesIndex`) | 系列分组 | 在内存中计算全部系列的结构；勿译成「系列索引」 |
 | standalone | 独立（不归入系列） | 用户把记录移出所有系列（`standalone: true`）；它不加入任何系列，也不吸引其他记录 |
 | next season | 下一季 | 「添加下一季」操作，预填标题与递增后的季标签 |
 | materialise (a series) | 固化（系列） | 首次手动整理时给自动归入的系列的每个成员写入同一 `seriesId` |
@@ -198,30 +194,36 @@
 | automatic categories | 自动分类 | 由类型标签映射、必要时由端侧 AI 补全得出的分类；用户自己选的分类始终优先 |
 | recommendation | 推荐 | 从用户自己的片库中挑出接下来看什么；界面标题为「接下来看什么」。模型只按编号挑选，从不自己说出作品名 |
 | reason chip | 推荐理由标签 | 推荐卡片上说明理由的小标签，如「《…》的下一部」 |
-| Not interested | 不感兴趣 | 把一条推荐移入垃圾箱；1.6.0–1.6.1 只在本设备上隐藏、不同步，自 1.6.2 起同步并可恢复 |
-| recommendation trash | 推荐垃圾箱 | 1.6.2 起：放「不感兴趣」和刷新时略过的推荐，可同步、可恢复；分全局垃圾箱与每部作品自己的垃圾箱。zh-TW 用「垃圾桶」，ja 用「ゴミ箱」 |
+| watch URL | 观看链接 | zh-TW 用「觀看連結」，ja 用「視聴URL」 |
+| folded form / fold | 归一化形式 / 归一化 | 只用于匹配、不用于显示的标题形式：半角、小写、去标点、转简体 |
+| update proposal | 更新建议 | 已下载但等待用户确认的核心字段改动，绝不自动应用 |
+| discovery | 探索 | 为资料不全的记录发起的全源搜索，区别于「刷新」 |
+| confidence threshold | 置信度阈值 | 决定一条搜索结果是否值得提议的相关度下限 |
+| needs manual selection | 需要手动选择 | 匹配不够可靠、被排除在批量更新之外的条目 |
+| backoff | 退避 | 连续失败后逐级拉长的重试间隔 |
+| cover prefetch | 封面预下载 | 提前下载候选封面到本地缓存，默认关闭 |
+| Not interested | 不感兴趣 | 把一条推荐移入垃圾箱，可同步并可恢复 |
+| recommendation trash | 推荐垃圾箱 | 放「不感兴趣」和刷新时略过的推荐，可同步、可恢复；分全局垃圾箱与每部作品自己的垃圾箱。zh-TW 用「垃圾桶」，ja 用「ゴミ箱」 |
 | restore (from the trash) | 恢复 | 从垃圾箱中移出，使其可以再次被推荐；zh-TW 用「還原」，ja 用「戻す」 |
 | refresh (recommendations) | 换一批 | 把当前显示的一批移入垃圾箱，再显示下一批；与资料库信息的「刷新」不同，勿混用 |
 | related recommendations | 相关推荐 | 详情页上与该作品相似的片库内作品，持久保存直到刷新；ja 用「関連作品」 |
-| pin (a recommendation) | 钉选 | 1.6.3 起：让一张推荐卡片在「换一批」时保留并排在最前；取消为「取消钉选」。zh-TW 用「釘選」，ja 用「ピン留め」。勿译成「置顶」（那暗示排序而非保留）或「收藏」 |
-| sequel info | 续作资料 | 1.6.3 起：缺失续作卡片上从资料库取得的简介与封面缩略图，同步保存，移入垃圾箱时删除 |
+| pin (a recommendation) | 钉选 | 让一张推荐卡片在「换一批」时保留并排在最前；取消为「取消钉选」。zh-TW 用「釘選」，ja 用「ピン留め」。勿译成「置顶」或「收藏」 |
+| sequel info | 续作资料 | 缺失续作卡片上从资料库取得的简介与封面缩略图，同步保存，移入垃圾箱时删除 |
 | thumbnail | 缩略图 | 缩小后的封面，内嵌在 `recommendations.json` 中；zh-TW 用「縮圖」，ja 用「サムネイル」 |
-| info line / Watch row (detail page) | 信息行 / 观看行 | 1.6.3 起详情页标题下方纯文字的一行季标签·长度·星期·时间；1.6.6 起按钮只剩观看行（*观看*加集数对应图标）。1.6.3–1.6.5 的按钮行称「操作行」 |
-| site progress line (detail page) | 站点进度行 | 1.6.6 起已看集数下方的一行：Anime1 的「更新进度」或本地／Anime1 集数对应，点按重新检查（仅完整版）；勿与观看进度或「播放进度」混用 |
-| Anime1 (site name) | Anime1 | 站点名在文字中一律写作 Anime1，只有域名与网址写作 anime1.me；1.6.6 起四种语言统一，勿写成小写 anime1 |
+| info line / Watch row (detail page) | 信息行 / 观看行 | 详情页标题下方纯文字的季标签·长度·星期·时间行，以及下方的观看按钮行 |
 | series view (Manage) | 按系列查看 | 管理页的另一种布局：每个系列一行、可展开成员；与「按季度查看」相对 |
 | season label | 季标签 | `Anime.season` 的自由文本，如 `Season 2`、`第二季`；勿写成「季度标签」，「季度」专指播出档期（quarter） |
-| default season label | 默认季标签 | `Season 1` 或空；自 1.6.1 起只有它会按标题自动改写为 `Season N` |
+| default season label | 默认季标签 | `Season 1` 或空；仅默认季标签会按标题中的显式季数自动改写为 `Season N` |
 | split-cour marker | 分割放送标记 | 标题中的 `Part 2`、`Cour 2`、`第2クール`；表示同一季的后半部分，不是新的一季 |
-| partial results | 部分结果 | 检索仍在进行时已经到达的结果；自 1.6.1 起即时显示 |
-| playback progress | 播放进度 | 1.6.5 起：应用内播放器记住的每集停止位置，保存在 `playback_progress.json` 并同步；勿与 Anime1 的「更新进度」或观看集数混用。zh-TW 用「播放進度」，ja 用「再生位置」 |
+| partial results | 部分结果 | 检索仍在进行时已经到达并即时显示的结果 |
+| playback progress | 播放进度 | 应用内播放器记住的每集停止位置，保存在 `playback_progress.json` 并同步；勿与观看集数混用。zh-TW 用「播放進度」，ja 用「再生位置」 |
 | resume (playback) | 续播 | 从上次停止的位置继续播放；界面写作「续播 12:34」。zh-TW 用「續播」，ja 用「〜から再開」 |
 | playback speed | 播放速度 | 倍速菜单的标题；数值写作 `1.5x`，不翻译 |
 | full screen | 全屏 | zh-TW 用「全螢幕」，ja 用「全画面」 |
 | seek bar | 进度条 | 播放器底部可拖动的时间条；zh-TW 用「進度列」，ja 用「シークバー」 |
-| navigation position | 导航栏位置 | 1.7.2 起设置 › 通用里的选项（`navPlacement`）：全部底部（默认）、宽屏侧边、全部侧边；两种界面风格通用。zh-TW 用「導覽列位置」，ja 用「ナビゲーションの位置」 |
-| compact floating bar | 紧凑悬浮栏 | 1.7.2 起 Expressive 风格的底栏：宽度就是各项的宽度、悬浮在页面之上的胶囊，选中项显示图标与标签；取代 1.7.0 的「悬浮岛」。zh-TW 用「精簡懸浮列」，ja 用「コンパクトなフローティングバー」 |
-| avatar editor | 头像编辑器 | 1.7.2 起选择头像后打开的全屏取景界面：拖动、缩放、旋转，圆形遮罩内的内容即最终头像。zh-TW 用「頭像編輯器」，ja 用「アバターエディター」 |
+| navigation position | 导航栏位置 | 设置 › 通用里的选项（`navPlacement`）：全部底部（默认）、宽屏侧边、全部侧边；两种界面风格通用。zh-TW 用「導覽列位置」，ja 用「ナビゲーションの位置」 |
+| compact floating bar | 紧凑悬浮栏 | Expressive 风格的底栏：宽度随项目自适应、悬浮在页面之上的胶囊，选中项显示图标与标签。zh-TW 用「精簡懸浮列」，ja 用「コンパクトなフローティングバー」 |
+| avatar editor | 头像编辑器 | 选择头像后打开的全屏取景界面：拖动、缩放、旋转，圆形遮罩内的内容即最终头像。zh-TW 用「頭像編輯器」，ja 用「アバターエディター」 |
 | home-screen widget | 桌面小组件 | Android/iOS 主屏上的「待看」小组件；与 Flutter 的 widget（组件）区分。zh-TW 用「桌面小工具」，ja 用「ホーム画面ウィジェット」 |
 | to watch (widget count) | 待看 | 小组件里已播出但未看的集数 |
 | widget text size | 小组件字号 | 设置里调整桌面小组件文字大小的滑块；zh-TW 用「小工具字級」 |
@@ -229,10 +231,7 @@
 
 ## 6. 复查清单（提交中文页面之前运行）
 
-- [ ] 文件存在于 `doc/zh-cn/` 下与其英文对应物相同的相对路径。
-- [ ] 标题数量一致（`grep -c '^#'`）。
-- [ ] 代码围栏数量一致（`grep -c '^```'`），且代码内容与英文逐字节相同。
-- [ ] 表格行数一致。
+- [ ] `dart run tool/check_docs.dart` 运行通过（自动校验文件集合、标题层级、表格行数、围栏代码块逐字节一致性、私有远端主机掩码，以及全部相对链接与标题锚点）。
 - [ ] 用到的每个术语表条目都与第 5 节完全一致；任何新增的跨领域术语已添加到全部四个仓库的 5.1 节，任何应用特有术语只添加到本仓库的 5.2 节。
 - [ ] 不出现真实 Gitea 主机；凡是需要主机的地方都用 `<local_gitea_address>`。
 - [ ] 内部链接指向中文树的对应物，而不是指回 `doc/en-us/`。

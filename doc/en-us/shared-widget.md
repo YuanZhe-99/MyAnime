@@ -1,54 +1,27 @@
-# Shared Widget
+# Shared Home-Screen Widget Foundations (`MyApps-Widget`)
+
+Android and iOS home-screen widget envelope serialization, native storage transport, placed-size queries, pending-action queues, and preview UI controls live in the `MyApps-Widget` Git submodule (`packages/myapps_widget`, relative URL `../MyApps-Widget.git`, pinned at `v0.2.0`). For user-facing widget behavior and MyAnime!!!!!'s payload schema, see [`features/home-screen-widgets.md`](features/home-screen-widgets.md).
 
 ## Ownership
 
-MyApps-Widget v0.1.1 is embedded at `packages/myapps_widget` using the relative sibling URL
-`../MyApps-Widget.git` (1.9.5). The app depends on
-`packages/myapps_widget/packages/myapps_widget` (bridge, Android and iOS plugin) and
-`packages/myapps_widget/packages/myapps_widget_ui` (preview surface, text-size control); both pull
-in `myapps_widget_core`. Run `git submodule update --init --recursive` before `flutter pub get` in
-a fresh checkout. The submodule is excluded from the app's `flutter analyze`; it has its own CI.
+MyAnime!!!!! depends on `packages/myapps_widget/packages/myapps_widget` (method-channel bridge and Android/iOS native plugin) and `packages/myapps_widget/packages/myapps_widget_ui` (preview card container and text-scale slider controls), both backed by `myapps_widget_core` (documented under `packages/myapps_widget/doc/en-us/`).
 
-The shared package owns the envelope format, its tolerant readers (Dart, Kotlin, Swift), storage
-keys, the method channel `com.yuanzhe.myapps_widget/bridge`, the debounce scheduler and the redraw
-calls. The envelope is described in the package's own `doc/en-us/envelope.md`.
+- **Owned by `MyApps-Widget`**: The versioned outer envelope schema (`v`, `kind`, `pv`, `generatedAt`, `textScale`, `privacy`, `refreshAt`, `payload`), tolerant Dart/Kotlin/Swift readers, method channel `com.yuanzhe.myapps_widget/bridge`, Android `EnvelopeStore` / `EnvelopeWidgetProvider`, iOS `MyAppsWidgetKit.swift` App Group reader and `WidgetCenter.shared.reloadTimelines(ofKind:)`, `placedSizes` launcher dimension queries, and `WidgetPreviewSurface`.
+- **Owned by MyAnime!!!!!**:
+  - `HomeWidgetService` (`lib/shared/services/home_widget_service.dart`) as the stable application facade (`isSupported`, `init`, `notifyDataChanged`, `refresh`, `placedSizes`, `labelsFor`, `buildSnapshot`, `jstToUtc`, `clampTextScale`, `kind = 'myanime.upNext'`, `appGroupId = 'group.com.yuanzhe.myAnime'`).
+  - The `myanime.upNext` payload (`pv = 1`: `timeZone`, `airedUnwatched`, `queueSize`, `episodes`, `labels`, `stripTextScale`).
+  - Native widget views: Android `UpNextWidgetProvider` (2×2) and `UpNextStripWidgetProvider` (2×1) with RemoteViews XML layouts and Material You colors, plus the iOS `UpNextWidget` WidgetKit extension (`ios/UpNextWidget/UpNextWidget.swift`).
+  - `HomeWidgetSettingsPage` and `HomeWidgetPreview` (`widgetTextScale` and `widgetStripTextScale`), plus GPL-3.0 attribution on `LicensePage`.
 
-MyAnime keeps:
+## Transport, storage keys, and legacy fallback
 
-- `HomeWidgetService` as the facade, with its public members unchanged: `isSupported`, `init`,
-  `notifyDataChanged`, `refresh`, `labelsFor`, `buildSnapshot`, `jstToUtc`, `clampTextScale` and
-  the constants. It adds `kind` (`myanime.upNext`) and `appGroupId`.
-- The payload (`timeZone`, `airedUnwatched`, `queueSize`, `episodes`, `labels`, and since 1.9.7
-  `stripTextScale`) and its version
-  `pv` (`HomeWidgetService.formatVersion`).
-- The native renderers: `UpNextWidgetProvider` and `UpNextStripWidgetProvider` (extending the
-  shared `EnvelopeWidgetProvider`), `UpNextState`, the XML layouts and colors, and the
-  `UpNextWidget` extension (`UpNextWidget.swift`).
-- Wording, the `widgetTextScale` and `widgetStripTextScale` settings, the widget settings page
-  `HomeWidgetSettingsPage` and its per-widget preview `HomeWidgetPreview` (1.9.7).
+| Platform | Storage Location | Envelope Key | Redraw Mechanism |
+|---|---|---|---|
+| **Android** | Private `myapps_widget` `SharedPreferences` | `envelope.myanime.upNext` | `EnvelopeStore.requestUpdate` broadcasts to `UpNextWidgetProvider` and `UpNextStripWidgetProvider` |
+| **iOS** | App Group `group.com.yuanzhe.myAnime` `UserDefaults` | `myapps_widget.envelope.myanime.upNext` | `WidgetCenter.shared.reloadTimelines(ofKind: "MyAnimeUpNextWidget")` (`#available(iOS 14.0, *)`) |
 
-The license page names MyApps-Widget and its GPL v3 source.
-
-## Behavior
-
-Nothing the user sees changed in 1.9.5: same content, the same 2-second debounce, the same
-refresh triggers and the same text-size range. What changed is the transport:
-
-| Before 1.9.5 | Since 1.9.5 |
-|---|---|
-| `com.yuanzhe.my_anime/home_widget` channel in `MainActivity` and `AppDelegate` | `com.yuanzhe.myapps_widget/bridge`, registered by the plugin |
-| Android `WidgetStore` redrew both providers itself | `EnvelopeStore.requestUpdate` broadcasts to the two providers by class name |
-| iOS `reloadAllTimelines()` | `reloadTimelines(ofKind: "MyAnimeUpNextWidget")` |
-| Flat snapshot under `myanime_widget_snapshot` | Envelope under `envelope.myanime.upNext` (Android) and `myapps_widget.envelope.myanime.upNext` (iOS) |
-
-Both native readers fall back to the old flat snapshot while no envelope exists, so widgets placed
-before the update keep their content until the app runs once. An envelope written by a newer
-envelope format (`tooNew`) or one that does not parse draws the empty state.
+If no envelope exists yet (for example immediately after upgrading an older installation before the app opens once), both native readers fall back to the legacy flat `myanime_widget_snapshot` record. Envelopes with an unrecognized newer outer version (`tooNew`) or corrupt JSON render the widget's clean empty state rather than crashing the launcher or extension.
 
 ## Verification
 
-Run `flutter analyze` and `test/home_widget_service_test.dart` after facade changes; the test also
-checks that `buildSnapshot` produces an envelope the shared reader accepts. The shared package's
-own tests cover the contract fixtures in Dart, Kotlin and Swift. The app's CI builds are the first
-compile of the Kotlin and Swift adoption; placing widgets and checking the fallback after an update
-from 1.9.4 still need a device.
+Run `flutter analyze` and `flutter test test/home_widget_service_test.dart test/widget_text_scale_prefs_test.dart` after modifying `HomeWidgetService` or upgrading `packages/myapps_widget`. Native Kotlin and Swift integration is compiled across Android and iOS jobs in `.github/workflows/build.yml`; physical launcher placement and lock-screen rendering require target Android and iOS devices.

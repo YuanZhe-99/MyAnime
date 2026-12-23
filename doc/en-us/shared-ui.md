@@ -1,70 +1,29 @@
-# Shared UI foundations
+# Shared UI Foundations (`MyApps-UI`)
 
-MyApps-UI v0.1.7 keeps compact settings choices horizontal using centered wrapped
-labels; vertical fallback is reserved for labels exceeding two lines.
+Shared theme construction, adaptive layout primitives, navigation chrome, settings controls, and user-profile components live in the `MyApps-UI` Git submodule (`packages/myapps_ui`, relative URL `../MyApps-UI.git`, pinned at `v0.1.8`). Full package documentation lives under `packages/myapps_ui/doc/en-us/`.
 
-DATA v1.0.5 owns WebDAV connection and operation controls; AI v0.4.3 owns common
-preference widgets. Application callbacks retain persistence and domain policy.
+## Ownership and package split
 
-MyApps-UI v0.1.6 owns appearance/navigation row layout, full-width choices and
-scaled-text fallback. MyApps-DATA v1.0.4 owns common data actions and backup
-preferences; MyApps-AI v0.4.2 owns AI presentation. Values, labels and callbacks
-remain application-owned.
+`packages/myapps_ui` provides three sibling Dart packages consumed as path dependencies in `pubspec.yaml`:
 
-## P5 region policies and attribution
+- **`myapps_ui`**: Material 3 and Expressive `ThemeData` builders, `MyAppsNavigationShell` (compact floating pill bar, classic full-width bottom bar, and left/right `NavigationRail` with a stable content slot preserving child widget state across resize and placement switches), `MyAppsPaneBody` two-pane settings layout, responsive horizontal/wrapped settings choice rows, and online API configuration primitives.
+- **`myapps_adaptive`**: Pure-Dart window shape and feed packing math (`canSplitLayout`, `useNavigationRail`, `columnCapacity`, `listRowCount`, and shared breakpoint constants) with zero Flutter widget dependencies.
+- **`myapps_profile`**: Shared profile data model (`ProfileData`), field-level last-writer-wins merge (`mergeProfileData`), EXIF-aware background-isolate image preparation and 512 × 512 JPEG cropping, `ProfileRepository`, `ProfileAvatar`, `ProfileHeader`, and the full-screen interactive `AvatarEditorPage`.
 
-MyApps-UI v0.1.5 provides automatic and selected column resolution and designed
-pane layouts. Existing list preferences remain app-owned and capacity-clamped.
-Settings uses MyAppsPaneBody to avoid separating features while retaining the
-window split gate and primary-width policy. LicensePage explicitly names all three
-consumed packages, source URL and GNU GPL v3. Other page designs remain app-owned.
+## Application facades and adapters
 
-## Settings and common catalogs
+MyAnime!!!!! retains application-level facades, domain policy, and persistence adapters without duplicating shared widget implementations:
 
-The app pins MyApps-UI v0.1.4. Settings sections and segmented controls delegate
-to shared widgets; callbacks still use AppSettingsNotifier. Common appearance and
-navigation ARB values are maintained in the library and checked by shared_l10n_test.
-App-specific strings, localization delegates, routes and persistence remain here.
-The extraction is complete; library concept docs replace the completed roadmap.
+- **Theme (`lib/app/theme.dart` & `lib/app/app.dart`)**: Supplies the deep-purple brand seed (`0xFF673AB7`), preserves stored `AppUiStyle` / `NavPlacement` serialization keys, and restricts `DynamicColorBuilder` wallpaper schemes to Android 12+.
+- **Adaptive layout (`lib/shared/utils/adaptive_layout.dart`)**: Re-exports shared thresholds from `myapps_adaptive` alongside MyAnime-specific item minimums (anime tiles, kana tables, ranking filter rows, episode grids, and Statistics side-by-side panes; see [`adaptive-layout.md`](adaptive-layout.md)).
+- **Navigation & settings (`ShellScaffold`, `SettingsPage`)**: Owns `go_router` route mappings, optional Kana destination filtering, `AppSettingsNotifier` persistence, and common + app-specific ARB localization catalogs (verified against shared catalogs by `test/shared_l10n_test.dart`).
+- **Profile (`lib/features/profile/` & `lib/app/data_modules.dart`)**: `ProfileStore` injects the active `AnimeStorage.getAppDir()` root, atomic file writer, `ImageService` file resolution/cleanup, and `AutoSyncService` notifications; `data_modules.dart` keeps `profile.json` in fourth module order; and `ProfileNotifier` subscribes to sync/restore reload events.
+- **License attribution (`lib/features/settings/views/license_page.dart`)**: Explicitly credits `MyApps-UI` (`myapps_ui`, `myapps_adaptive`, `myapps_profile`), its repository URL, and GNU GPL v3.
 
-MyApps-UI `v0.1.2` is embedded at `packages/myapps_ui`, with relative URL
-`../MyApps-UI.git`. Initialize submodules recursively after cloning.
+## Updating the submodule
 
-`lib/app/theme.dart` delegates to `myapps_ui` while retaining the existing API
-and purple `0xFF673AB7` seed. Shared enums preserve stored names and defaults.
-Android-only dynamic color remains controlled by the application root.
+Never reintroduce shared theme, navigation, adaptive-rule, or profile implementations inside app shims. When changing `MyApps-UI`:
 
-`lib/shared/utils/adaptive_layout.dart` re-exports the common thresholds and
-`canSplitLayout`, `useNavigationRail`, `columnCapacity`, `listRowCount` from
-`myapps_adaptive`. Anime tiles, ranking controls, statistics panes and episode
-constraints stay app-owned.
-## Updating
-
-Publish the library to both remotes first, pin its tagged commit, then validate
-and commit the app's pointer. Library docs own shared behavior and declarations;
-app docs own brand configuration, business constraints and integration.
-
-## P2 navigation and actual space
-
-The application now delegates navigation rendering to `MyAppsNavigationShell`.
-App-side shells retain routes, destination filtering, selection persistence and reminder
-callbacks. Each page passes `context` to its width and bottom-inset helpers: measured
-shell content width is used once, and full-window routes subtract no rail. The legacy
-context-free helper remains for callers that explicitly request the old calculation.
-The stable content slot preserves page state across resize, style and rail-side changes.
-MyVidComp retains classic navigation, extended rails and review badges.
-
-Profile extraction is complete in P3; data formats are unchanged.
-
-## P3 profile and avatar
-
-The five profile-bearing apps consume `myapps_profile`. Profile model, merge,
-image processing, repository, avatar rendering, editor and header view are shared.
-App ProfileStore supplies active storage root, atomic writer and sync notification;
-image-service resolution/deletion remains injected. Existing imports are re-export
-shims. App Riverpod providers, data-module registry, picker and localized edit dialog
-remain adapters. JSON, module order, image naming and field-merge behavior are unchanged.
-
-## Unified AI settings
-
-The app pins MyApps-UI v0.1.8, MyApps-DATA v1.1.0 and MyApps-AI v0.6.4. AI settings use MyAppsAiSettingsSkeleton, MyAppsAiSourcePicker and shared model management. Existing enabled and fast-model settings keep their serialized keys. Local CPU inference is available beyond the system-AI platform gate; the GPU is optional. WebDAV operations require this device’s notice acknowledgement.
+1. Switch to `main` inside `packages/myapps_ui`, implement and verify the library change (including `packages/myapps_ui/tool/check_docs.py`), and tag the release.
+2. Push the library commit and tag to **both** `origin` and `github` before updating MyAnime!!!!!.
+3. Check out the published tag in `packages/myapps_ui`, run `flutter analyze` and `flutter test` at the repository root, and commit the submodule pointer update.
