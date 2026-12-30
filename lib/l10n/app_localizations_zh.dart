@@ -1594,6 +1594,56 @@ class AppLocalizationsZh extends AppLocalizations {
   String get replicaWorking => '正在处理数据…';
 
   @override
+  String get replicaVerify => '正在核对本机数据';
+
+  @override
+  String get replicaPublish => '正在上传并核验资料库';
+
+  @override
+  String get replicaInstall => '正在切换本机存储';
+
+  @override
+  String get replicaRefresh => '刷新预览';
+
+  @override
+  String get replicaRecheck => '查看已登记的资料库';
+
+  @override
+  String get replicaBusy => '有其他操作正在进行。此页已保留预览和选择，等操作完成后再确认。';
+
+  @override
+  String get replicaLegacyConflict => '旧版同步还有未处理的冲突。请关闭向导，点「立即同步」，逐项检查冲突。';
+
+  @override
+  String get replicaLegacyUncertain =>
+      '旧版有一次上传结果尚未确认。请关闭向导，用原账号和目录执行「立即同步」来核对。';
+
+  @override
+  String get replicaLocalChanged => '预览后本机数据有变化。请刷新预览，重新核对后再确认。';
+
+  @override
+  String get replicaRemoteChanged => '云端资料库已变化。请重新检查原目录，核对最新版本。';
+
+  @override
+  String get replicaLegacyBusy => '旧版云端目录仍有同步锁。请等旧设备同步完成后重新预览。';
+
+  @override
+  String get replicaLegacyEmpty => '这里没有旧版云端数据。请核对目录，或在确认本机数据完整后选择使用本机数据。';
+
+  @override
+  String get replicaReconcile => '服务器可能已登记资料库。请保留原目录，重新检查后加入已有资料库。';
+
+  @override
+  String get replicaLocalReview =>
+      '确认后会将这些记录和图片上传到上方目录，本机切换到 SQLite。原文件会保留，自动同步默认关闭。';
+
+  @override
+  String get replicaSource => '选择初始数据';
+
+  @override
+  String get backupIncrementalFailed => '增量备份失败。可先关闭「增量备份」并创建全量备份，再核对记录和引用图片。';
+
+  @override
   String get replicaImages => '图片';
 
   @override
@@ -4284,6 +4334,56 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get replicaWorking => '正在處理資料…';
+
+  @override
+  String get replicaVerify => '正在核對本機資料';
+
+  @override
+  String get replicaPublish => '正在上傳並驗證資料庫';
+
+  @override
+  String get replicaInstall => '正在切換本機儲存空間';
+
+  @override
+  String get replicaRefresh => '重新整理預覽';
+
+  @override
+  String get replicaRecheck => '檢查已登記的資料庫';
+
+  @override
+  String get replicaBusy => '有其他操作正在進行。此頁已保留預覽和選擇，請等操作完成後再確認。';
+
+  @override
+  String get replicaLegacyConflict => '舊版同步仍有未處理的衝突。請關閉設定精靈，點選「立即同步」並逐項檢查衝突。';
+
+  @override
+  String get replicaLegacyUncertain =>
+      '舊版有一次上傳結果尚未確認。請關閉設定精靈，使用原帳號和資料夾執行「立即同步」來核對。';
+
+  @override
+  String get replicaLocalChanged => '預覽後本機資料有變更。請重新整理預覽，再次核對後再確認。';
+
+  @override
+  String get replicaRemoteChanged => '雲端資料庫已變更。請重新檢查原資料夾，核對最新版本。';
+
+  @override
+  String get replicaLegacyBusy => '舊版雲端資料夾仍有同步鎖。請等舊裝置同步完成後再預覽。';
+
+  @override
+  String get replicaLegacyEmpty => '這裡沒有舊版雲端資料。請核對資料夾，或在確認本機資料完整後選擇使用本機資料。';
+
+  @override
+  String get replicaReconcile => '伺服器可能已登記資料庫。請保留原資料夾，重新檢查後加入現有資料庫。';
+
+  @override
+  String get replicaLocalReview =>
+      '確認後會將這些記錄和圖片上傳至上方資料夾，本機切換為 SQLite。保留原始檔案，自動同步預設關閉。';
+
+  @override
+  String get replicaSource => '選擇初始資料';
+
+  @override
+  String get backupIncrementalFailed => '增量備份失敗。可先關閉「增量備份」並建立完整備份，再核對記錄與引用圖片。';
 
   @override
   String get replicaImages => '圖片';

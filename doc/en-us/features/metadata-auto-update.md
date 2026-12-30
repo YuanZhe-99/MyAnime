@@ -17,6 +17,8 @@ Three independent task clocks share the background scheduler:
 
 ## Background writes never advance `modifiedAt`
 
+During WebDAV setup, `pauseForPreview` lets the active background task finish and saves buffered metadata before taking a local snapshot. Scheduled updates resume when the preview is released if the service is still enabled. User edits and manual scans remain subject to the final change check.
+
 Because WebDAV three-way merge ([`../algorithms/three-way-merge.md`](../algorithms/three-way-merge.md)) determines whether a record was edited solely by comparing `modifiedAt` against `.sync_base/`, background cache updates (`AnimeStorage.patchExternalMeta` and resource cache writes) **must preserve the existing `modifiedAt`**:
 
 1. **No resurrection of remote deletions**: A record deleted on another device has `localChanged == false` and is dropped cleanly instead of being kept as a local edit.

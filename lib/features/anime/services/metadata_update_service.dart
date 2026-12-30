@@ -109,6 +109,7 @@ class MetadataUpdateService {
   bool _started = false;
   bool _busy = false;
   Completer<void>? _activeTick;
+  int _previewHolds = 0;
   MetadataUpdateStore _store = const MetadataUpdateStore();
   bool _storeLoaded = false;
   final Map<String, AnimeExternalMeta> _pendingMeta = {};
@@ -199,7 +200,36 @@ class MetadataUpdateService {
     await _flushPendingMeta();
   }
 
-  /// Purpose: Schedule the next tick.
+  /// Purpose: Keep automated metadata edits out of a WebDAV review window.
+  /// Inputs: None. Returns: An idempotent release callback.
+  /// Side effects: Drains the current task and saves its pending metadata.
+  /// Notes: Does not enable a stopped service or change the user's update policy.
+  Future<VoidCallback> pauseForPreview() async {
+    _previewHolds++;
+    _timer?.cancel();
+    _timer = null;
+    var released = false;
+
+    /// Purpose: Resume the scheduler once all reviews finish.
+    /// Inputs: None. Returns: None. Side effects: May schedule a tick.
+    /// Notes: A manual scan owns its own completion schedule.
+    void release() {
+      if (released) return;
+      released = true;
+      if (--_previewHolds == 0 && !_scanning) _schedule(_refreshGap);
+    }
+
+    try {
+      await _activeTick?.future;
+      if (!_scanning) await _flushPendingMeta();
+      return release;
+    } catch (_) {
+      release();
+      rethrow;
+    }
+  }
+
+  /// Purpose: Schedule the next tick outside active setup previews.
   /// Inputs: `delay`.
   /// Returns: None.
   /// Side effects: Replaces the pending timer.
@@ -208,7 +238,7 @@ class MetadataUpdateService {
   /// period, so idle polling is cheap and active work is paced.
   void _schedule(Duration delay) {
     _timer?.cancel();
-    if (!_started) return;
+    if (!_started || _previewHolds != 0) return;
     _timer = Timer(delay, () {
       unawaited(_tick());
     });
@@ -337,7 +367,7 @@ class MetadataUpdateService {
       _schedule(_idleGap);
       return;
     }
-    if (_busy || !_started) return;
+    if (_busy || !_started || _previewHolds != 0) return;
     _busy = true;
     _activeTick = Completer<void>();
     var next = _idleGap;

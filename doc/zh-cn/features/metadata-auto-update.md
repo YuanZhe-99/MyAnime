@@ -17,6 +17,8 @@
 
 ## 后台静默写入绝不推进 `modifiedAt`
 
+设置 WebDAV 时，`pauseForPreview` 等当前后台任务结束并保存暂存的元数据，再读取本机快照。释放预览后，仍启用的服务恢复定时更新。用户编辑和手动扫描产生的修改仍须通过最终校验。
+
 由于 WebDAV 三方合并（[`../algorithms/three-way-merge.md`](../algorithms/three-way-merge.md)）完全通过比较 `modifiedAt` 与 `.sync_base/` 判定记录是否被用户编辑，后台缓存刷新（`AnimeStorage.patchExternalMeta` 及资源缓存刷新）**必须原样保留既有的 `modifiedAt`**：
 
 1. **绝不复活其他设备已删除的记录**：另一台设备删除某记录后，本机因 `localChanged == false` 会正常遵从远端删除，而不会误判为本地新编辑将其救回。

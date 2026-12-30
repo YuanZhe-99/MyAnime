@@ -2984,6 +2984,102 @@ abstract class AppLocalizations {
   /// **'Processing data…'**
   String get replicaWorking;
 
+  /// No description provided for @replicaVerify.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking local data'**
+  String get replicaVerify;
+
+  /// No description provided for @replicaPublish.
+  ///
+  /// In en, this message translates to:
+  /// **'Uploading and verifying the library'**
+  String get replicaPublish;
+
+  /// No description provided for @replicaInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Switching local storage'**
+  String get replicaInstall;
+
+  /// No description provided for @replicaRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Refresh preview'**
+  String get replicaRefresh;
+
+  /// No description provided for @replicaRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check for an existing library'**
+  String get replicaRecheck;
+
+  /// No description provided for @replicaBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Another operation is running. Your preview and choices are saved here. Try again when it finishes.'**
+  String get replicaBusy;
+
+  /// No description provided for @replicaLegacyConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'There are unresolved changes from file sync. Close setup, choose Sync now and review each conflict.'**
+  String get replicaLegacyConflict;
+
+  /// No description provided for @replicaLegacyUncertain.
+  ///
+  /// In en, this message translates to:
+  /// **'A previous upload is unconfirmed. Close setup and use Sync now on the original account and folder to check it.'**
+  String get replicaLegacyUncertain;
+
+  /// No description provided for @replicaLocalChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Local data changed after the preview. Refresh the preview and review the updated data before confirming.'**
+  String get replicaLocalChanged;
+
+  /// No description provided for @replicaRemoteChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'The cloud library changed. Check the same folder again and review the latest version.'**
+  String get replicaRemoteChanged;
+
+  /// No description provided for @replicaLegacyBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'The old cloud folder is locked. Let the old client finish syncing, then preview it again.'**
+  String get replicaLegacyBusy;
+
+  /// No description provided for @replicaLegacyEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No old data was found here. Check the folder, or use this device if it has everything you need.'**
+  String get replicaLegacyEmpty;
+
+  /// No description provided for @replicaReconcile.
+  ///
+  /// In en, this message translates to:
+  /// **'The server may already have registered the library. Keep the folder intact. Check again to join it if present.'**
+  String get replicaReconcile;
+
+  /// No description provided for @replicaLocalReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm to upload these records and images to the folder shown above and switch this device to SQLite. The original files stay on this device. Auto-sync starts off.'**
+  String get replicaLocalReview;
+
+  /// No description provided for @replicaSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose initial data'**
+  String get replicaSource;
+
+  /// No description provided for @backupIncrementalFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Incremental backup failed. Turn off Incremental backup and create a full backup first. Then check the data and linked images.'**
+  String get backupIncrementalFailed;
+
   /// No description provided for @replicaImages.
   ///
   /// In en, this message translates to:

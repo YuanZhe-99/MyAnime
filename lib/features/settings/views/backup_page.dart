@@ -88,9 +88,15 @@ class _BackupPageState extends State<BackupPage> {
       );
       await _load();
     } else {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.backupFailed)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            BackupService.incremental
+                ? l10n.backupIncrementalFailed
+                : l10n.backupFailed,
+          ),
+        ),
+      );
     }
   }
 

@@ -114,6 +114,8 @@ Available on **Windows, macOS, and Android `full` builds** via **Manage › Down
 4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
 5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
 
+After a preview error, retry on the source page or choose this device. If local data changes, refresh the preview and confirm again. Wait on the review page if another operation is running. For unresolved file sync conflicts or unconfirmed uploads, use **Sync now** on the original account and folder. If publication or the local switch is interrupted, keep the folder intact and check for an existing library before continuing.
+
 On Nextcloud, keep the original folder and retry **Check server** once other uploads finish if you see HTTP 423. The app can create missing folders within your chosen path. See [v2 synchronization and recovery](sync.md) before switching. For legacy file sync, continue with these steps.
 
 1. Enter your WebDAV server URL (HTTPS recommended, e.g. Nextcloud, OpenList/AList, Synology, or Koofr), username, and app password, review and accept the per-device data-transfer notice, and tap **Test connection**.
@@ -121,6 +123,8 @@ On Nextcloud, keep the original folder and retry **Check server** once other upl
 3. **Conflict safety**: Sync merges `anime_data.json` record-by-record using three-way merge and never silently overwrites two-sided edits. If two devices edit the same anime before syncing, MyAnime!!!!! surfaces a conflict notice in Settings/WebDAV so you can compare both versions (or merge fields) manually. Secondary modules (`recommendations.json`, `playback_progress.json`, `profile.json`, `media_sources.json`) merge automatically without conflicts.
 
 ### Local Backups, ZIP/Markdown Export & `.myanimeitem` Sharing
+
+If an incremental backup fails, turn off **Incremental backup** and choose **Create backup** to save a full copy. Check your data and referenced images before enabling incremental backups again.
 - Turn on **Incremental backup** to record changes in local history. Keep the whole `backups/timeline-v3/` directory when moving the archive. Older apps can still read your existing full backups.
 - **Local backups (`Settings › Data › Backup & Restore`)**: Automatic daily backups store deduplicated image blobs (`backups/blobs/`) with configurable retention (3–90 days or forever). Restoring a backup validates all JSON payloads first and **automatically turns off WebDAV auto-sync before writing** so an older backup never accidentally deletes newer records on your other devices; on legacy sync, you can then choose whether to **Force upload** the restored state to WebDAV.
 - **ZIP & Markdown (`Settings › Data`)**: Export or import a full portable `.zip` archive of all synced modules and cover/avatar images, or export an LLM-friendly **Markdown** watch history sorted by premiere date.

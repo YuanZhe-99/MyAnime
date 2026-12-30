@@ -13,6 +13,8 @@ import 'package:myapps_data/myapps_data.dart'
         MyAppsWebDavDisconnect;
 
 import '../../features/anime/models/anime.dart';
+import '../../features/anime/services/metadata_update_service.dart';
+import '../../app/flavor.dart';
 import '../../l10n/app_localizations.dart';
 import '../services/auto_sync_service.dart';
 import '../utils/adaptive_layout.dart';
@@ -559,6 +561,9 @@ class _WebDAVConfigPageState extends State<WebDAVConfigPage> {
                         onReview: _saveConfig,
                       ),
                     MyAppsReplicaPanel(
+                      pauseForPreview: AppFlavor.isFull
+                          ? MetadataUpdateService.instance.pauseForPreview
+                          : null,
                       workspace: animeWorkspace,
                       configured: _isConfigured,
                       busy: _testing || _syncing,
@@ -570,6 +575,23 @@ class _WebDAVConfigPageState extends State<WebDAVConfigPage> {
                         service.notifyLocalDataChangedNow();
                         if (mounted) await _loadConfig();
                       },
+                      setupLabels: (
+                        verify: l10n.replicaVerify,
+                        publish: l10n.replicaPublish,
+                        install: l10n.replicaInstall,
+                        refresh: l10n.replicaRefresh,
+                        recheck: l10n.replicaRecheck,
+                        busy: l10n.replicaBusy,
+                        legacyConflict: l10n.replicaLegacyConflict,
+                        legacyUncertain: l10n.replicaLegacyUncertain,
+                        localChanged: l10n.replicaLocalChanged,
+                        remoteChanged: l10n.replicaRemoteChanged,
+                        legacyBusy: l10n.replicaLegacyBusy,
+                        legacyEmpty: l10n.replicaLegacyEmpty,
+                        reconcile: l10n.replicaReconcile,
+                        localReview: l10n.replicaLocalReview,
+                        source: l10n.replicaSource,
+                      ),
                       errorLabels: (
                         address: l10n.replicaAddress,
                         locked: l10n.replicaLocked,

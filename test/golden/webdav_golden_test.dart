@@ -9,12 +9,17 @@
 //   flutter test --dart-define=GOLDEN_RECORD=true test/golden/webdav_golden_test.dart  (record)
 // (must be literally `true` — bool.fromEnvironment treats `1` as false, so the
 // run silently stays in verify mode.)
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
+import 'package:my_anime/app/flavor.dart';
+import 'package:my_anime/features/anime/services/metadata_update_service.dart';
+import 'package:my_anime/features/anime/models/anime.dart'
+    show AnimeExternalMeta;
 import 'package:my_anime/features/anime/services/anime_storage.dart';
 import 'package:my_anime/features/profile/services/profile_store.dart';
 import 'package:my_anime/shared/views/webdav_config_page.dart';
@@ -31,6 +36,8 @@ import 'package:myapps_data/myapps_data.dart'
         Replica,
         ReplicaTimeline,
         ReplicaSource,
+        ReplicaSetupException,
+        ReplicaSetupIssue,
         ReplicaActivation,
         MyAppsWebDavSyncActions;
 import 'package:my_anime/shared/services/import_export_service.dart';
@@ -204,124 +211,268 @@ void main() {
     },
   );
 
-  // Keep the application's singleton write queue on one test clock across locales.
-  testWidgets(
-    'open v2 wizard and activate an isolated library for each locale',
-    (tester) async {
-      for (final locale in AppLocalizations.supportedLocales) {
-        final labels = await AppLocalizations.delegate.load(locale);
-        final sb = (await tester.runAsync(newSandbox))!;
-        addTearDown(() => sb.dir.delete(recursive: true));
+  test(
+    'a metadata save during review is detected even with the same modifiedAt',
+    () async {
+      final sb = await newSandbox();
+      addTearDown(() => sb.dir.delete(recursive: true));
+      addTearDown(animeWorkspace.close);
+      const stamp = '2026-01-01T00:00:00Z';
+      await sb.writeLocalData(_animeData([_anime('one', 'Fixture', stamp)]));
+      await zone(sb, () async {
+        final config = _config();
+        await animeWorkspace.inspect(config, authorized: WebDavPrivacy.allowed);
+        final draft = await animeWorkspace.prepare(
+          config,
+          ReplicaSource.local,
+          authorized: WebDavPrivacy.allowed,
+        );
         try {
-          tester.view.devicePixelRatio = 1;
-          tester.view.physicalSize = const Size(320, 780);
-          addTearDown(tester.view.reset);
-          await tester.runAsync(() => WebDAVService.saveConfig(_config()));
-          await zone(sb, () async {
-            await tester.pumpWidget(
-              MaterialApp(
-                locale: locale,
-                localizationsDelegates: AppLocalizations.localizationsDelegates,
-                supportedLocales: AppLocalizations.supportedLocales,
-                builder: (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(textScaler: const TextScaler.linear(1.6)),
-                  child: child!,
-                ),
-                home: const WebDAVConfigPage(),
+          expect(
+            await AnimeStorage.patchExternalMeta({
+              'one': const AnimeExternalMeta(
+                titleEn: 'Updated by the metadata service',
               ),
-            );
-            Future<void> waitFor(Finder finder) async {
-              for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
-                await tester.runAsync(
-                  () => Future<void>.delayed(const Duration(milliseconds: 10)),
-                );
-                await tester.pump(const Duration(milliseconds: 40));
-              }
-              expect(
-                finder,
-                findsWidgets,
-                reason: tester
-                    .widgetList<Text>(find.byType(Text))
-                    .map((t) => t.data)
-                    .join(' '),
-              );
-              await tester.pump(const Duration(milliseconds: 450));
-            }
-
-            Future<void> press(String key) async {
-              final button = find.byKey(ValueKey(key));
-              await waitFor(button);
-              await tester.ensureVisible(button);
-              await tester.pump();
-              await tester.tap(button);
-              await tester.pump();
-            }
-
-            await press('replica-open');
-            expect(sb.recorder.exchanges, isEmpty);
-            sb.server.injectFault(
-              (method, path) => method == 'PUT' && path.contains('/v2/probe-'),
-              () => StreamedResponse(
-                Stream.value(utf8.encode('private response body')),
-                423,
-              ),
-            );
-            await press('replica-next');
-            await waitFor(
-              find.text(
-                '${labels.replicaCheck} · PUT · HTTP 423\n${labels.replicaLocked}',
-              ),
-            );
-            expect(find.textContaining('private response body'), findsNothing);
-            expect(sb.server.files, isEmpty);
-            expect(animeWorkspace.state.value, isNull);
-            sb.server.clearFaults();
-            await press('replica-next');
-            await press('replica-local');
-            await waitFor(find.text(labels.replicaInitialize));
-            expect(
-              sb.server.files.containsKey(sb.remote('v2/ROOT.json')),
-              isFalse,
-            );
-            await press('replica-next');
-            await waitFor(find.text(labels.replicaReady));
-            expect(animeWorkspace.state.value?.dataset, isNotNull);
-            final actions = find.byType(MyAppsWebDavSyncActions);
-            await tester.scrollUntilVisible(
-              actions,
-              240,
-              scrollable: find.byType(Scrollable).first,
-            );
-            await tester.pump();
-            expect(
-              tester.widget<MyAppsWebDavSyncActions>(actions).allowForce,
-              isFalse,
-            );
-            expect(find.text(labels.settingsWebDAVForceUpload), findsNothing);
-            expect(find.text(labels.settingsWebDAVForceDownload), findsNothing);
-            await tester.pumpWidget(const SizedBox.shrink());
-            await tester.pump(const Duration(seconds: 1));
-            expect(tester.takeException(), isNull);
-          });
-        } finally {
-          var closed = false;
-          final closing = animeWorkspace.close().whenComplete(
-            () => closed = true,
+            }),
+            isTrue,
           );
-          for (var turn = 0; turn < 150 && !closed; turn++) {
-            await tester.runAsync(
-              () => Future<void>.delayed(const Duration(milliseconds: 10)),
-            );
-            await tester.pump(const Duration(milliseconds: 20));
-          }
-          expect(closed, isTrue);
-          await closing;
+          expect(
+            (await AnimeStorage.load()).animes.single.modifiedAt,
+            DateTime.parse(stamp),
+          );
+          await expectLater(
+            draft.activate(),
+            throwsA(
+              isA<ReplicaSetupException>()
+                  .having(
+                    (e) => e.issue,
+                    'reason',
+                    ReplicaSetupIssue.localChanged,
+                  )
+                  .having((e) => e.module, 'module', animeModuleId),
+            ),
+          );
+          expect(sb.server.files, isEmpty);
+          expect(animeWorkspace.state.value, isNull);
+        } finally {
+          await draft.dispose();
         }
-      }
+        final latest = await animeWorkspace.prepare(
+          config,
+          ReplicaSource.local,
+          authorized: WebDavPrivacy.allowed,
+        );
+        try {
+          await latest.activate();
+          expect(
+            (await AnimeStorage.load()).animes.single.externalMeta?.titleEn,
+            'Updated by the metadata service',
+          );
+        } finally {
+          await latest.dispose();
+        }
+      });
     },
   );
+
+  test(
+    'metadata resumes after the last preview and stays stopped if disabled',
+    () async {
+      final sb = await newSandbox();
+      addTearDown(() => sb.dir.delete(recursive: true));
+      final service = MetadataUpdateService.instance;
+      addTearDown(service.stop);
+      final timers = <Timer>[];
+      await runZoned(
+        () async {
+          await service.start();
+          expect(
+            timers.where((t) => t.isActive),
+            hasLength(AppFlavor.isFull ? 1 : 0),
+          );
+          final first = await service.pauseForPreview();
+          final second = await service.pauseForPreview();
+          expect(timers.where((t) => t.isActive), isEmpty);
+          first();
+          first();
+          expect(timers.where((t) => t.isActive), isEmpty);
+          second();
+          expect(
+            timers.where((t) => t.isActive),
+            hasLength(AppFlavor.isFull ? 1 : 0),
+          );
+          final last = await service.pauseForPreview();
+          await service.stop();
+          last();
+          expect(timers.where((t) => t.isActive), isEmpty);
+        },
+        zoneSpecification: ZoneSpecification(
+          createTimer: (self, parent, zone, duration, callback) {
+            // Keep scheduled network work inert even on a slow test host.
+            if (duration.inSeconds != 3 && duration.inSeconds != 5) {
+              return parent.createTimer(zone, duration, callback);
+            }
+            final timer = parent.createTimer(
+              zone,
+              const Duration(hours: 1),
+              callback,
+            );
+            timers.add(timer);
+            return timer;
+          },
+        ),
+      );
+    },
+  );
+
+  // Keep the application's singleton write queue on one test clock across locales.
+  testWidgets('open v2 wizard and activate an isolated library for each locale', (
+    tester,
+  ) async {
+    for (final locale in AppLocalizations.supportedLocales) {
+      final labels = await AppLocalizations.delegate.load(locale);
+      final sb = (await tester.runAsync(newSandbox))!;
+      addTearDown(() => sb.dir.delete(recursive: true));
+      try {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 780);
+        addTearDown(tester.view.reset);
+        await tester.runAsync(() => WebDAVService.saveConfig(_config()));
+        await zone(sb, () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              locale: locale,
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.6)),
+                child: child!,
+              ),
+              home: const WebDAVConfigPage(),
+            ),
+          );
+          Future<void> waitFor(Finder finder) async {
+            for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 10)),
+              );
+              await tester.pump(const Duration(milliseconds: 40));
+            }
+            expect(
+              finder,
+              findsWidgets,
+              reason: tester
+                  .widgetList<Text>(find.byType(Text))
+                  .map((t) => t.data)
+                  .join(' '),
+            );
+            await tester.pump(const Duration(milliseconds: 450));
+          }
+
+          Future<void> press(String key) async {
+            final button = find.byKey(ValueKey(key));
+            await waitFor(button);
+            await tester.ensureVisible(button);
+            await tester.pump();
+            await tester.tap(button);
+            await tester.pump();
+          }
+
+          await press('replica-open');
+          expect(sb.recorder.exchanges, isEmpty);
+          sb.server.injectFault(
+            (method, path) => method == 'PUT' && path.contains('/v2/probe-'),
+            () => StreamedResponse(
+              Stream.value(utf8.encode('private response body')),
+              423,
+            ),
+          );
+          await press('replica-next');
+          await waitFor(
+            find.text(
+              '${labels.replicaCheck} · PUT · HTTP 423\n${labels.replicaLocked}',
+            ),
+          );
+          expect(find.textContaining('private response body'), findsNothing);
+          expect(sb.server.files, isEmpty);
+          expect(animeWorkspace.state.value, isNull);
+          sb.server.clearFaults();
+          await press('replica-next');
+          await press('replica-legacy');
+          await waitFor(find.textContaining(labels.replicaLegacyEmpty));
+          expect(find.byKey(const ValueKey('replica-local')), findsOneWidget);
+          final probeCount = sb.recorder.exchanges
+              .where((e) => e.path.contains('/probe-'))
+              .length;
+          await press('replica-local');
+          await waitFor(find.text(labels.replicaInitialize));
+          await tester.runAsync(
+            () => sb.writeLocalData(
+              _animeData([_anime('edited', 'Updated', '2026-01-01T00:00:00Z')]),
+            ),
+          );
+          await press('replica-next');
+          await waitFor(find.textContaining(labels.replicaLocalChanged));
+          expect(find.text(labels.replicaRefresh), findsOneWidget);
+          expect(find.text('3 / 3'), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('replica-change-source')),
+            findsOneWidget,
+          );
+          expect(find.byKey(const ValueKey('replica-local')), findsNothing);
+          expect(animeWorkspace.state.value, isNull);
+          expect(sb.server.files, isEmpty);
+          await press('replica-next');
+          expect(find.text('3 / 3'), findsOneWidget);
+          await waitFor(find.text(labels.replicaInitialize));
+          expect(
+            sb.server.files.containsKey(sb.remote('v2/ROOT.json')),
+            isFalse,
+          );
+          await press('replica-next');
+          await waitFor(find.text(labels.replicaReady));
+          expect(
+            sb.recorder.exchanges
+                .where((e) => e.path.contains('/probe-'))
+                .length,
+            probeCount,
+          );
+          expect(animeWorkspace.state.value?.dataset, isNotNull);
+          final actions = find.byType(MyAppsWebDavSyncActions);
+          await tester.scrollUntilVisible(
+            actions,
+            240,
+            scrollable: find.byType(Scrollable).first,
+          );
+          await tester.pump();
+          expect(
+            tester.widget<MyAppsWebDavSyncActions>(actions).allowForce,
+            isFalse,
+          );
+          expect(find.text(labels.settingsWebDAVForceUpload), findsNothing);
+          expect(find.text(labels.settingsWebDAVForceDownload), findsNothing);
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump(const Duration(seconds: 1));
+          expect(tester.takeException(), isNull);
+        });
+      } finally {
+        var closed = false;
+        final closing = animeWorkspace.close().whenComplete(
+          () => closed = true,
+        );
+        for (var turn = 0; turn < 150 && !closed; turn++) {
+          await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 10)),
+          );
+          await tester.pump(const Duration(milliseconds: 20));
+        }
+        expect(closed, isTrue);
+        await closing;
+      }
+    }
+  });
 
   test(
     'v2 candidate preserves all five modules and rejects SMB secrets',

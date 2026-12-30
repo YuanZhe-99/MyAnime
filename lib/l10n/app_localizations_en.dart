@@ -1698,6 +1698,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String get replicaWorking => 'Processing data…';
 
   @override
+  String get replicaVerify => 'Checking local data';
+
+  @override
+  String get replicaPublish => 'Uploading and verifying the library';
+
+  @override
+  String get replicaInstall => 'Switching local storage';
+
+  @override
+  String get replicaRefresh => 'Refresh preview';
+
+  @override
+  String get replicaRecheck => 'Check for an existing library';
+
+  @override
+  String get replicaBusy =>
+      'Another operation is running. Your preview and choices are saved here. Try again when it finishes.';
+
+  @override
+  String get replicaLegacyConflict =>
+      'There are unresolved changes from file sync. Close setup, choose Sync now and review each conflict.';
+
+  @override
+  String get replicaLegacyUncertain =>
+      'A previous upload is unconfirmed. Close setup and use Sync now on the original account and folder to check it.';
+
+  @override
+  String get replicaLocalChanged =>
+      'Local data changed after the preview. Refresh the preview and review the updated data before confirming.';
+
+  @override
+  String get replicaRemoteChanged =>
+      'The cloud library changed. Check the same folder again and review the latest version.';
+
+  @override
+  String get replicaLegacyBusy =>
+      'The old cloud folder is locked. Let the old client finish syncing, then preview it again.';
+
+  @override
+  String get replicaLegacyEmpty =>
+      'No old data was found here. Check the folder, or use this device if it has everything you need.';
+
+  @override
+  String get replicaReconcile =>
+      'The server may already have registered the library. Keep the folder intact. Check again to join it if present.';
+
+  @override
+  String get replicaLocalReview =>
+      'Confirm to upload these records and images to the folder shown above and switch this device to SQLite. The original files stay on this device. Auto-sync starts off.';
+
+  @override
+  String get replicaSource => 'Choose initial data';
+
+  @override
+  String get backupIncrementalFailed =>
+      'Incremental backup failed. Turn off Incremental backup and create a full backup first. Then check the data and linked images.';
+
+  @override
   String get replicaImages => 'Images';
 
   @override

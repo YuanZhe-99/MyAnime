@@ -1615,6 +1615,63 @@ class AppLocalizationsJa extends AppLocalizations {
   String get replicaWorking => 'データを処理中…';
 
   @override
+  String get replicaVerify => '端末のデータを確認中';
+
+  @override
+  String get replicaPublish => 'ライブラリをアップロードして検証中';
+
+  @override
+  String get replicaInstall => '端末の保存先を切り替え中';
+
+  @override
+  String get replicaRefresh => 'プレビューを更新';
+
+  @override
+  String get replicaRecheck => '登録済みのライブラリを確認';
+
+  @override
+  String get replicaBusy => '別の処理が実行中です。プレビューと選択内容はこの画面に残ります。完了後にもう一度確定してください。';
+
+  @override
+  String get replicaLegacyConflict =>
+      '旧版の同期で未解決の競合があります。設定を閉じて「今すぐ同期」を選び、各競合を確認してください。';
+
+  @override
+  String get replicaLegacyUncertain =>
+      '以前のアップロード結果を確認できていません。設定を閉じて元のアカウントとフォルダーで「今すぐ同期」を実行してください。';
+
+  @override
+  String get replicaLocalChanged =>
+      'プレビュー後に端末のデータが変更されました。プレビューを更新し、内容を確認してから確定してください。';
+
+  @override
+  String get replicaRemoteChanged =>
+      'クラウドのライブラリが変更されました。元のフォルダーを再確認し、最新版を確認してください。';
+
+  @override
+  String get replicaLegacyBusy =>
+      '旧版のクラウドフォルダーがロックされています。旧端末の同期が終わったら再度プレビューしてください。';
+
+  @override
+  String get replicaLegacyEmpty =>
+      '旧版のデータが見つかりません。フォルダーを確認するか、必要なデータがすべてある場合はこの端末を選んでください。';
+
+  @override
+  String get replicaReconcile =>
+      'すでにサーバーに登録された可能性があります。フォルダーを残して再確認し、登録済みの場合はそのライブラリに参加してください。';
+
+  @override
+  String get replicaLocalReview =>
+      '確定すると表示されたフォルダーにこれらの記録と画像をアップロードし、この端末を SQLite に切り替えます。元のファイルは残り、自動同期はオフになります。';
+
+  @override
+  String get replicaSource => '初期データを選択';
+
+  @override
+  String get backupIncrementalFailed =>
+      '増分バックアップに失敗しました。「増分バックアップ」をオフにしてフルバックアップを作成し、記録と参照画像を確認してください。';
+
+  @override
   String get replicaImages => '画像';
 
   @override

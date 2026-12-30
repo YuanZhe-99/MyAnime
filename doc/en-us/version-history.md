@@ -2,6 +2,10 @@
 
 Release-by-release summary of MyAnime!!!!!. Useful for understanding *why* a behavior exists before changing it — several entries record deliberate safety fixes that look like quirks otherwise.
 
+## 2.1.12 — WebDAV preview and confirmation recovery (2026-12-30)
+
+The full app finishes ongoing background metadata work and pauses scheduled updates during [WebDAV v2 review](sync.md). If data changes, refresh the preview and confirm again. The wizard now distinguishes local checks, publication and the final storage switch, and explains how to resume after an interruption. The backup page also explains how to save a full copy if incremental backup fails.
+
 ## 2.1.11 — Nextcloud WebDAV v2 fix (2026-12-30)
 
 [Check server](sync.md) handles temporary Nextcloud locks and missing parent folders in custom paths. Setup and sync allow time for Nextcloud to issue a new ETag before replacing a file. Failures show the step, HTTP status when available and what to check. Retry with the original folder. Existing libraries and local files stay in place.
