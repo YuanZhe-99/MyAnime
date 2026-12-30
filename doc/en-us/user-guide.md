@@ -114,7 +114,7 @@ Available on **Windows, macOS, and Android `full` builds** via **Manage › Down
 4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
 5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
 
-See [v2 synchronization and recovery](sync.md) before switching. For legacy file sync, continue with these steps.
+On Nextcloud, keep the original folder and retry **Check server** once other uploads finish if you see HTTP 423. The app can create missing folders within your chosen path. See [v2 synchronization and recovery](sync.md) before switching. For legacy file sync, continue with these steps.
 
 1. Enter your WebDAV server URL (HTTPS recommended, e.g. Nextcloud, OpenList/AList, Synology, or Koofr), username, and app password, review and accept the per-device data-transfer notice, and tap **Test connection**.
 2. Turn on **Auto-sync** (syncs on launch, resume, 30 s after edits, and every 15 minutes while open) or run **Sync now**.

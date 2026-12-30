@@ -8,6 +8,8 @@
 4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
 5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
 
+For Nextcloud, copy the WebDAV address from Files settings and keep the same account and folder. The check handles temporary file locks and creates missing parents in the configured path. Before replacing a file, the app allows a second for Nextcloud to change its ETag. Idle checks still use one request. If HTTP 423 persists, let other uploads finish and retry **Check server**. For HTTP 401 or 403 check the app password and folder permissions. Keep `v2/` intact. Share only the failed step, method and status when reporting errors.
+
 ## Synchronization and recovery
 
 `animeWorkspace` stores registered modules in `.replica-v2/active/replica.sqlite`. Each commit updates records, history and pending state together. Scheduled and manual sync check `CURRENT.json` and transfer missing packs and images. After a lost response the next session checks the publication receipt. **Review differences** lets you choose each conflicting value. Unresolved conflicts block publication. Packs are limited to 64 MiB both compressed and expanded. Budget space for local history and remote objects.

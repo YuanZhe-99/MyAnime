@@ -19,7 +19,7 @@
 | `lib/shared/providers` | 基于 `AnimeStorage` 持久化的设备本地 `AppSettings` 状态与 `AppSettingsNotifier` | `AppSettings`, `AppSettingsNotifier` |
 | `lib/shared/services` | 共享引擎门面（`WebDAVService`、`BackupService`、`ImportExportService`、`AutoSyncService`、`HomeWidgetService`）、`.myanimeitem` 与 PNG 分享卡导出、重复项合并、每日提醒、桌面托盘与 Shelf 本地 HTTP API | `WebDAVService`, `AutoSyncService`, `BackupService`, `ImportExportService`, `HomeWidgetService`, `ShareService`, `FileOpenService`, `DuplicateService`, `ReminderService`, `LocalApiServer`, `TrayService` |
 | `lib/shared/utils` | 形状感知自适应分栏与列容量计算、JST 时间工具、日历尺寸计算、OpenCC 繁简转换、季标签序号解析、播放时钟格式化及跟随主题协调的状态颜色 | `canSplitLayout`, `useNavigationRail`, `listColumnCount`, `navBarAwarePadding`, `dataSettingsMaxWidth`, `useDetailTwoPane`, `JstTime`, `ChineseConvert`, `seasonOrdinal`, `StatusColors` |
-| `lib/shared/views` | WebDAV 连接配置、设备级隐私确认、待同步修改与重试时间、实时同步进度、强制上传／下载确认和手动冲突审阅 | `WebDAVConfigPage`, `MyAppsReplicaPanel` |
+| `lib/shared/views` | WebDAV 连接配置、本地化的服务器检查错误提示、设备级隐私确认、待同步修改与重试时间、实时同步进度、强制上传／下载确认和手动冲突审阅 | `WebDAVConfigPage`, `MyAppsReplicaPanel`, `ReplicaErrorLabels` |
 | `lib/shared/widgets` | `ShellScaffold` 导航外壳（Expressive 紧凑悬浮栏、Material 3 底栏、侧边导航栏）、虚拟化多列行构建器、长按操作面板、删除确认、重复检查页与合集导入流程 | `ShellScaffold`, `adaptiveTileRow`, `adaptiveTileRows`, `showAnimeActionsSheet`, `confirmDelete`, `DuplicateCheckPage`, `showImportBundleFlow` |
 | `lib/l10n` | 四语言 ARB 本地化资源目录（`app_en.arb`、`app_zh.arb`、`app_zh_TW.arb`、`app_ja.arb`）及生成的 Flutter `AppLocalizations` | `AppLocalizations` |
 | `packages/myapps_data` | WebDAV 锁、心跳和事务日志、v2 备份包、增量恢复点、ZIP 传输、自动同步、状态和端点隐私提醒 | `SyncEngine`, `BackupEngine`, `ModuleTimeline`, `MyAppsBackupTimeline`, `ZipTransfer`, `AutoSyncScheduler`, `MyAppsWebDavStatus` |

@@ -46,7 +46,7 @@
 | Component | Version | Source of Truth |
 |---|---|---|
 | Dart SDK / CI Flutter | `^3.11.3` / `3.50.4` | `pubspec.yaml` / `.github/workflows/build.yml` |
-| `myapps_data` | `v1.4.0` | `packages/myapps_data` submodule |
+| `myapps_data` | `v1.4.1` | `packages/myapps_data` submodule |
 | `myapps_ui` (`myapps_ui`, `myapps_adaptive`, `myapps_profile`) | `v0.1.9` | `packages/myapps_ui` submodule |
 | `myapps_ai` (system AI, `llama.cpp`, online sources) | `v0.6.6` | `packages/myapps_ai` submodule |
 | `myapps_widget` (`myapps_widget`, `myapps_widget_ui`) | `v0.2.1` | `packages/myapps_widget` submodule |

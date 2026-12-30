@@ -1572,6 +1572,27 @@ class AppLocalizationsJa extends AppLocalizations {
   String get replicaFailure => '完了できませんでした。接続と空き容量を確認して再試行してください。';
 
   @override
+  String get replicaAddress =>
+      'WebDAV のアドレスとフォルダーを確認してください。Nextcloud では「ファイル」の設定から WebDAV アドレスをコピーしてください。';
+
+  @override
+  String get replicaLocked =>
+      'サーバーがファイルをロックしています。他のアップロードが終わってから同じフォルダーで再試行してください。';
+
+  @override
+  String get replicaLimited => 'サーバーがリクエスト数を制限しています。数分待ってから再試行してください。';
+
+  @override
+  String get replicaQuota => 'サーバーの空き容量が不足しています。アカウントの容量制限を確認してください。';
+
+  @override
+  String get replicaServer => 'WebDAV リクエストに失敗しました。サーバーとプロキシの設定を確認してください。';
+
+  @override
+  String get replicaNetwork =>
+      'サーバーに接続できません。ネットワーク、WebDAV アドレス、HTTPS 証明書を確認してください。';
+
+  @override
   String get replicaUnsupported =>
       '同時書き込みテストに失敗しました。排他作成と強い ETag に対応した WebDAV サーバーをご利用ください。';
 

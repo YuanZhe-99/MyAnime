@@ -2912,6 +2912,42 @@ abstract class AppLocalizations {
   /// **'Could not finish. Check connectivity and available storage, then try again.'**
   String get replicaFailure;
 
+  /// No description provided for @replicaAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the WebDAV address and folder. For Nextcloud, copy the WebDAV address from Files settings.'**
+  String get replicaAddress;
+
+  /// No description provided for @replicaLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'The server has locked the file. Let other uploads finish, then try again in the same folder.'**
+  String get replicaLocked;
+
+  /// No description provided for @replicaLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is limiting requests. Wait a few minutes and try again.'**
+  String get replicaLimited;
+
+  /// No description provided for @replicaQuota.
+  ///
+  /// In en, this message translates to:
+  /// **'The server is out of space. Check your account quota before trying again.'**
+  String get replicaQuota;
+
+  /// No description provided for @replicaServer.
+  ///
+  /// In en, this message translates to:
+  /// **'The WebDAV request failed. Check the server and proxy settings, then try again.'**
+  String get replicaServer;
+
+  /// No description provided for @replicaNetwork.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not reach the server. Check your network, the WebDAV address and the HTTPS certificate.'**
+  String get replicaNetwork;
+
   /// No description provided for @replicaUnsupported.
   ///
   /// In en, this message translates to:

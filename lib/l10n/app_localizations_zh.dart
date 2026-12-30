@@ -1556,6 +1556,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get replicaFailure => '操作未完成。请检查网络和可用空间后重试。';
 
   @override
+  String get replicaAddress =>
+      '请检查 WebDAV 地址和目录。使用 Nextcloud 时，请从“文件”设置复制 WebDAV 地址。';
+
+  @override
+  String get replicaLocked => '服务器暂时锁定了文件。请等其他上传结束后，在原目录重试。';
+
+  @override
+  String get replicaLimited => '服务器正在限制请求频率，请稍等几分钟再试。';
+
+  @override
+  String get replicaQuota => '云端空间不足，请检查账号的存储配额后重试。';
+
+  @override
+  String get replicaServer => 'WebDAV 请求失败，请检查服务器和代理设置后重试。';
+
+  @override
+  String get replicaNetwork => '无法连接服务器，请检查网络、WebDAV 地址和 HTTPS 证书。';
+
+  @override
   String get replicaUnsupported =>
       '服务器未通过并发写入测试。请使用支持排他创建和强 ETag 的 WebDAV 服务器。';
 
@@ -4227,6 +4246,25 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get replicaFailure => '操作未完成。請檢查網路及可用空間後重試。';
+
+  @override
+  String get replicaAddress =>
+      '請檢查 WebDAV 位址和資料夾。使用 Nextcloud 時，請從「檔案」設定複製 WebDAV 位址。';
+
+  @override
+  String get replicaLocked => '伺服器暫時鎖定了檔案。請等其他上傳完成後，在原資料夾重試。';
+
+  @override
+  String get replicaLimited => '伺服器正在限制請求頻率，請稍等幾分鐘再試。';
+
+  @override
+  String get replicaQuota => '雲端空間不足，請檢查帳號的儲存配額後重試。';
+
+  @override
+  String get replicaServer => 'WebDAV 請求失敗，請檢查伺服器和代理伺服器設定後重試。';
+
+  @override
+  String get replicaNetwork => '無法連線至伺服器，請檢查網路、WebDAV 位址和 HTTPS 憑證。';
 
   @override
   String get replicaUnsupported =>

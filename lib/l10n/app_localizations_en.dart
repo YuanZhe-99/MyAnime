@@ -1651,6 +1651,30 @@ class AppLocalizationsEn extends AppLocalizations {
       'Could not finish. Check connectivity and available storage, then try again.';
 
   @override
+  String get replicaAddress =>
+      'Check the WebDAV address and folder. For Nextcloud, copy the WebDAV address from Files settings.';
+
+  @override
+  String get replicaLocked =>
+      'The server has locked the file. Let other uploads finish, then try again in the same folder.';
+
+  @override
+  String get replicaLimited =>
+      'The server is limiting requests. Wait a few minutes and try again.';
+
+  @override
+  String get replicaQuota =>
+      'The server is out of space. Check your account quota before trying again.';
+
+  @override
+  String get replicaServer =>
+      'The WebDAV request failed. Check the server and proxy settings, then try again.';
+
+  @override
+  String get replicaNetwork =>
+      'Could not reach the server. Check your network, the WebDAV address and the HTTPS certificate.';
+
+  @override
   String get replicaUnsupported =>
       'The server failed the concurrent write test. Use a WebDAV server that supports exclusive creation and strong ETags.';
 

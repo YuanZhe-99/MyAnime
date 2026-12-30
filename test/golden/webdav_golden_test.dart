@@ -19,6 +19,7 @@ import 'package:my_anime/features/anime/services/anime_storage.dart';
 import 'package:my_anime/features/profile/services/profile_store.dart';
 import 'package:my_anime/shared/views/webdav_config_page.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' show StreamedResponse;
 import 'package:http/src/client.dart' show runWithClient;
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -260,6 +261,23 @@ void main() {
 
             await press('replica-open');
             expect(sb.recorder.exchanges, isEmpty);
+            sb.server.injectFault(
+              (method, path) => method == 'PUT' && path.contains('/v2/probe-'),
+              () => StreamedResponse(
+                Stream.value(utf8.encode('private response body')),
+                423,
+              ),
+            );
+            await press('replica-next');
+            await waitFor(
+              find.text(
+                '${labels.replicaCheck} · PUT · HTTP 423\n${labels.replicaLocked}',
+              ),
+            );
+            expect(find.textContaining('private response body'), findsNothing);
+            expect(sb.server.files, isEmpty);
+            expect(animeWorkspace.state.value, isNull);
+            sb.server.clearFaults();
             await press('replica-next');
             await press('replica-local');
             await waitFor(find.text(labels.replicaInitialize));
