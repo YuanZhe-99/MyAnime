@@ -1345,26 +1345,6 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get settingsWebDAVForceUpload => '強制アップロード';
-
-  @override
-  String get settingsWebDAVForceDownload => '強制ダウンロード';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmTitle => '強制アップロードしますか？';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmBody =>
-      'リモートのデータと画像をローカルの内容で上書きします。前回の同期以降のリモートの変更は失われます。';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmTitle => '強制ダウンロードしますか？';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmBody =>
-      'ローカルのデータと画像をリモートの内容で置き換えます。前回の同期以降のローカルの変更は失われます。';
-
-  @override
   String get syncPhaseConnecting => '接続中…';
 
   @override
@@ -1400,13 +1380,6 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupSubtitle => 'ローカルバックアップと復元ポイント';
-
-  @override
-  String get backupIncremental => '増分バックアップ';
-
-  @override
-  String get backupIncrementalHelp =>
-      '変更内容と使用中の画像を保存します。timeline-v3 フォルダーは丸ごと保管してください。旧バージョンではこれらの復元ポイントを開けません。';
 
   @override
   String get backupCreate => 'バックアップを作成';
@@ -1454,7 +1427,8 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get backupDeleteConfirm => 'このバックアップを削除しますか？この操作は取り消せません。';
+  String get backupDeleteConfirm =>
+      'このバックアップを完全に削除しますか？後のバックアップに必要なデータは次のバックアップに統合されます。他の時点には引き続き復元できます。';
 
   @override
   String get backupRestoreModules => '復元するモジュールを選択';
@@ -1463,20 +1437,17 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupSelectAll => 'すべて選択';
 
   @override
-  String get backupFailed => 'バックアップに失敗しました';
+  String get backupFailed => 'バックアップに失敗しました。空き容量、記録、参照画像を確認して、もう一度お試しください。';
 
   @override
   String get backupAutoBackupDesc => '1日1回自動でバックアップを作成します';
 
   @override
   String get backupLocalOnlyNote =>
-      '復元ポイントはこの端末のみに保存されます。WebDAV は現在のデータだけを同期します。';
+      'バックアップはこの端末にのみ保存されます。変更分だけを保存し、残っている任意の時点に復元できます。';
 
   @override
   String get backupLatest => '最新のバックアップ';
-
-  @override
-  String get backupFull => 'フルバックアップ';
 
   @override
   String get backupProtection => '復元前の保護用バックアップ';
@@ -1493,52 +1464,55 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupRestoreWarning => '復元すると自動同期が一時停止します。内容を確認してから再開してください。';
 
   @override
-  String get replicaTitle => 'WebDAV v2 · 差分同期';
+  String get replicaTitle => '同期設定';
 
   @override
-  String get replicaIntro => '変更したレコードと画像のみを同期します。切り替える前にサーバーを確認します。';
+  String get replicaIntro => '初回の同期前にサーバーとデータを確認してください。';
 
   @override
-  String get replicaConfigure => '元のフォルダーを変更せずに WebDAV 接続を保存してください。';
+  String get replicaConfigure => '先に WebDAV の接続情報を保存してください。';
 
   @override
-  String get replicaStart => 'v2 を設定';
+  String get replicaResume => '前回の同期を完了';
+
+  @override
+  String get replicaStart => '同期を設定';
 
   @override
   String get replicaCheck => 'サーバーを確認';
 
   @override
   String get replicaDisclosure =>
-      '下の場所で一時ファイルを使って検査します。確定後、この端末は SQLite を使用し、元のファイルも残ります。旧版では新しい変更を確認できません。サーバーは同期内容を読み取れます。HTTPS をご利用ください。';
+      '以下のフォルダー内で一時ファイルを使ってサーバーを確認します。確定後は元のファイルを残し、この端末の SQLite に記録を保存します。サーバー側で同期内容を読み取れるため、HTTPS をご利用ください。';
 
   @override
-  String get replicaLocalSource => 'この端末のデータを使用し、旧クラウドをスキップ';
+  String get replicaLocalSource => 'この端末のデータを使用';
 
   @override
-  String get replicaLegacySource => '旧クラウドのデータをプレビュー';
+  String get replicaLegacySource => 'クラウドのファイルをプレビュー';
 
   @override
   String get replicaChoose =>
-      'この場所には v2 ライブラリがありません。初期データを選んでください。旧クラウドから読み込む場合は、先に旧端末での編集を停止してください。';
+      'ライブラリの初期データを選んでください。この端末を選ぶとクラウドのファイルは読み込みません。読み込む場合は、先に他の端末での編集を止めてください。';
 
   @override
-  String get replicaJoin => '既存の v2 ライブラリに参加';
+  String get replicaJoin => '既存のライブラリに参加';
 
   @override
-  String get replicaInitialize => 'ここに v2 ライブラリを作成';
+  String get replicaInitialize => 'ここにライブラリを作成';
 
   @override
   String get replicaReview => '差分を確認';
 
   @override
   String get replicaReviewHint =>
-      '項目を開いて比較できます。参加またはインポート時はクラウド側が初期選択されます。残す端末側の変更を選んでください。元のファイルは残り、自動同期はオフになります。';
+      '項目を開くと内容を比較できます。初期選択はクラウドのデータです。この端末の変更を残す場合は選択してください。元のファイルは残ります。自動同期は最初はオフです。';
 
   @override
-  String get replicaActivate => '確定して v2 に切り替え';
+  String get replicaActivate => '確認して同期を開始';
 
   @override
-  String get replicaReady => 'この端末は v2 を使用中です。サーバー、アカウント、フォルダーは変更しないでください。';
+  String get replicaReady => '同期の設定が完了しました。サーバー、アカウント、フォルダーは変更しないでください。';
 
   @override
   String get replicaPending => '未同期の変更';
@@ -1609,7 +1583,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get replicaReconnect =>
-      '元のサーバー、アカウント、フォルダーに再接続してください。端末の v2 データは保持されます。';
+      '元のサーバー、アカウント、フォルダーに再接続してください。端末のデータは保持されています。';
 
   @override
   String get replicaWorking => 'データを処理中…';
@@ -1621,7 +1595,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get replicaPublish => 'ライブラリをアップロードして検証中';
 
   @override
-  String get replicaInstall => '端末の保存先を切り替え中';
+  String get replicaInstall => '端末にライブラリを保存しています';
 
   @override
   String get replicaRefresh => 'プレビューを更新';
@@ -1634,11 +1608,11 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get replicaLegacyConflict =>
-      '旧版の同期で未解決の競合があります。設定を閉じて「今すぐ同期」を選び、各競合を確認してください。';
+      '未解決の競合があります。設定画面に戻り、「前回の同期を完了」を選んで各項目を確認してください。';
 
   @override
   String get replicaLegacyUncertain =>
-      '以前のアップロード結果を確認できていません。設定を閉じて元のアカウントとフォルダーで「今すぐ同期」を実行してください。';
+      '前回のアップロード結果が未確認です。設定画面に戻り、元のアカウントとフォルダーで「前回の同期を完了」を選んでください。';
 
   @override
   String get replicaLocalChanged =>
@@ -1646,15 +1620,15 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get replicaRemoteChanged =>
-      'クラウドのライブラリが変更されました。元のフォルダーを再確認し、最新版を確認してください。';
+      'クラウドのライブラリが変更されました。元のフォルダーを再確認し、最新の内容を確認してください。';
 
   @override
   String get replicaLegacyBusy =>
-      '旧版のクラウドフォルダーがロックされています。旧端末の同期が終わったら再度プレビューしてください。';
+      'クラウドのフォルダーがロックされています。他の端末で同期が終わってから、もう一度プレビューしてください。';
 
   @override
   String get replicaLegacyEmpty =>
-      '旧版のデータが見つかりません。フォルダーを確認するか、必要なデータがすべてある場合はこの端末を選んでください。';
+      '読み込めるファイルがありません。フォルダーを確認するか、必要なデータが揃っていればこの端末を選んでください。';
 
   @override
   String get replicaReconcile =>
@@ -1662,14 +1636,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get replicaLocalReview =>
-      '確定すると表示されたフォルダーにこれらの記録と画像をアップロードし、この端末を SQLite に切り替えます。元のファイルは残り、自動同期はオフになります。';
+      '確定すると記録と画像を上のフォルダーにアップロードします。元のファイルは端末に残ります。自動同期は最初はオフです。';
 
   @override
   String get replicaSource => '初期データを選択';
-
-  @override
-  String get backupIncrementalFailed =>
-      '増分バックアップに失敗しました。「増分バックアップ」をオフにしてフルバックアップを作成し、記録と参照画像を確認してください。';
 
   @override
   String get replicaImages => '画像';
@@ -1694,20 +1664,7 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupRestoredSyncDisabled =>
-      'バックアップを復元しました。復元したデータを保護するため、自動同期を無効にしました。';
-
-  @override
-  String get backupForceUploadPrompt =>
-      '復元したデータを今すぐWebDAVにアップロードしますか？リモートのデータは復元したローカルデータで上書きされます。';
-
-  @override
-  String get backupForceUploadSkip => '後で';
-
-  @override
-  String get backupForceUploadDone => '強制アップロードが完了しました';
-
-  @override
-  String get backupForceUploadFailed => '強制アップロードに失敗しました';
+      '復元しました。データを確認後、WebDAV 設定で同期を許可してください。';
 
   @override
   String get exportData => 'データをエクスポート';

@@ -1,6 +1,6 @@
 # 架构设计
 
-用户确认启用 [WebDAV v2](sync.md) 后，`animeWorkspace` 统一承接注册模块读写、图片、备份及传输。应用仍使用原模型解码与校验，按记录保存修订和待发状态。下文的原文件存储规则适用于尚未切换的安装。
+用户确认启用 [WebDAV](sync.md) 后，`animeWorkspace` 统一承接注册模块读写、图片、备份及传输。应用仍使用原模型解码与校验，按记录保存修订和待发状态。下文的原文件存储规则适用于尚未切换的安装。
 
 本文档说明 **MyAnime!!!!!** 的应用外壳、构建风味、状态管理、本地化（l10n）、仓库目录结构、共享子模块以及跨模块核心架构规则。持久化数据模型与文件格式见 [`data-formats.md`](data-formats.md)，WebDAV 同步流程见 [`sync.md`](sync.md)。
 
@@ -62,7 +62,7 @@ lib/
     widgets/                  # ShellScaffold, adaptive tile rows, action sheets, duplicate check, import flow
   l10n/                       # ARB catalogs and generated localizations
 packages/
-  myapps_data/                # Submodule: WebDAV sync, v2 backup & blob GC, ZIP transfer, auto-sync engines
+  myapps_data/                # Submodule: WebDAV sync, backup timeline & image reuse, ZIP transfer, auto-sync engines
   myapps_ui/                  # Submodule: Material 3 / Expressive theme, adaptive layout, navigation, profile
   myapps_ai/                  # Submodule: Android AICore / Apple Foundation Models, llama.cpp, online sources
   myapps_widget/              # Submodule: Android & iOS home-screen widget envelope bridge and preview UI
@@ -80,7 +80,7 @@ tool/                         # check_docs.dart, OpenCC generator, icon generato
 
 `packages/` 下的六个 `MyApps-*` 共享库均作为 Git 子模块嵌入，并在 `.gitmodules` 中使用相对同级路径（`../MyApps-*.git`），从而自动解析到当前克隆所跟踪的远端（`origin` 或 `github`），不在仓库内硬编码主机地址。全新克隆后必须执行 `git clone --recurse-submodules` 或 `git submodule update --init --recursive`。
 
-- **`myapps_data`** 负责 WebDAV 传输协议、`.lock` 生命周期与心跳、同步事务日志、`.sync_base/` 基线快照、通用三方合并引擎、内容寻址 v2 备份与 blob 存储、基于允许列表的 ZIP 导入导出以及自动同步调度器。MyAnime 在 `lib/app/data_modules.dart` 中按固定顺序注册五个数据模块：
+- **`myapps_data`** 负责 WebDAV 传输协议、`.lock` 生命周期与心跳、同步事务日志、`.sync_base/` 基线快照、通用三方合并引擎、本机备份时间线与图片去重、基于允许列表的 ZIP 导入导出以及自动同步调度器。MyAnime 在 `lib/app/data_modules.dart` 中按固定顺序注册五个数据模块：
   1. `anime_data.json`（核心番剧片库）
   2. `recommendations.json`（同步推荐垃圾箱、钉选、详情页相关推荐与缺失续作资料）
   3. `playback_progress.json`（应用内播放器续播位置）

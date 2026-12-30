@@ -119,13 +119,15 @@ void main() {
         final labels = AppLocalizations.of(context)!;
         expect(Localizations.localeOf(context), locale);
         expect(find.text(labels.backupCreate), findsOneWidget);
-        await tester.ensureVisible(find.text(labels.backupIncremental));
+        await tester.ensureVisible(find.text(labels.backupAutoBackup));
         await tester.pumpAndSettle();
         expect(
-          find.text(labels.backupIncremental).hitTestable(),
+          find.text(labels.backupAutoBackup).hitTestable(),
           findsOneWidget,
         );
 
+        expect(find.byType(SwitchListTile), findsOneWidget);
+        expect(find.byType(FilterChip), findsNothing);
         final menu = find.byType(PopupMenuButton<bool>);
         await tester.scrollUntilVisible(
           menu.hitTestable(),
@@ -154,7 +156,12 @@ void main() {
         await waitFor(find.text(labels.backupRestoreWarning));
         await tester.pump(const Duration(milliseconds: 400));
         expect(
-          find.text(const TimeOfDay(hour: 13, minute: 15).format(context)),
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.text(
+              const TimeOfDay(hour: 13, minute: 15).format(context),
+            ),
+          ),
           findsOneWidget,
         );
         await tester.ensureVisible(find.text(labels.backupRestoreWarning));

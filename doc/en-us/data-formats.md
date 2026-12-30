@@ -2,7 +2,7 @@
 
 After [v2 activation](sync.md), `.replica-v2/active/` holds `replica.sqlite`, writer identity, sync configuration and verified media. `view/` is a rebuildable display cache. Original module files stop updating. Registry-based ZIP and backup exports exclude the database, identity, credentials and pending queue.
 
-`incrementalBackupEnabled` in `storage_config.json` defaults to false. It controls the format of future local backups. Independent `backups/timeline-v3/` manifests, segments and images stay on this device.
+All captures use `backups/timeline-v3/`. The manifest, compressed segments and image objects stay on the device. Saving backup preferences removes the obsolete `incrementalBackupEnabled` key.
 
 This document specifies the `Anime` domain model (`lib/features/anime/models/anime.dart`), forward-compatible JSON serialization (`extraJson`), and the complete inventory of synced and device-local files persisted by **MyAnime!!!!!**. For per-record WebDAV merge rules see [`sync.md`](sync.md) and [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md); for cour placement see [`features/anime-tracking.md`](features/anime-tracking.md).
 
@@ -145,7 +145,7 @@ Default data root: `Documents/MyAnime` on desktop (customizable via `storage_con
 | Device UI, layout, reminder, API & AI preferences | `storage_config.json` | No | Device-local settings, custom storage path, and WebDAV/online-AI privacy acknowledgements |
 | WebDAV credentials & auto-sync toggle | `webdav_config.json` | No | Device-local WebDAV endpoint and credentials |
 | Three-way merge baselines & lock journal | `.sync_base/` | No | Per-module base snapshots, `upload_lock.json`, and sync transaction journal |
-| Local v2 backups & image blob store | `backups/backup_*.json`, `backups/blobs/` | No | Content-addressed (`<sha256><ext>`) deduplicated image store with reference-counted GC |
+| Local backups | `backups/timeline-v3/`, `backups/backup_*.json` | No | Recovery points and previously saved bundles |
 | Background metadata queue & prefetched covers | `metadata_updates.json`, `metadata_covers/` | No | Device-local update proposals, auto-fetch schedules, failure backoff, and optional cover cache |
 | AI category & statistics caches | `ai_insights.json`, `ai_insight_cards.json` | No | Device-local rebuildable AI caches |
 | Online AI API keys & local GGUF weights | `anime_ai_secrets.json`, `ai_models/` | No | Device-local plaintext `SecretStore` and downloaded GGUF models; never synced or backed up |

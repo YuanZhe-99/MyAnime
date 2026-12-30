@@ -24,12 +24,7 @@ export 'package:myapps_data/myapps_data.dart' show BackupInfo, RestoreResult;
 
 /// Manages local backups with manual/auto creation and retention policies.
 ///
-/// Backup format v2: each `backup_*.json` bundle stores data-module JSON
-/// strings plus an `_imageRefs` map pointing at content-addressed image
-/// blobs under `backups/blobs/<sha256><ext>`. Identical images are stored
-/// once and shared by every backup that references them; a blob is deleted
-/// only when no remaining backup references it. Legacy v1 bundles with
-/// inline base64 `_images` remain restorable.
+/// New captures use one timeline. Existing standalone bundles remain readable.
 class BackupService {
   /// Purpose: Allow tests to redirect backup I/O to a temporary directory.
   /// Inputs: None.
@@ -73,20 +68,6 @@ class BackupService {
   /// Whether a backup is taken automatically once per day.
   static bool get autoBackupEnabled => _engine.autoBackupEnabled;
 
-  /// Purpose: Expose the optional timeline format preference.
-  /// Inputs: None.
-  /// Returns: Whether new backups use the timeline.
-  /// Side effects: None.
-  /// Notes: Storage remains bound to the current application directory.
-  static bool get incremental => _engine.incremental;
-
-  /// Purpose: Select the format for future manual and daily backups.
-  /// Inputs: User preference.
-  /// Returns: None.
-  /// Side effects: Changes the in-memory preference until saveSettings runs.
-  /// Notes: Existing points remain readable in both modes.
-  static set incremental(bool value) => _engine.incremental = value;
-
   static set autoBackupEnabled(bool value) => _engine.autoBackupEnabled = value;
 
   /// Days to keep backups; 0 keeps them forever.
@@ -98,7 +79,7 @@ class BackupService {
   /// Inputs: None.
   /// Returns: `Future<void>`.
   /// Side effects: Populates [autoBackupEnabled] and [retentionDays].
-  /// Notes: The additional `incrementalBackupEnabled` preference defaults to false.
+  /// Notes: Only the daily schedule and retention period are configurable.
   static Future<void> loadSettings() => _engine.loadSettings();
 
   /// Purpose: Persist backup settings to `storage_config.json`.
@@ -108,11 +89,10 @@ class BackupService {
   /// Notes: None.
   static Future<void> saveSettings() => _engine.saveSettings();
 
-  /// Purpose: Capture a v2 bundle or an incremental v3 recovery point.
+  /// Purpose: Capture or reuse a recovery point.
   /// Inputs: None.
-  /// Returns: `Future<File?>` — the bundle, or null on failure.
-  /// Side effects: Writes the bundle, dedupes blobs, then runs retention
-  /// cleanup and blob GC.
+  /// Returns: `Future<File?>` — the manifest, or null on failure.
+  /// Side effects: Publishes changed records and images before applying retention.
   /// Notes: None.
   static Future<File?> createBackup() => _engine.createBackup();
 
@@ -121,7 +101,7 @@ class BackupService {
   /// Returns: `Future<void>`.
   /// Side effects: May create a backup.
   /// Notes: No-op when [autoBackupEnabled] is false; re-entrancy guarded, and
-  /// "already backed up today" is decided by scanning bundle file names.
+  /// only readable recovery points count for today.
   static Future<void> runAutoBackupIfNeeded() =>
       _engine.runAutoBackupIfNeeded();
 
@@ -153,7 +133,7 @@ class BackupService {
     Set<String>? moduleKeys,
   }) => _engine.restoreBackup(file, moduleKeys: moduleKeys);
 
-  /// Purpose: Delete one backup bundle.
+  /// Purpose: Delete one backup and preserve all later recovery points.
   /// Inputs: `file`.
   /// Returns: `Future<void>`.
   /// Side effects: Removes the bundle, then garbage-collects orphaned blobs.

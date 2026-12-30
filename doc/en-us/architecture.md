@@ -1,6 +1,6 @@
 # Architecture
 
-After the user enables [WebDAV v2](sync.md), `animeWorkspace` owns registered reads and writes, images, backups and transfers. Existing model codecs validate data and the worker persists record changes and pending state together. The original file storage rules below apply to installations that have not switched.
+After the user enables [WebDAV](sync.md), `animeWorkspace` owns registered reads and writes, images, backups and transfers. Existing model codecs validate data and the worker persists record changes and pending state together. The original file storage rules below apply to installations that have not switched.
 
 This document specifies the application shell, build flavors, state management, localization, repository layout, shared submodules, and cross-cutting invariants of **MyAnime!!!!!**. For the persisted data schemas see [`data-formats.md`](data-formats.md), and for the WebDAV synchronization pipeline see [`sync.md`](sync.md).
 
@@ -62,7 +62,7 @@ lib/
     widgets/                  # ShellScaffold, adaptive tile rows, action sheets, duplicate check, import flow
   l10n/                       # ARB catalogs and generated localizations
 packages/
-  myapps_data/                # Submodule: WebDAV sync, v2 backup & blob GC, ZIP transfer, auto-sync engines
+  myapps_data/                # Submodule: WebDAV sync, backup timeline & image reuse, ZIP transfer, auto-sync engines
   myapps_ui/                  # Submodule: Material 3 / Expressive theme, adaptive layout, navigation, profile
   myapps_ai/                  # Submodule: Android AICore / Apple Foundation Models, llama.cpp, online sources
   myapps_widget/              # Submodule: Android & iOS home-screen widget envelope bridge and preview UI
@@ -80,7 +80,7 @@ See [`functions/INDEX.md`](functions/INDEX.md) for the complete module-by-module
 
 All six shared `MyApps-*` libraries are embedded under `packages/` as Git submodules using relative URLs (`../MyApps-*.git` in `.gitmodules`), resolving automatically against whichever remote (`origin` or `github`) a clone tracks without hardcoding hostnames. Fresh clones require `git clone --recurse-submodules` or `git submodule update --init --recursive`.
 
-- **`myapps_data`** owns the WebDAV wire transport, `.lock` lifecycle and heartbeats, transaction journal, `.sync_base/` snapshots, three-way merge engine, content-addressed v2 backup store, allowlisted ZIP transfer, and auto-sync scheduler. MyAnime registers five ordered modules in `lib/app/data_modules.dart`:
+- **`myapps_data`** owns the WebDAV wire transport, `.lock` lifecycle and heartbeats, transaction journal, `.sync_base/` snapshots, three-way merge engine, local backup timeline, allowlisted ZIP transfer, and auto-sync scheduler. MyAnime registers five ordered modules in `lib/app/data_modules.dart`:
   1. `anime_data.json` (core anime library)
   2. `recommendations.json` (synced recommendation trash, pins, Related cards, and missing-sequel metadata)
   3. `playback_progress.json` (in-app playback resume points)

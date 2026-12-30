@@ -40,14 +40,17 @@ class AutoSyncService {
       return config != null &&
           config.isConfigured &&
           config.autoSync &&
-          !(animeWorkspace.state.value?.paused ?? false) &&
+          animeWorkspace.state.value?.paused == false &&
           await WebDavPrivacy.allowed();
     },
     runSync: () async {
       final config = await WebDAVService.loadConfig();
       // The gate above already ran; a config that vanished in between simply
       // reports failure rather than throwing.
-      if (config == null || !config.isConfigured || !config.autoSync) {
+      if (config == null ||
+          !config.isConfigured ||
+          !config.autoSync ||
+          animeWorkspace.state.value?.paused != false) {
         return const shared.AutoSyncResult(success: false);
       }
       return WebDAVService.sync(config);
@@ -183,16 +186,10 @@ class AutoSyncService {
   /// Notes: None.
   void stop() => _scheduler.stop();
 
-  /// Purpose: Called by storage save methods to schedule a debounced sync.
-  /// Inputs: None.
-  /// Returns: None.
-  /// Side effects: Restarts the 30-second debounce timer.
-  /// Notes: Ignored before `start()` so early storage writes cannot schedule
-  /// a sync while the service is not yet observing the app lifecycle.
-  void notifySaved() {
-    // The replica emits one event after the whole transaction commits.
-    if (animeWorkspace.state.value == null) _scheduler.notifySaved();
-  }
+  /// Purpose: Preserve the storage callback for existing callers.
+  /// Inputs: None. Returns: None. Side effects: None.
+  /// Notes: Only committed workspace revisions schedule sync through localChanges.
+  void notifySaved() {}
 
   /// Purpose: Trigger a sync as soon as possible without waiting for the debounce timer.
   /// Inputs: None.

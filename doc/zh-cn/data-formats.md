@@ -1,8 +1,8 @@
 # 数据格式
 
-启用 [v2](sync.md) 后，`.replica-v2/active/` 保存 `replica.sqlite`、设备身份、同步配置及已验证的图片对象。`view/` 是可重建的显示缓存。原模块文件停止更新。ZIP 和备份按注册表导出，不包含数据库、身份、凭据或待发队列。
+启用 [WebDAV](sync.md) 后，`.replica-v2/active/` 保存 `replica.sqlite`、设备身份、同步配置及已验证的图片对象。`view/` 是可重建的显示缓存。原模块文件停止更新。ZIP 和备份按注册表导出，不包含数据库、身份、凭据或待发队列。
 
-`storage_config.json` 的 `incrementalBackupEnabled` 默认为 false，决定新本机备份的格式。`backups/timeline-v3/` 下的清单、数据段和图片仅保存在本机。
+所有新备份统一写入 `backups/timeline-v3/`，清单、压缩数据段和图片对象仅保存在本机。保存备份设置时移除废弃的 `incrementalBackupEnabled` 键。
 
 本文档定义 `Anime` 领域模型（`lib/features/anime/models/anime.dart`）、向前兼容的未知 JSON 字段保留机制（`extraJson`），以及 **MyAnime!!!!!** 落盘的全部同步与设备本地文件清单。逐记录 WebDAV 合并规则见 [`sync.md`](sync.md) 与 [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md)；季度定位计算见 [`features/anime-tracking.md`](features/anime-tracking.md)。
 
@@ -145,7 +145,7 @@ enum AnimeType {
 | 设备界面、布局、提醒、API 与 AI 偏好 | `storage_config.json` | 否 | 设备本地偏好、自定义存储路径，以及 WebDAV／在线 AI 隐私提醒确认记录 |
 | WebDAV 连接凭据与自动同步开关 | `webdav_config.json` | 否 | 设备本地 WebDAV 地址与认证信息 |
 | 三方合并基线快照与锁事务日志 | `.sync_base/` | 否 | 各模块基线快照、`upload_lock.json` 与持久化同步事务日志 |
-| 本地 v2 备份包与去重图片库 | `backups/backup_*.json`、`backups/blobs/` | 否 | 基于 SHA-256（`<sha256><ext>`）的内容寻址 blob 存储与引用计数 GC |
+| 本机备份 | `backups/timeline-v3/`、`backups/backup_*.json` | 否 | 恢复点及已有的独立备份包 |
 | 后台元数据队列与预下载封面 | `metadata_updates.json`、`metadata_covers/` | 否 | 设备本地更新建议、`autoFetch` 调度状态、失败退避与可选候选封面缓存 |
 | AI 分类与统计页洞察缓存 | `ai_insights.json`、`ai_insight_cards.json` | 否 | 设备本地可重建 AI 缓存 |
 | 在线 AI 密钥与本地 GGUF 模型权重 | `anime_ai_secrets.json`、`ai_models/` | 否 | 设备本地明文 `SecretStore` 与已下载 GGUF 模型；绝不同步或备份 |

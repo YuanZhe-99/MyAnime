@@ -1410,26 +1410,6 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get settingsWebDAVForceUpload => 'Force Upload';
-
-  @override
-  String get settingsWebDAVForceDownload => 'Force Download';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmTitle => 'Force upload?';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmBody =>
-      'This will overwrite all remote data and images with your local copies. Remote changes since the last sync will be lost.';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmTitle => 'Force download?';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmBody =>
-      'This will replace all local data and images with the remote copies. Local changes since the last sync will be lost.';
-
-  @override
   String get syncPhaseConnecting => 'Connecting…';
 
   @override
@@ -1465,13 +1445,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupSubtitle => 'Local backups and recovery points';
-
-  @override
-  String get backupIncremental => 'Incremental backup';
-
-  @override
-  String get backupIncrementalHelp =>
-      'Save changes and referenced images. Keep the entire timeline-v3 folder together. Older versions cannot open these recovery points.';
 
   @override
   String get backupCreate => 'Create Backup';
@@ -1521,7 +1494,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupDeleteConfirm =>
-      'Delete this backup? This cannot be undone.';
+      'Permanently delete this backup? Any data needed by later backups will be merged into them. Other backups will still be available.';
 
   @override
   String get backupRestoreModules => 'Select Modules to Restore';
@@ -1530,20 +1503,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get backupSelectAll => 'Select All';
 
   @override
-  String get backupFailed => 'Backup failed';
+  String get backupFailed =>
+      'Backup failed. Check available space, records and linked images, then try again.';
 
   @override
   String get backupAutoBackupDesc => 'Automatically creates one backup per day';
 
   @override
   String get backupLocalOnlyNote =>
-      'Recovery points stay on this device. WebDAV sync only transfers current data.';
+      'Backups stay on this device. Each backup saves only changes and can restore your data to that time.';
 
   @override
   String get backupLatest => 'Latest backup';
-
-  @override
-  String get backupFull => 'Full backup';
 
   @override
   String get backupProtection => 'Before restore';
@@ -1567,56 +1538,57 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restoring pauses automatic sync. Check the result before turning it back on.';
 
   @override
-  String get replicaTitle => 'WebDAV v2 · Incremental sync';
+  String get replicaTitle => 'Sync settings';
 
   @override
   String get replicaIntro =>
-      'Sync only changed records and images. Check the server before switching this device.';
+      'Check the server and review your data before the first sync.';
 
   @override
-  String get replicaConfigure =>
-      'Save your WebDAV connection first. Keep the original folder path.';
+  String get replicaConfigure => 'Save your WebDAV connection to set up sync.';
 
   @override
-  String get replicaStart => 'Set up v2';
+  String get replicaResume => 'Finish previous sync';
+
+  @override
+  String get replicaStart => 'Set up sync';
 
   @override
   String get replicaCheck => 'Check server';
 
   @override
   String get replicaDisclosure =>
-      'Check this location with temporary test files. After you confirm, this device will use SQLite. Its old local files stay in place. Older apps cannot see new edits. The server can read synced data. Use HTTPS.';
+      'The app will check the folder below using temporary files. After you confirm, it will keep the original files and store records in SQLite on this device. The server can read synced data. Use HTTPS.';
 
   @override
-  String get replicaLocalSource =>
-      'Use this device and skip the old cloud data';
+  String get replicaLocalSource => 'Use data on this device';
 
   @override
-  String get replicaLegacySource => 'Preview data from the old cloud folder';
+  String get replicaLegacySource => 'Preview files in the cloud folder';
 
   @override
   String get replicaChoose =>
-      'This folder has no v2 library. Choose the initial data once. Pause editing on older devices before importing old cloud data.';
+      'Choose the initial data for this library. Use this device to skip importing cloud files. Pause edits on other devices before importing.';
 
   @override
-  String get replicaJoin => 'Join the existing v2 library';
+  String get replicaJoin => 'Join the existing library';
 
   @override
-  String get replicaInitialize => 'Create the first v2 library here';
+  String get replicaInitialize => 'Create a library here';
 
   @override
   String get replicaReview => 'Review differences';
 
   @override
   String get replicaReviewHint =>
-      'Expand a row to compare. When joining or importing, cloud values are selected by default. Choose any local changes to keep. Original files stay on this device. Automatic sync starts off.';
+      'Expand an entry to compare. Cloud data is selected by default. Select the changes to keep from this device. Original files stay on this device. Auto-sync starts off.';
 
   @override
-  String get replicaActivate => 'Confirm and switch to v2';
+  String get replicaActivate => 'Confirm and start sync';
 
   @override
   String get replicaReady =>
-      'This device uses v2. Keep the current server, account and folder.';
+      'Sync is set up. Keep the current server, account and folder.';
 
   @override
   String get replicaPending => 'Pending changes';
@@ -1692,7 +1664,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get replicaReconnect =>
-      'Reconnect to the original server, account and folder. Local v2 data stays on this device.';
+      'Reconnect to the original server, account and folder. Your data stays on this device.';
 
   @override
   String get replicaWorking => 'Processing data…';
@@ -1704,7 +1676,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get replicaPublish => 'Uploading and verifying the library';
 
   @override
-  String get replicaInstall => 'Switching local storage';
+  String get replicaInstall => 'Saving the library on this device';
 
   @override
   String get replicaRefresh => 'Refresh preview';
@@ -1718,11 +1690,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get replicaLegacyConflict =>
-      'There are unresolved changes from file sync. Close setup, choose Sync now and review each conflict.';
+      'Close setup and select Finish previous sync to review unresolved conflicts.';
 
   @override
   String get replicaLegacyUncertain =>
-      'A previous upload is unconfirmed. Close setup and use Sync now on the original account and folder to check it.';
+      'A previous upload needs verification. Close setup and select Finish previous sync using the original account and folder.';
 
   @override
   String get replicaLocalChanged =>
@@ -1734,11 +1706,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get replicaLegacyBusy =>
-      'The old cloud folder is locked. Let the old client finish syncing, then preview it again.';
+      'The cloud folder is locked. Wait for other devices to finish syncing and try again.';
 
   @override
   String get replicaLegacyEmpty =>
-      'No old data was found here. Check the folder, or use this device if it has everything you need.';
+      'No files to import here. Check the folder or use this device if its data is complete.';
 
   @override
   String get replicaReconcile =>
@@ -1746,14 +1718,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get replicaLocalReview =>
-      'Confirm to upload these records and images to the folder shown above and switch this device to SQLite. The original files stay on this device. Auto-sync starts off.';
+      'Confirm to upload these records and images to the folder above. Original files stay on this device. Auto-sync starts off.';
 
   @override
   String get replicaSource => 'Choose initial data';
-
-  @override
-  String get backupIncrementalFailed =>
-      'Incremental backup failed. Turn off Incremental backup and create a full backup first. Then check the data and linked images.';
 
   @override
   String get replicaImages => 'Images';
@@ -1780,20 +1748,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupRestoredSyncDisabled =>
-      'Backup restored. Auto-sync has been disabled to protect the restored data.';
-
-  @override
-  String get backupForceUploadPrompt =>
-      'Upload the restored data to WebDAV now? The remote data will be overwritten with the restored local data.';
-
-  @override
-  String get backupForceUploadSkip => 'Not now';
-
-  @override
-  String get backupForceUploadDone => 'Force upload completed';
-
-  @override
-  String get backupForceUploadFailed => 'Force upload failed';
+      'Backup restored. Review the data, then allow sync in WebDAV settings.';
 
   @override
   String get exportData => 'Export Data';

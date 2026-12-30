@@ -1331,26 +1331,6 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get settingsWebDAVForceUpload => '强制上传';
-
-  @override
-  String get settingsWebDAVForceDownload => '强制下载';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmTitle => '确认强制上传？';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmBody =>
-      '将用本地数据和图片覆盖远程内容。上次同步后远程的更改将丢失。';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmTitle => '确认强制下载？';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmBody =>
-      '将用远程数据和图片替换本地内容。上次同步后本地的更改将丢失。';
-
-  @override
   String get syncPhaseConnecting => '正在连接…';
 
   @override
@@ -1386,13 +1366,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupSubtitle => '本机备份与恢复点';
-
-  @override
-  String get backupIncremental => '增量备份';
-
-  @override
-  String get backupIncrementalHelp =>
-      '保存变更和引用的图片。请完整保留 timeline-v3 文件夹，旧版应用无法读取这些恢复点。';
 
   @override
   String get backupCreate => '创建备份';
@@ -1440,7 +1413,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get backupDeleteConfirm => '删除此备份？此操作无法撤销。';
+  String get backupDeleteConfirm => '永久删除这份备份？后续备份需要的数据会自动合并到下一份备份中，其他时间点仍可恢复。';
 
   @override
   String get backupRestoreModules => '选择要还原的模块';
@@ -1449,19 +1422,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupSelectAll => '全选';
 
   @override
-  String get backupFailed => '备份失败';
+  String get backupFailed => '备份失败。请检查可用空间、记录和引用的图片后重试。';
 
   @override
   String get backupAutoBackupDesc => '每天自动创建一次备份';
 
   @override
-  String get backupLocalOnlyNote => '恢复点仅保存在本机。WebDAV 只同步当前数据。';
+  String get backupLocalOnlyNote => '备份仅保存在本机。每次只保存变化的内容，可恢复到任一保留的时间点。';
 
   @override
   String get backupLatest => '最近备份';
-
-  @override
-  String get backupFull => '全量备份';
 
   @override
   String get backupProtection => '恢复前保护点';
@@ -1478,51 +1448,55 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupRestoreWarning => '恢复会暂停自动同步，请核对数据后再开启。';
 
   @override
-  String get replicaTitle => 'WebDAV v2 · 增量同步';
+  String get replicaTitle => '同步设置';
 
   @override
-  String get replicaIntro => '仅同步变更的记录和图片。切换前先检查服务器。';
+  String get replicaIntro => '首次同步前，请检查服务器并核对数据。';
 
   @override
-  String get replicaConfigure => '请先保存 WebDAV 连接，保留原来的目录路径。';
+  String get replicaConfigure => '请先保存 WebDAV 连接信息。';
 
   @override
-  String get replicaStart => '设置新版同步';
+  String get replicaResume => '完成上次同步';
+
+  @override
+  String get replicaStart => '设置同步';
 
   @override
   String get replicaCheck => '检查服务器';
 
   @override
   String get replicaDisclosure =>
-      '将用临时测试文件检查下方目录。确认切换后，本机使用 SQLite，原文件保留。旧版应用看不到新版的修改。服务器能读取同步内容，请使用 HTTPS。';
+      '应用会在下方目录内用临时文件检查服务器。确认后，本机将用 SQLite 保存记录，并保留原文件。服务器可读取同步内容，建议使用 HTTPS。';
 
   @override
-  String get replicaLocalSource => '使用本机数据，跳过旧版云端';
+  String get replicaLocalSource => '使用本机数据';
 
   @override
-  String get replicaLegacySource => '预览旧版云端数据';
+  String get replicaLegacySource => '预览云端文件';
 
   @override
-  String get replicaChoose => '此目录还没有新版资料库。请选择初始数据。若导入旧版云端数据，请先暂停其他旧设备上的编辑。';
+  String get replicaChoose =>
+      '请选择资料库的初始数据。选择本机数据会跳过云端文件。若要导入云端文件，请先暂停其他设备上的编辑。';
 
   @override
-  String get replicaJoin => '加入已有的新版资料库';
+  String get replicaJoin => '加入已有资料库';
 
   @override
-  String get replicaInitialize => '在此创建新版资料库';
+  String get replicaInitialize => '在此创建资料库';
 
   @override
   String get replicaReview => '审阅差异';
 
   @override
   String get replicaReviewHint =>
-      '展开条目可比较内容。加入或导入时默认使用云端版本，请勾选要保留的本机修改。原始文件仍在本机。切换后自动同步默认关闭。';
+      '展开条目可比较内容。默认使用云端数据，请勾选要保留的本机修改。原始文件保留在本机，自动同步默认关闭。';
 
   @override
-  String get replicaActivate => '确认切换至新版同步';
+  String get replicaActivate => '确认并开始同步';
 
   @override
-  String get replicaReady => '本机已使用新版同步。请保持当前服务器、账号和目录。';
+  String get replicaReady => '同步已设置。请保持当前服务器、账号和目录。';
 
   @override
   String get replicaPending => '待同步变更';
@@ -1588,7 +1562,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get replicaInvalid => '请核对应用目录、数据格式及引用图片。数据校验失败，无法启用。';
 
   @override
-  String get replicaReconnect => '请重新连接原服务器、账号和目录。本机新版数据仍保留。';
+  String get replicaReconnect => '请重新连接原服务器、账号和目录。本机数据仍保留。';
 
   @override
   String get replicaWorking => '正在处理数据…';
@@ -1600,7 +1574,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get replicaPublish => '正在上传并核验资料库';
 
   @override
-  String get replicaInstall => '正在切换本机存储';
+  String get replicaInstall => '正在保存本机资料库';
 
   @override
   String get replicaRefresh => '刷新预览';
@@ -1612,36 +1586,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get replicaBusy => '有其他操作正在进行。此页已保留预览和选择，等操作完成后再确认。';
 
   @override
-  String get replicaLegacyConflict => '旧版同步还有未处理的冲突。请关闭向导，点「立即同步」，逐项检查冲突。';
+  String get replicaLegacyConflict => '上次同步还有未处理的冲突。请关闭设置向导，点“完成上次同步”逐项处理。';
 
   @override
   String get replicaLegacyUncertain =>
-      '旧版有一次上传结果尚未确认。请关闭向导，用原账号和目录执行「立即同步」来核对。';
+      '上次上传的结果尚未确认。请关闭设置向导，用原账号和目录点“完成上次同步”核对。';
 
   @override
   String get replicaLocalChanged => '预览后本机数据有变化。请刷新预览，重新核对后再确认。';
 
   @override
-  String get replicaRemoteChanged => '云端资料库已变化。请重新检查原目录，核对最新版本。';
+  String get replicaRemoteChanged => '云端资料库已变化。请重新检查原目录，核对最新内容。';
 
   @override
-  String get replicaLegacyBusy => '旧版云端目录仍有同步锁。请等旧设备同步完成后重新预览。';
+  String get replicaLegacyBusy => '云端目录已锁定。请等其他设备同步完成后重新预览。';
 
   @override
-  String get replicaLegacyEmpty => '这里没有旧版云端数据。请核对目录，或在确认本机数据完整后选择使用本机数据。';
+  String get replicaLegacyEmpty => '这里没有可导入的云端文件。请核对目录，或在确认本机数据完整后选择使用本机数据。';
 
   @override
   String get replicaReconcile => '服务器可能已登记资料库。请保留原目录，重新检查后加入已有资料库。';
 
   @override
-  String get replicaLocalReview =>
-      '确认后会将这些记录和图片上传到上方目录，本机切换到 SQLite。原文件会保留，自动同步默认关闭。';
+  String get replicaLocalReview => '确认后将把这些记录和图片上传至上方目录。本机原文件会保留，自动同步默认关闭。';
 
   @override
   String get replicaSource => '选择初始数据';
-
-  @override
-  String get backupIncrementalFailed => '增量备份失败。可先关闭「增量备份」并创建全量备份，再核对记录和引用图片。';
 
   @override
   String get replicaImages => '图片';
@@ -1665,20 +1635,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupCorrupt => '已损坏';
 
   @override
-  String get backupRestoredSyncDisabled => '备份已还原。为保护还原的数据，已停用自动同步。';
-
-  @override
-  String get backupForceUploadPrompt =>
-      '现在将还原的数据上传到 WebDAV 吗？远程数据将被还原后的本地数据覆盖。';
-
-  @override
-  String get backupForceUploadSkip => '暂不';
-
-  @override
-  String get backupForceUploadDone => '强制上传完成';
-
-  @override
-  String get backupForceUploadFailed => '强制上传失败';
+  String get backupRestoredSyncDisabled => '备份已还原。请核对数据后，在 WebDAV 设置中允许同步。';
 
   @override
   String get exportData => '导出数据';
@@ -4073,26 +4030,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get settingsWebDAVForceUpload => '強制上傳';
-
-  @override
-  String get settingsWebDAVForceDownload => '強制下載';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmTitle => '確認強制上傳？';
-
-  @override
-  String get settingsWebDAVForceUploadConfirmBody =>
-      '將用本地資料與圖片覆蓋遠端內容。上次同步後遠端的變更將遺失。';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmTitle => '確認強制下載？';
-
-  @override
-  String get settingsWebDAVForceDownloadConfirmBody =>
-      '將用遠端資料與圖片取代本地內容。上次同步後本地的變更將遺失。';
-
-  @override
   String get syncPhaseConnecting => '正在連線…';
 
   @override
@@ -4128,13 +4065,6 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get backupSubtitle => '本機備份與還原點';
-
-  @override
-  String get backupIncremental => '增量備份';
-
-  @override
-  String get backupIncrementalHelp =>
-      '儲存變更與引用的圖片。請完整保留 timeline-v3 資料夾，舊版應用程式無法讀取這些還原點。';
 
   @override
   String get backupCreate => '建立備份';
@@ -4182,7 +4112,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   }
 
   @override
-  String get backupDeleteConfirm => '刪除此備份？此操作無法復原。';
+  String get backupDeleteConfirm => '永久刪除此備份？後續備份需要的資料會自動合併到下一份備份，其他時間點仍可還原。';
 
   @override
   String get backupRestoreModules => '選擇要還原的模組';
@@ -4191,19 +4121,16 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get backupSelectAll => '全選';
 
   @override
-  String get backupFailed => '備份失敗';
+  String get backupFailed => '備份失敗。請檢查可用空間、記錄與引用的圖片後再試。';
 
   @override
   String get backupAutoBackupDesc => '每天自動建立一次備份';
 
   @override
-  String get backupLocalOnlyNote => '還原點只保存在本機。WebDAV 只同步目前的資料。';
+  String get backupLocalOnlyNote => '備份僅儲存在本機。每次只儲存變更的內容，可還原至任一保留的時間點。';
 
   @override
   String get backupLatest => '最近備份';
-
-  @override
-  String get backupFull => '完整備份';
 
   @override
   String get backupProtection => '還原前保護點';
@@ -4220,51 +4147,55 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get backupRestoreWarning => '還原會暫停自動同步，請確認資料後再開啟。';
 
   @override
-  String get replicaTitle => 'WebDAV v2 · 增量同步';
+  String get replicaTitle => '同步設定';
 
   @override
-  String get replicaIntro => '僅同步變更的記錄和圖片。切換前先檢查伺服器。';
+  String get replicaIntro => '首次同步前，請檢查伺服器並核對資料。';
 
   @override
-  String get replicaConfigure => '請先儲存 WebDAV 連線，保留原來的目錄路徑。';
+  String get replicaConfigure => '請先儲存 WebDAV 連線資訊。';
 
   @override
-  String get replicaStart => '設定新版同步';
+  String get replicaResume => '完成上次同步';
+
+  @override
+  String get replicaStart => '設定同步';
 
   @override
   String get replicaCheck => '檢查伺服器';
 
   @override
   String get replicaDisclosure =>
-      '將以暫存測試檔案檢查下方目錄。確認切換後，本機使用 SQLite，保留原始檔案。舊版應用程式看不到新版的修改。伺服器能讀取同步內容，請使用 HTTPS。';
+      '應用程式會在下方資料夾內使用暫存檔案檢查伺服器。確認後，本機將使用 SQLite 儲存記錄，並保留原始檔案。伺服器可讀取同步內容，建議使用 HTTPS。';
 
   @override
-  String get replicaLocalSource => '使用本機資料，略過舊版雲端';
+  String get replicaLocalSource => '使用本機資料';
 
   @override
-  String get replicaLegacySource => '預覽舊版雲端資料';
+  String get replicaLegacySource => '預覽雲端檔案';
 
   @override
-  String get replicaChoose => '此目錄還沒有新版資料庫。請選擇初始資料。若要匯入舊版雲端資料，請先暫停其他舊裝置上的編輯。';
+  String get replicaChoose =>
+      '請選擇資料庫的初始資料。選擇本機資料會略過雲端檔案。如要匯入雲端檔案，請先暫停其他裝置上的編輯。';
 
   @override
-  String get replicaJoin => '加入現有的新版資料庫';
+  String get replicaJoin => '加入現有資料庫';
 
   @override
-  String get replicaInitialize => '在此建立新版資料庫';
+  String get replicaInitialize => '在此建立資料庫';
 
   @override
   String get replicaReview => '檢視差異';
 
   @override
   String get replicaReviewHint =>
-      '展開項目可比較內容。加入或匯入時預設使用雲端版本，請選取要保留的本機修改。原始檔案仍在本機。切換後自動同步預設關閉。';
+      '展開項目可比較內容。預設使用雲端資料，請勾選要保留的本機修改。原始檔案會保留在本機，自動同步預設關閉。';
 
   @override
-  String get replicaActivate => '確認切換至新版同步';
+  String get replicaActivate => '確認並開始同步';
 
   @override
-  String get replicaReady => '本機已使用新版同步。請保持目前的伺服器、帳號和目錄。';
+  String get replicaReady => '同步已設定。請保留目前的伺服器、帳號和資料夾。';
 
   @override
   String get replicaPending => '待同步變更';
@@ -4330,7 +4261,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get replicaInvalid => '請核對應用程式目錄、資料格式及引用圖片。資料驗證失敗，無法啟用。';
 
   @override
-  String get replicaReconnect => '請重新連線至原伺服器、帳號和目錄。本機新版資料仍保留。';
+  String get replicaReconnect => '請重新連線至原伺服器、帳號和資料夾。本機資料仍會保留。';
 
   @override
   String get replicaWorking => '正在處理資料…';
@@ -4342,7 +4273,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get replicaPublish => '正在上傳並驗證資料庫';
 
   @override
-  String get replicaInstall => '正在切換本機儲存空間';
+  String get replicaInstall => '正在儲存本機資料庫';
 
   @override
   String get replicaRefresh => '重新整理預覽';
@@ -4354,36 +4285,32 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get replicaBusy => '有其他操作正在進行。此頁已保留預覽和選擇，請等操作完成後再確認。';
 
   @override
-  String get replicaLegacyConflict => '舊版同步仍有未處理的衝突。請關閉設定精靈，點選「立即同步」並逐項檢查衝突。';
+  String get replicaLegacyConflict => '上次同步還有未處理的衝突。請關閉設定精靈，點選「完成上次同步」逐項處理。';
 
   @override
   String get replicaLegacyUncertain =>
-      '舊版有一次上傳結果尚未確認。請關閉設定精靈，使用原帳號和資料夾執行「立即同步」來核對。';
+      '上次上傳的結果尚未確認。請關閉設定精靈，使用原帳號和資料夾點選「完成上次同步」核對。';
 
   @override
   String get replicaLocalChanged => '預覽後本機資料有變更。請重新整理預覽，再次核對後再確認。';
 
   @override
-  String get replicaRemoteChanged => '雲端資料庫已變更。請重新檢查原資料夾，核對最新版本。';
+  String get replicaRemoteChanged => '雲端資料庫已變更。請重新檢查原資料夾，核對最新內容。';
 
   @override
-  String get replicaLegacyBusy => '舊版雲端資料夾仍有同步鎖。請等舊裝置同步完成後再預覽。';
+  String get replicaLegacyBusy => '雲端資料夾已鎖定。請等其他裝置同步完成後重新預覽。';
 
   @override
-  String get replicaLegacyEmpty => '這裡沒有舊版雲端資料。請核對資料夾，或在確認本機資料完整後選擇使用本機資料。';
+  String get replicaLegacyEmpty => '這裡沒有可匯入的雲端檔案。請核對資料夾，或在確認本機資料完整後選擇使用本機資料。';
 
   @override
   String get replicaReconcile => '伺服器可能已登記資料庫。請保留原資料夾，重新檢查後加入現有資料庫。';
 
   @override
-  String get replicaLocalReview =>
-      '確認後會將這些記錄和圖片上傳至上方資料夾，本機切換為 SQLite。保留原始檔案，自動同步預設關閉。';
+  String get replicaLocalReview => '確認後將把這些記錄和圖片上傳至上方資料夾。本機原始檔案會保留，自動同步預設關閉。';
 
   @override
   String get replicaSource => '選擇初始資料';
-
-  @override
-  String get backupIncrementalFailed => '增量備份失敗。可先關閉「增量備份」並建立完整備份，再核對記錄與引用圖片。';
 
   @override
   String get replicaImages => '圖片';
@@ -4407,20 +4334,7 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get backupCorrupt => '已損壞';
 
   @override
-  String get backupRestoredSyncDisabled => '備份已還原。為保護還原的資料，已停用自動同步。';
-
-  @override
-  String get backupForceUploadPrompt =>
-      '現在將還原的資料上傳到 WebDAV 嗎？遠端資料將被還原後的本地資料覆蓋。';
-
-  @override
-  String get backupForceUploadSkip => '暫不';
-
-  @override
-  String get backupForceUploadDone => '強制上傳完成';
-
-  @override
-  String get backupForceUploadFailed => '強制上傳失敗';
+  String get backupRestoredSyncDisabled => '備份已還原。請核對資料後，在 WebDAV 設定中允許同步。';
 
   @override
   String get exportData => '匯出資料';

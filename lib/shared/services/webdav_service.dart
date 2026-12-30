@@ -135,11 +135,11 @@ class WebDAVService {
   static Future<bool> testConnection(shared.WebDAVConfig config) async =>
       await WebDavPrivacy.allowed() && await _engine.testConnection(config);
 
-  /// Purpose: Run a full two-way sync under the remote upload lock.
-  /// Inputs: `config`, `autoResolve` (false everywhere in production, I4).
-  /// Returns: `Future<SyncResult>`, carrying `PendingSync` on true conflicts.
-  /// Side effects: Local and remote data/image/lock I/O; updates [progress].
-  /// Notes: Conflicts are never silently auto-resolved.
+  /// Purpose: Synchronize the configured library or finish a pending operation.
+  /// Inputs: Consented connection and explicit conflict policy.
+  /// Returns: A result with any conflicts for review.
+  /// Side effects: Transfers verified changes after setup.
+  /// Notes: A saved account alone cannot start a file sync.
   static Future<SyncResult> sync(
     shared.WebDAVConfig config, {
     bool autoResolve = false,
@@ -165,7 +165,10 @@ class WebDAVService {
         warnings: result.warnings,
       );
     }
-    return _toSyncResult(await _engine.sync(config, autoResolve: autoResolve));
+    if (!await animeWorkspace.needsRecovery()) {
+      return const SyncResult(success: false, error: 'Sync setup required');
+    }
+    return _toSyncResult(await _engine.sync(config, autoResolve: false));
   }
 
   /// Purpose: Finalize sync by applying the user's conflict resolutions.
@@ -187,38 +190,17 @@ class WebDAVService {
     });
   }
 
-  /// Purpose: Overwrite remote data with local data, without merging.
-  /// Inputs: `config`.
-  /// Returns: `Future<SyncResult>`.
-  /// Side effects: Overwrites remote files, uploads images, saves base
-  /// snapshots, and publishes progress.
-  /// Notes: Remote changes since the last sync are lost. Runs under the remote
-  /// `.lock` and the in-flight guard, like a normal sync.
-  static Future<SyncResult> forceUpload(shared.WebDAVConfig config) async {
-    if (!await WebDavPrivacy.allowed()) {
-      return const SyncResult(
-        success: false,
-        error: 'WebDAV privacy acknowledgement required',
-      );
-    }
-    return _toSyncResult(await _engine.forceUpload(config));
-  }
+  /// Purpose: Reject an obsolete overwrite request from an existing caller.
+  /// Inputs: Unused connection. Returns: An unsuccessful result.
+  /// Side effects: None. Notes: All changes now require normal sync and review.
+  static Future<SyncResult> forceUpload(shared.WebDAVConfig config) async =>
+      const SyncResult(success: false, error: 'Direct overwrite unavailable');
 
-  /// Purpose: Overwrite local data with remote data, without merging.
-  /// Inputs: `config`.
-  /// Returns: `Future<SyncResult>`.
-  /// Side effects: Replaces local data files and base snapshots, downloads
-  /// missing referenced images.
-  /// Notes: Local changes since the last sync are lost.
-  static Future<SyncResult> forceDownload(shared.WebDAVConfig config) async {
-    if (!await WebDavPrivacy.allowed()) {
-      return const SyncResult(
-        success: false,
-        error: 'WebDAV privacy acknowledgement required',
-      );
-    }
-    return _toSyncResult(await _engine.forceDownload(config));
-  }
+  /// Purpose: Reject an obsolete overwrite request from an existing caller.
+  /// Inputs: Unused connection. Returns: An unsuccessful result.
+  /// Side effects: None. Notes: All changes now require normal sync and review.
+  static Future<SyncResult> forceDownload(shared.WebDAVConfig config) async =>
+      const SyncResult(success: false, error: 'Direct overwrite unavailable');
 
   /// Purpose: Convert an engine result into the app-typed result.
   /// Inputs: `result` from the shared engine.

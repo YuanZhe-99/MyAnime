@@ -40,7 +40,7 @@ It combines a JST-aware broadcast calendar, multi-season series organization, st
 - **Optional AI assistance** *(off by default)*: Automatic 23-category classification, deterministic library recommendations with synced trash and pinning, optional short AI reasons, and Statistics insight cards — using **System AI** (Android AICore / Apple Foundation Models), **local GGUF models** (`llama.cpp`), or **user-configured online endpoints** (never used as an automatic fallback).
 
 ### Sync, Backups & Native Adaptive UI
-- **Safe WebDAV sync & v2 backups**: Per-record three-way merge WebDAV sync across five data modules with remote `.lock` heartbeats and mandatory manual conflict resolution, plus content-addressed deduplicated v2 local backups that automatically pause auto-sync on restore to prevent accidental deletion propagation.
+- **WebDAV sync and local backups**. Review conflicts across five data modules, transfer changed records and images, and restore a local backup by date. Deleting one backup keeps the others usable. Restoring pauses automatic sync for review.
 - **Adaptive Material 3 & Expressive design**: Shape-aware split panes and multi-column grids tailored for phones, foldables, tablets, and desktops; synced display name and circular avatar; Android & iOS "Up next" widgets; optional Kana quick-reference tab; and full localization in **English, Simplified Chinese (简体中文), Traditional Chinese (繁體中文), and Japanese (日本語)**.
 
 ## Installation & Quick Start

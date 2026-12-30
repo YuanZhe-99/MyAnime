@@ -2,6 +2,10 @@
 
 Release-by-release summary of MyAnime!!!!!. Useful for understanding *why* a behavior exists before changing it — several entries record deliberate safety fixes that look like quirks otherwise.
 
+## 2.1.13 — Backup history and WebDAV setup (2026-12-30)
+
+Manual and daily [backups](backup-restore.md) share a timeline. Each backup saves changes and reuses cover images. Deleting or expiring an earlier point preserves the watch history and images needed by later points. Existing backups remain restorable. [WebDAV](sync.md) guides you through one setup flow and pauses after restore until you approve synchronization.
+
 ## 2.1.12 — WebDAV preview and confirmation recovery (2026-12-30)
 
 The full app finishes ongoing background metadata work and pauses scheduled updates during [WebDAV v2 review](sync.md). If data changes, refresh the preview and confirm again. The wizard now distinguishes local checks, publication and the final storage switch, and explains how to resume after an interruption. The backup page also explains how to save a full copy if incremental backup fails.

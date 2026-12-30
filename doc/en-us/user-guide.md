@@ -108,25 +108,24 @@ Available on **Windows, macOS, and Android `full` builds** via **Manage › Down
 
 ### WebDAV Cloud Sync (`Settings › Data › WebDAV Sync`)
 
-1. Back up the device with the most complete data. Pause edits and auto-sync on older clients. Choose a local filesystem and set any custom desktop storage folder before switching.
-2. In **Settings → WebDAV Sync**, save the server, account and original folder. Choose **Set up v2 → Check server** and accept the privacy notice. The app uses temporary files in `/MyAnime/v2/` to check competing writes. A custom path gains `v2/` automatically. Do not append it yourself.
-3. If no library is registered, choose **Use this device and skip the old cloud data** or **Preview data from the old cloud folder**. The first option never reads old modules, images or locks. The second imports read-only and stops if an old client is syncing or the source changes during reading. Check the modules and differences, then **Confirm and switch to v2**.
-4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
-5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
+1. Back up the device with the most complete data. Pause edits on other devices. Choose any custom local storage location before setup.
+2. Save the server, account and original folder under **Settings → WebDAV Sync**. Choose **Set up sync → Check server** and review the privacy notice. The app checks concurrent writes with temporary files in a dedicated subfolder. Keep the configured path unchanged.
+3. For a new library, choose **Use data on this device** to skip importing cloud files, or **Preview files in the cloud folder** to read them without changing them. Check the records and images, then select **Confirm and start sync**.
+4. On other devices, use the same account and folder to join the existing library. Compare the differences and choose the local changes you want to keep. Confirm after reviewing the selection. The original local files remain available.
+5. Use **Sync now** or enable **Auto-sync**. Automatic sync starts off. Saving a connection alone never starts a transfer of your records.
 
-After a preview error, retry on the source page or choose this device. If local data changes, refresh the preview and confirm again. Wait on the review page if another operation is running. For unresolved file sync conflicts or unconfirmed uploads, use **Sync now** on the original account and folder. If publication or the local switch is interrupted, keep the folder intact and check for an existing library before continuing.
+If a previous upload needs verification or a conflict remains, select **Finish previous sync** using the original account and folder. After a preview error you can retry the same step. If the data changes, refresh and confirm again. After an interruption, check the original folder and join any existing library.
 
-On Nextcloud, keep the original folder and retry **Check server** once other uploads finish if you see HTTP 423. The app can create missing folders within your chosen path. See [v2 synchronization and recovery](sync.md) before switching. For legacy file sync, continue with these steps.
-
-1. Enter your WebDAV server URL (HTTPS recommended, e.g. Nextcloud, OpenList/AList, Synology, or Koofr), username, and app password, review and accept the per-device data-transfer notice, and tap **Test connection**.
-2. Turn on **Auto-sync** (syncs on launch, resume, 30 s after edits, and every 15 minutes while open) or run **Sync now**.
-3. **Conflict safety**: Sync merges `anime_data.json` record-by-record using three-way merge and never silently overwrites two-sided edits. If two devices edit the same anime before syncing, MyAnime!!!!! surfaces a conflict notice in Settings/WebDAV so you can compare both versions (or merge fields) manually. Secondary modules (`recommendations.json`, `playback_progress.json`, `profile.json`, `media_sources.json`) merge automatically without conflicts.
+See [WebDAV sync](sync.md) for troubleshooting.
 
 ### Local Backups, ZIP/Markdown Export & `.myanimeitem` Sharing
 
-If an incremental backup fails, turn off **Incremental backup** and choose **Create backup** to save a full copy. Check your data and referenced images before enabling incremental backups again.
-- Turn on **Incremental backup** to record changes in local history. Keep the whole `backups/timeline-v3/` directory when moving the archive. Older apps can still read your existing full backups.
-- **Local backups (`Settings › Data › Backup & Restore`)**: Automatic daily backups store deduplicated image blobs (`backups/blobs/`) with configurable retention (3–90 days or forever). Restoring a backup validates all JSON payloads first and **automatically turns off WebDAV auto-sync before writing** so an older backup never accidentally deletes newer records on your other devices; on legacy sync, you can then choose whether to **Force upload** the restored state to WebDAV.
+Use **Create backup** to save a recovery point. Daily backups follow the same rules. The first point includes all registered records and their referenced images. Later points store changes and reuse identical images. Unchanged data reuses the last point. Backups work before WebDAV setup and stay on this device. Keep the entire `backups/` directory together when moving history.
+
+The history groups points by date. Use the menu beside a time to restore or delete it. Deleting A from A → B → C merges the data B still needs into B. Deleting B instead keeps A and stores the changes from A to C. The remaining times, records and images are preserved. Automatic expiration follows the same rules. If validation fails, check available space, the records and their images before retrying.
+
+The file store compares registered modules. After [WebDAV setup](sync.md), backups read committed SQLite revisions. Restore checks dependencies and protects current data before replacement. Review the result in WebDAV settings before allowing synchronization. Automatic sync stays off until you enable it.
+
 - **ZIP & Markdown (`Settings › Data`)**: Export or import a full portable `.zip` archive of all synced modules and cover/avatar images, or export an LLM-friendly **Markdown** watch history sorted by premiere date.
 - **Sharing anime (`.myanimeitem`)**: Tap **Share** on any anime detail page (or in Statistics) to generate a QR-coded PNG card or a `.myanimeitem` file (personal watch states, week offsets, local-archive paths, and series IDs are automatically stripped before sharing). Opening a `.myanimeitem` file on any platform imports it safely with duplicate conflict detection.
 

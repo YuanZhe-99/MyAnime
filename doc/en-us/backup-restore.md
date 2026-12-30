@@ -2,24 +2,22 @@
 
 Local backups, ZIP archives, and Markdown exports are exposed through `lib/shared/services/backup_service.dart` and `import_export_service.dart` (facades over `myapps_data`), while the safety-critical restore and WebDAV auto-sync workflow is coordinated by `lib/features/settings/views/backup_page.dart`. See [`data-formats.md`](data-formats.md) for the persisted-data inventory and [`examples/backup-restore-walkthrough.md`](examples/backup-restore-walkthrough.md) for a step-by-step scenario.
 
-## Incremental recovery points
+## Backup history
 
-If an incremental backup fails, turn off **Incremental backup** and choose **Create backup** to save a full copy. Check your data and referenced images before enabling incremental backups again.
+Use **Create backup** to save a recovery point. Daily backups follow the same rules. The first point includes all registered records and their referenced images. Later points store changes and reuse identical images. Unchanged data reuses the last point. Backups work before WebDAV setup and stay on this device. Keep the entire `backups/` directory together when moving history.
 
-After [WebDAV v2 activation](sync.md), full backups and ZIP exports use a consistent SQLite snapshot. Incremental backups read revision history. Restore first protects the current state and commits selected records and images together. Review the data before allowing publication in WebDAV settings. Auto-sync remains a separate choice. File scanning and force-upload instructions below apply to legacy sync only.
+The history groups points by date. Use the menu beside a time to restore or delete it. Deleting A from A → B → C merges the data B still needs into B. Deleting B instead keeps A and stores the changes from A to C. The remaining times, records and images are preserved. Automatic expiration follows the same rules. If validation fails, check available space, the records and their images before retrying.
 
-The page shows the most recent available backup above a timeline grouped by local date. When both formats exist, filter by full or incremental backups. Use the menu beside an entry to restore or delete it. The confirmation displays the selected time and explains that automatic sync pauses. A shield identifies a new point saved before restoration.
+The file store compares registered modules. After [WebDAV setup](sync.md), backups read committed SQLite revisions. Restore checks dependencies and protects current data before replacement. Review the result in WebDAV settings before allowing synchronization. Automatic sync stays off until you enable it.
 
-Enable **Incremental backup** on the backup page to use format 3 for new manual and daily backups. The first point captures the registered modules and referenced images. Subsequent points reuse existing images and store changed records. Unchanged data reuses the latest point. The history size counts the new segment and manifest. Keep the entire `backups/timeline-v3/` folder together. Points are local and stay out of WebDAV and ZIP transfers.
+## Restoring existing bundles
 
-Both formats remain selectable after changing the switch. Opening a point validates its dependencies. Restoring over existing modules first saves their current state and keeps automatic sync off after replacement. The existing file store still reads each module at capture time. An older installation can only restore legacy bundles.
-
-## Backup format v2
+Existing JSON bundles and their images remain available in the same list. Only the timeline receives new points.
 
 Each `backups/backup_*.json` bundle stores serialized JSON payloads for every existing registered data module plus an `_imageRefs` map pointing to content-addressed blobs under `backups/blobs/<sha256><ext>`:
 
 - **Content-addressed deduplication**: Identical cover and avatar images are stored once by SHA-256 hash and shared across all backup bundles.
-- **Reference-counted garbage collection**: Blob GC runs after backup creation, deletion, and retention cleanup. A blob is deleted only when zero remaining bundles reference it, **aborts completely if any bundle on disk is corrupt/unparseable** (preventing false unreferenced deletions), and skips blobs younger than a **10-minute grace window** (`Duration(minutes: 10)`) to protect concurrent writes.
+- **Reference-counted garbage collection**: Blob GC runs after bundle deletion or retention cleanup. A blob is deleted only when zero remaining bundles reference it, **aborts completely if any bundle on disk is corrupt/unparseable** (preventing false unreferenced deletions), and skips blobs younger than a **10-minute grace window** (`Duration(minutes: 10)`) to protect concurrent writes.
 - **Retention policy**: Configurable in days (`[0, 3, 7, 14, 30, 60, 90]`, where `0` keeps backups indefinitely).
 - **Legacy v1 compatibility**: Older bundles with inline base64 `_images` maps remain fully restorable (`_imageRefs` is checked first, falling back to `_images`).
 - **Included modules**: Every registered module present at backup time — `anime_data.json` (including `categories`, `externalMeta`, `localArchive`, `seriesLink`, `episodeMapping`, and `resource:<key>` extensions), `recommendations.json`, `playback_progress.json`, `profile.json`, and `media_sources.json` (non-secret SMB profiles) — plus `images/` (covers and `images/avatar_<uuid>.jpg`). The per-module restore dialog offers whichever modules exist in the selected bundle without touching unselected or absent modules.
@@ -52,7 +50,7 @@ class RestoreResult {
 - **Post-restore workflow (`backup_page.dart`)**:
   1. Notifies open pages (`AutoSyncService.notifyLocalDataChangedNow()`) and reschedules reminders (`ReminderService.notifyDataChanged()`).
   2. Surfaces a localized warning when `missingImages > 0` (for example, if a bundle JSON was copied without `backups/blobs/`).
-  3. When WebDAV is configured, prompts the user to **Force upload** the restored data under `.lock` (holding `SyncWakeLock`) so the restored state becomes authoritative everywhere, or skip and keep auto-sync paused until manually re-enabled.
+  3. Check the data and approve synchronization in WebDAV settings.
 
 ## ZIP export/import and Markdown export
 

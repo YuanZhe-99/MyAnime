@@ -1,26 +1,28 @@
 # WebDAV Sync
 
-## Enable WebDAV v2
+## Set up WebDAV sync
 
 The full app finishes any background metadata update and pauses scheduled updates during a preview. It resumes the previous schedule when the review ends. If you edit your library during review, refresh the preview and check the changes before confirming.
 
-1. Back up the device with the most complete data. Pause edits and auto-sync on older clients. Choose a local filesystem and set any custom desktop storage folder before switching.
-2. In **Settings → WebDAV Sync**, save the server, account and original folder. Choose **Set up v2 → Check server** and accept the privacy notice. The app uses temporary files in `/MyAnime/v2/` to check competing writes. A custom path gains `v2/` automatically. Do not append it yourself.
-3. If no library is registered, choose **Use this device and skip the old cloud data** or **Preview data from the old cloud folder**. The first option never reads old modules, images or locks. The second imports read-only and stops if an old client is syncing or the source changes during reading. Check the modules and differences, then **Confirm and switch to v2**.
-4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
-5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
+1. Back up the device with the most complete data. Pause edits on other devices. Choose any custom local storage location before setup.
+2. Save the server, account and original folder under **Settings → WebDAV Sync**. Choose **Set up sync → Check server** and review the privacy notice. The app checks concurrent writes with temporary files in a dedicated subfolder. Keep the configured path unchanged.
+3. For a new library, choose **Use data on this device** to skip importing cloud files, or **Preview files in the cloud folder** to read them without changing them. Check the records and images, then select **Confirm and start sync**.
+4. On other devices, use the same account and folder to join the existing library. Compare the differences and choose the local changes you want to keep. Confirm after reviewing the selection. The original local files remain available.
+5. Use **Sync now** or enable **Auto-sync**. Automatic sync starts off. Saving a connection alone never starts a transfer of your records.
 
-After a preview error, retry on the source page or choose this device. If local data changes, refresh the preview and confirm again. Wait on the review page if another operation is running. For unresolved file sync conflicts or unconfirmed uploads, use **Sync now** on the original account and folder. If publication or the local switch is interrupted, keep the folder intact and check for an existing library before continuing.
+If a previous upload needs verification or a conflict remains, select **Finish previous sync** using the original account and folder. After a preview error you can retry the same step. If the data changes, refresh and confirm again. After an interruption, check the original folder and join any existing library.
 
-For Nextcloud, copy the WebDAV address from Files settings and keep the same account and folder. The check handles temporary file locks and creates missing parents in the configured path. Before replacing a file, the app allows a second for Nextcloud to change its ETag. Idle checks still use one request. If HTTP 423 persists, let other uploads finish and retry **Check server**. For HTTP 401 or 403 check the app password and folder permissions. Keep `v2/` intact. Share only the failed step, method and status when reporting errors.
+For Nextcloud, copy the WebDAV address from Files settings. If HTTP 423 persists, wait for other uploads to finish and retry. For HTTP 401 or 403 check the app password and folder permissions. Share only the failed step, method and status when reporting errors.
 
 ## Synchronization and recovery
 
 `animeWorkspace` stores registered modules in `.replica-v2/active/replica.sqlite`. Each commit updates records, history and pending state together. Scheduled and manual sync check `CURRENT.json` and transfer missing packs and images. After a lost response the next session checks the publication receipt. **Review differences** lets you choose each conflicting value. Unresolved conflicts block publication. Packs are limited to 64 MiB both compressed and expanded. Budget space for local history and remote objects.
 
-Keep the same account and folder. Password rotation is supported. Disconnect leaves the local database in place and reconnecting requires the same destination. The file mover cannot relocate a live database. After restoring a backup, verify the records, choose **Allow sync after restore** on the WebDAV page, then sync when ready. Legacy force upload and download are disabled on v2. If verification fails, retain the current data and `ROOT.json`. Keep the active database off network shares and cloud-synced folders.
+Keep the same account and folder. Password rotation is supported. Disconnect leaves the local database in place and reconnecting requires the same destination. The file mover cannot relocate a live database. After restoring a backup, verify the records, choose **Allow sync after restore** on the WebDAV page, then sync when ready. If verification fails, retain the current data and `ROOT.json`. Keep the active database off network shares and cloud-synced folders.
 
 ## Legacy file protocol
+
+The following file protocol is documented for compatibility and recovery of unfinished operations. Settings no longer offer file sync or forced overwrites.
 
 WebDAV synchronization is implemented by the shared `myapps_data` engine (`packages/myapps_data`) and exposed through the application facades `lib/shared/services/webdav_service.dart`, `auto_sync_service.dart`, `sync_merge.dart`, `sync_progress.dart`, and `sync_wake_lock.dart`. For on-disk schemas see [`data-formats.md`](data-formats.md), for the generic merge algorithm see [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md), and for a concrete two-device trace see [`examples/sync-walkthrough.md`](examples/sync-walkthrough.md).
 

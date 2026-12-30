@@ -64,7 +64,7 @@ MyAnime!!!!! contains no analytics or advertising trackers. User-configured WebD
 
 Data Storage
 
-All data you enter in the app — anime information, watch history, cover images, and settings — is stored locally on your device. Choose a custom local folder before switching to WebDAV v2 (Desktop Version Only).
+All data you enter in the app — anime information, watch history, cover images, and settings — is stored locally on your device. Choose a custom local folder before setting up WebDAV sync (Desktop Version Only).
 
 Network Access
 
@@ -80,7 +80,7 @@ MyAnime!!!!! accesses the internet only in the following situations:
 
 On desktop this is on by default. On Android and iOS it defaults to "don't use cellular data", so a phone only does this work on Wi-Fi or a wired connection. Note that the app can only detect the type of connection, not whether it is billed — a phone hotspot, for example, still appears as Wi-Fi. You can change this at any time, including turning it off entirely, in Settings → Data → Background database updates. A separate switch controls whether cover images are downloaded ahead of time; it is off by default.
 
-• WebDAV sync sends data only to the WebDAV server you configure. The optional v2 check can create missing folders along the path you select and retry a temporary test file if locked. After confirmation, SQLite keeps the current records and history on this device. The server receives record changes and referenced images under v2/. These objects are readable by the server. Use HTTPS. Older local and remote data are retained.
+• WebDAV sync sends data only to the WebDAV server you configure. The server check can create missing folders along the path you select and retry a temporary test file if locked. After confirmation, SQLite keeps the current records and history on this device. The server receives record changes and referenced images in a subfolder of the selected folder. These objects are readable by the server. Use HTTPS. Existing local and remote files are retained.
 
 The optional local-model downloads and online AI requests described below also use the network.
 
@@ -113,7 +113,7 @@ Where results are kept: AI categories are cached on this device only; they are n
 
 Data Backup
 
-Backups are stored on this device under your control. Optional incremental backups retain earlier versions of changed records and referenced images in backups/timeline-v3/. This folder is excluded from WebDAV sync. Keep it together when moving recovery points.
+Backups stay on this device and are excluded from WebDAV sync. The first backup saves your records and referenced images. Later backups store changes and reuse existing images. Keep the entire backups folder together when moving your history.
 
 Changes to This Policy
 
@@ -129,7 +129,7 @@ MyAnime!!!!! 不包含分析工具或广告追踪器。用户配置的 WebDAV �
 
 数据存储
 
-您在应用中输入的所有数据——番剧信息、观看记录、封面图片和设置——均存储在您的设备本地。请在启用 WebDAV v2 前选择自定义本机存储路径（仅桌面版）。
+您在应用中输入的所有数据——番剧信息、观看记录、封面图片和设置——均存储在您的设备本地。请在启用 WebDAV 前选择自定义本机存储路径（仅桌面版）。
 
 网络访问
 
@@ -145,7 +145,7 @@ MyAnime!!!!! 仅在以下情况下访问互联网：
 
 桌面端默认开启。Android 与 iOS 默认为"不使用蜂窝数据"，因此手机只会在 Wi-Fi 或有线连接下进行这项工作。请注意，应用只能识别连接的类型，无法判断它是否计费——例如手机热点同样会被识别为 Wi-Fi。您可以随时在"设置 → 数据 → 后台更新资料库信息"中更改此项，包括完全关闭。另有一个独立开关控制是否提前下载封面图，该开关默认关闭。
 
-• WebDAV 同步仅向您配置的服务器传输数据。可选的 v2 检查会按需补建指定路径中缺少的目录，并在临时测试文件被锁定时重试。确认后，SQLite 在本机保存当前记录和历史。变更记录和引用的图片会同步至服务器的 v2/ 子目录。服务器可以读取这些内容，建议使用 HTTPS。旧版本机和云端数据会保留。
+• WebDAV 同步仅向您配置的服务器传输数据。服务器检查会按需补建指定路径中缺少的目录，并在临时测试文件被锁定时重试。确认后，SQLite 在本机保存当前记录和历史。变更记录和引用的图片会同步至所选目录下的专用子目录。服务器可以读取这些内容，建议使用 HTTPS。原有的本机和云端文件会保留。
 
 除此之外不进行任何网络通信。
 
@@ -178,7 +178,7 @@ AI 功能（可选，1.6.0 起）
 
 数据备份
 
-备份由您在本机管理。可选的增量备份会将已修改记录及引用图片的历史版本保存在 backups/timeline-v3/ 中。此目录不参与 WebDAV 同步。移动恢复点时请完整保留此目录。
+备份只保存在本机，不参与 WebDAV 同步。首次备份保存记录和引用的图片，之后只保存变更并复用已有图片。移动备份时，请保留整个备份文件夹。
 
 政策变更
 
@@ -194,7 +194,7 @@ MyAnime!!!!! 不包含分析工具或廣告追蹤器。使用者設定的 WebDAV
 
 資料儲存
 
-您在應用程式中輸入的所有資料——番劇資訊、觀看紀錄、封面圖片和設定——均儲存在您的裝置本機。請在啟用 WebDAV v2 前選擇自訂本機儲存路徑（僅桌面版）。
+您在應用程式中輸入的所有資料——番劇資訊、觀看紀錄、封面圖片和設定——均儲存在您的裝置本機。請在啟用 WebDAV 前選擇自訂本機儲存路徑（僅桌面版）。
 
 網路存取
 
@@ -204,7 +204,7 @@ MyAnime!!!!! 僅在以下情況下存取網際網路：
 
 • 缺失續作的封面與簡介（完整版專有，1.6.3 起）：當資料庫列出一部您還沒有新增的續作時，應用程式會從同一資料庫（AniList、MyAnimeList 或 bangumi.tv）取得該續作的公開頁面並下載其封面，以便在「番劇庫裡還沒有」卡片上顯示小封面與簡短簡介。傳送的只有該續作的公開頁面位址。小封面與簡介儲存在您的推薦檔案中；如果您設定了 WebDAV，該檔案會同步到您自己的伺服器。將卡片標記為「不感興趣」時，它們會被刪除。
 
-• WebDAV 同步僅向您設定的伺服器傳輸資料。選用的 v2 檢查會視需要建立指定路徑中缺少的資料夾，並在暫存測試檔案遭鎖定時重試。確認後，SQLite 在本機儲存目前記錄和歷史。變更記錄與引用圖片會同步至伺服器的 v2/ 子目錄。伺服器可以讀取這些內容，建議使用 HTTPS。舊版本機與雲端資料會保留。
+• WebDAV 同步僅向您設定的伺服器傳輸資料。伺服器檢查會視需要建立指定路徑中缺少的資料夾，並在暫存測試檔案遭鎖定時重試。確認後，SQLite 在本機儲存目前記錄和歷史。變更記錄與引用圖片會同步至所選資料夾下的專用子資料夾。伺服器可以讀取這些內容，建議使用 HTTPS。原有的本機與雲端檔案會保留。
 
 除此之外不進行任何網路通訊。
 
@@ -237,7 +237,7 @@ AI 功能（可選，1.6.0 起）
 
 資料備份
 
-備份由您在本機管理。選用增量備份時，已修改記錄及引用圖片的歷史版本會保存在 backups/timeline-v3/。此資料夾不參與 WebDAV 同步。移動還原點時請完整保留此資料夾。
+備份只儲存在本機，不參與 WebDAV 同步。首次備份會儲存記錄與引用的圖片，之後只儲存變更並重複使用已有的圖片。移動備份時，請保留整個備份資料夾。
 
 政策變更
 
@@ -253,7 +253,7 @@ MyAnime!!!!! にアナリティクスや広告トラッカーはありません�
 
 データ保存
 
-アプリに入力されたすべてのデータ（アニメ情報、視聴履歴、カバー画像、設定）は、お客様のデバイスにローカルで保存されます。WebDAV v2 を有効にする前にローカル保存先を選択してください（デスクトップ版のみ）。
+アプリに入力されたすべてのデータ（アニメ情報、視聴履歴、カバー画像、設定）は、お客様のデバイスにローカルで保存されます。WebDAV を有効にする前にローカル保存先を選択してください（デスクトップ版のみ）。
 
 ネットワークアクセス
 
@@ -269,7 +269,7 @@ MyAnime!!!!! は以下の場合にのみインターネットにアクセスし�
 
 デスクトップでは既定でオンです。Android と iOS では既定で「モバイルデータを使わない」に設定されており、スマートフォンは Wi-Fi または有線接続の場合にのみこの処理を行います。なお、アプリが判別できるのは接続の種類のみで、従量制かどうかは分かりません。たとえばスマートフォンのテザリングも Wi-Fi として認識されます。この設定は「設定 → データ → バックグラウンドでデータベース情報を更新」からいつでも変更でき、完全にオフにすることもできます。カバー画像を事前にダウンロードするかどうかは別のスイッチで制御され、既定ではオフです。
 
-• WebDAV 同期では、設定したサーバーにのみデータを送信します。任意の v2 チェックでは、指定したパスに足りないフォルダーを作成し、一時テストファイルがロックされた場合に再試行します。確定後、SQLite が現在の記録と履歴を端末に保存します。変更した記録と参照画像をサーバーの v2/ に同期します。サーバー側で内容を読み取れるため、HTTPS を推奨します。端末とサーバーの旧データは残ります。
+• WebDAV 同期では、設定したサーバーにのみデータを送信します。サーバーの確認では、指定したパスに足りないフォルダーを作成し、一時テストファイルがロックされた場合に再試行します。確定後、SQLite が現在の記録と履歴を端末に保存します。変更した記録と参照画像を指定したフォルダー内の専用フォルダーに同期します。サーバー側で内容を読み取れるため、HTTPS を推奨します。端末とサーバーの元のファイルは残ります。
 
 上記以外のネットワーク通信は行われません。
 
@@ -302,7 +302,7 @@ AI機能（任意、1.6.0 以降）
 
 データバックアップ
 
-バックアップはこの端末で管理できます。増分バックアップを有効にすると、変更した記録と使用中の画像の履歴が backups/timeline-v3/ に保存されます。このフォルダーは WebDAV 同期の対象外です。復元ポイントを移動するときはフォルダーごと移動してください。
+バックアップはこの端末にのみ保存され、WebDAV 同期の対象外です。初回は記録と参照画像を保存し、次回からは画像を再利用して変更分だけを保存します。移動するときはバックアップフォルダーごと移動してください。
 
 ポリシーの変更
 

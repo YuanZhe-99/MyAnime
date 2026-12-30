@@ -33,7 +33,7 @@ import 'package:my_anime/features/downloads/views/downloads_page.dart';
 import 'package:my_anime/features/downloads/views/media_library_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
 import 'package:my_anime/shared/services/backup_service.dart';
-import 'package:myapps_data/myapps_data.dart' show ZipTransfer;
+import 'package:myapps_data/myapps_data.dart' show ModuleTimeline, ZipTransfer;
 import 'package:myapps_downloads/myapps_downloads.dart';
 import 'package:myapps_resources/myapps_resources.dart';
 import 'package:path/path.dart' as p;
@@ -522,7 +522,13 @@ void main() {
 
         final backup = await BackupService.createBackup();
         expect(backup, isNotNull);
-        final backupRaw = await backup!.readAsString();
+        final backupRaw = jsonEncode(
+          await ModuleTimeline(
+            'myanime',
+            animeReplicaMigration,
+          ).bundle(appDir, backup!),
+        );
+        expect(backupRaw, contains('Test Show'));
         expect(backupRaw, isNot(contains('downloads_config')));
         expect(backupRaw, isNot(contains('downloads_state')));
         expect(backupRaw, isNot(contains('downloads_library')));
