@@ -107,13 +107,22 @@ Available on **Windows, macOS, and Android `full` builds** via **Manage › Down
 ## 7. WebDAV Cloud Sync, Backups, and Data Transfer
 
 ### WebDAV Cloud Sync (`Settings › Data › WebDAV Sync`)
+
+1. Back up the device with the most complete data. Pause edits and auto-sync on older clients. Choose a local filesystem and set any custom desktop storage folder before switching.
+2. In **Settings → WebDAV Sync**, save the server, account and original folder. Choose **Set up v2 → Check server** and accept the privacy notice. The app uses temporary files in `/MyAnime/v2/` to check competing writes. A custom path gains `v2/` automatically. Do not append it yourself.
+3. If no library is registered, choose **Use this device and skip the old cloud data** or **Preview data from the old cloud folder**. The first option never reads old modules, images or locks. The second imports read-only and stops if an old client is syncing or the source changes during reading. Check the modules and differences, then **Confirm and switch to v2**.
+4. On other devices, check the same account and folder. An existing library can only be joined. Cloud values are selected by default. Select local changes to carry over individually. The original local files remain available. Repeat the check if another device registers first or the server changes during review.
+5. Check the cloud revision and pending count. Use **Sync now** or enable **Auto-sync**. Auto-sync starts off after the switch. Older clients cannot see v2 edits. Finish switching all devices before resuming edits.
+
+See [v2 synchronization and recovery](sync.md) before switching. For legacy file sync, continue with these steps.
+
 1. Enter your WebDAV server URL (HTTPS recommended, e.g. Nextcloud, OpenList/AList, Synology, or Koofr), username, and app password, review and accept the per-device data-transfer notice, and tap **Test connection**.
 2. Turn on **Auto-sync** (syncs on launch, resume, 30 s after edits, and every 15 minutes while open) or run **Sync now**.
 3. **Conflict safety**: Sync merges `anime_data.json` record-by-record using three-way merge and never silently overwrites two-sided edits. If two devices edit the same anime before syncing, MyAnime!!!!! surfaces a conflict notice in Settings/WebDAV so you can compare both versions (or merge fields) manually. Secondary modules (`recommendations.json`, `playback_progress.json`, `profile.json`, `media_sources.json`) merge automatically without conflicts.
 
 ### Local Backups, ZIP/Markdown Export & `.myanimeitem` Sharing
 - Turn on **Incremental backup** to record changes in local history. Keep the whole `backups/timeline-v3/` directory when moving the archive. Older apps can still read your existing full backups.
-- **Local backups (`Settings › Data › Backup & Restore`)**: Automatic daily backups store deduplicated image blobs (`backups/blobs/`) with configurable retention (3–90 days or forever). Restoring a backup validates all JSON payloads first and **automatically turns off WebDAV auto-sync before writing** so an older backup never accidentally deletes newer records on your other devices; after restore, you can choose whether to **Force upload** the restored state to WebDAV.
+- **Local backups (`Settings › Data › Backup & Restore`)**: Automatic daily backups store deduplicated image blobs (`backups/blobs/`) with configurable retention (3–90 days or forever). Restoring a backup validates all JSON payloads first and **automatically turns off WebDAV auto-sync before writing** so an older backup never accidentally deletes newer records on your other devices; on legacy sync, you can then choose whether to **Force upload** the restored state to WebDAV.
 - **ZIP & Markdown (`Settings › Data`)**: Export or import a full portable `.zip` archive of all synced modules and cover/avatar images, or export an LLM-friendly **Markdown** watch history sorted by premiere date.
 - **Sharing anime (`.myanimeitem`)**: Tap **Share** on any anime detail page (or in Statistics) to generate a QR-coded PNG card or a `.myanimeitem` file (personal watch states, week offsets, local-archive paths, and series IDs are automatically stripped before sharing). Opening a `.myanimeitem` file on any platform imports it safely with duplicate conflict detection.
 

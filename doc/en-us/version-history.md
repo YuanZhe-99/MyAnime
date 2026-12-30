@@ -2,6 +2,10 @@
 
 Release-by-release summary of MyAnime!!!!!. Useful for understanding *why* a behavior exists before changing it — several entries record deliberate safety fixes that look like quirks otherwise.
 
+## 2.1.10 — Optional WebDAV v2 incremental sync (2026-12-30)
+
+Use [WebDAV settings](sync.md) to check the server, choose an initial source or review differences before joining an existing library. Activated devices use SQLite and retain pending changes across restarts. Backup, restore and ZIP transfer follow the active library. Existing installations switch only on confirmation.
+
 ## 2.1.9 · Local recovery points and sync status (2026-12-29)
 
 Enable **Incremental backup** to save changes and referenced images in a local timeline. History groups backups by day, distinguishes protection points and supports filtering by format. Keep the complete `backups/timeline-v3/` folder when moving these points. Older backups remain available. The WebDAV page shows pending edits, uncertain uploads and retry times. Existing WebDAV paths and file synchronization continue unchanged. The calendar uses the new Material controls for paging and switching formats.

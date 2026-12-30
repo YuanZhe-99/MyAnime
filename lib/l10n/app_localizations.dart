@@ -2762,6 +2762,198 @@ abstract class AppLocalizations {
   /// **'Restoring pauses automatic sync. Check the result before turning it back on.'**
   String get backupRestoreWarning;
 
+  /// No description provided for @replicaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'WebDAV v2 · Incremental sync'**
+  String get replicaTitle;
+
+  /// No description provided for @replicaIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync only changed records and images. Check the server before switching this device.'**
+  String get replicaIntro;
+
+  /// No description provided for @replicaConfigure.
+  ///
+  /// In en, this message translates to:
+  /// **'Save your WebDAV connection first. Keep the original folder path.'**
+  String get replicaConfigure;
+
+  /// No description provided for @replicaStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up v2'**
+  String get replicaStart;
+
+  /// No description provided for @replicaCheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check server'**
+  String get replicaCheck;
+
+  /// No description provided for @replicaDisclosure.
+  ///
+  /// In en, this message translates to:
+  /// **'Check this location with temporary test files. After you confirm, this device will use SQLite. Its old local files stay in place. Older apps cannot see new edits. The server can read synced data. Use HTTPS.'**
+  String get replicaDisclosure;
+
+  /// No description provided for @replicaLocalSource.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this device and skip the old cloud data'**
+  String get replicaLocalSource;
+
+  /// No description provided for @replicaLegacySource.
+  ///
+  /// In en, this message translates to:
+  /// **'Preview data from the old cloud folder'**
+  String get replicaLegacySource;
+
+  /// No description provided for @replicaChoose.
+  ///
+  /// In en, this message translates to:
+  /// **'This folder has no v2 library. Choose the initial data once. Pause editing on older devices before importing old cloud data.'**
+  String get replicaChoose;
+
+  /// No description provided for @replicaJoin.
+  ///
+  /// In en, this message translates to:
+  /// **'Join the existing v2 library'**
+  String get replicaJoin;
+
+  /// No description provided for @replicaInitialize.
+  ///
+  /// In en, this message translates to:
+  /// **'Create the first v2 library here'**
+  String get replicaInitialize;
+
+  /// No description provided for @replicaReview.
+  ///
+  /// In en, this message translates to:
+  /// **'Review differences'**
+  String get replicaReview;
+
+  /// No description provided for @replicaReviewHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Expand a row to compare. When joining or importing, cloud values are selected by default. Choose any local changes to keep. Original files stay on this device. Automatic sync starts off.'**
+  String get replicaReviewHint;
+
+  /// No description provided for @replicaActivate.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm and switch to v2'**
+  String get replicaActivate;
+
+  /// No description provided for @replicaReady.
+  ///
+  /// In en, this message translates to:
+  /// **'This device uses v2. Keep the current server, account and folder.'**
+  String get replicaReady;
+
+  /// No description provided for @replicaPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending changes'**
+  String get replicaPending;
+
+  /// No description provided for @replicaRevision.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud revision'**
+  String get replicaRevision;
+
+  /// No description provided for @replicaConflicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Conflicts to review'**
+  String get replicaConflicts;
+
+  /// No description provided for @replicaLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get replicaLocal;
+
+  /// No description provided for @replicaCloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Cloud'**
+  String get replicaCloud;
+
+  /// No description provided for @replicaAbsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Absent'**
+  String get replicaAbsent;
+
+  /// No description provided for @replicaApply.
+  ///
+  /// In en, this message translates to:
+  /// **'Apply choices'**
+  String get replicaApply;
+
+  /// No description provided for @replicaPaused.
+  ///
+  /// In en, this message translates to:
+  /// **'Publishing is paused after a restore. Check the restored data first. Approving allows the next sync to publish changes, including deletions. Automatic sync stays off.'**
+  String get replicaPaused;
+
+  /// No description provided for @replicaApprove.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow sync after restore'**
+  String get replicaApprove;
+
+  /// No description provided for @replicaFailure.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not finish. Check connectivity and available storage, then try again.'**
+  String get replicaFailure;
+
+  /// No description provided for @replicaUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'The server failed the concurrent write test. Use a WebDAV server that supports exclusive creation and strong ETags.'**
+  String get replicaUnsupported;
+
+  /// No description provided for @replicaChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Data changed or another operation is running. Finish any earlier sync or conflict review, then reopen setup.'**
+  String get replicaChanged;
+
+  /// No description provided for @replicaDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Check account credentials and folder permissions.'**
+  String get replicaDenied;
+
+  /// No description provided for @replicaInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the app folder, data format and referenced images. Invalid data cannot be activated.'**
+  String get replicaInvalid;
+
+  /// No description provided for @replicaReconnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Reconnect to the original server, account and folder. Local v2 data stays on this device.'**
+  String get replicaReconnect;
+
+  /// No description provided for @replicaWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Processing data…'**
+  String get replicaWorking;
+
+  /// No description provided for @replicaImages.
+  ///
+  /// In en, this message translates to:
+  /// **'Images'**
+  String get replicaImages;
+
   /// No description provided for @syncPending.
   ///
   /// In en, this message translates to:

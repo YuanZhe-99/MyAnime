@@ -1493,6 +1493,110 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupRestoreWarning => '復元すると自動同期が一時停止します。内容を確認してから再開してください。';
 
   @override
+  String get replicaTitle => 'WebDAV v2 · 差分同期';
+
+  @override
+  String get replicaIntro => '変更したレコードと画像のみを同期します。切り替える前にサーバーを確認します。';
+
+  @override
+  String get replicaConfigure => '元のフォルダーを変更せずに WebDAV 接続を保存してください。';
+
+  @override
+  String get replicaStart => 'v2 を設定';
+
+  @override
+  String get replicaCheck => 'サーバーを確認';
+
+  @override
+  String get replicaDisclosure =>
+      '下の場所で一時ファイルを使って検査します。確定後、この端末は SQLite を使用し、元のファイルも残ります。旧版では新しい変更を確認できません。サーバーは同期内容を読み取れます。HTTPS をご利用ください。';
+
+  @override
+  String get replicaLocalSource => 'この端末のデータを使用し、旧クラウドをスキップ';
+
+  @override
+  String get replicaLegacySource => '旧クラウドのデータをプレビュー';
+
+  @override
+  String get replicaChoose =>
+      'この場所には v2 ライブラリがありません。初期データを選んでください。旧クラウドから読み込む場合は、先に旧端末での編集を停止してください。';
+
+  @override
+  String get replicaJoin => '既存の v2 ライブラリに参加';
+
+  @override
+  String get replicaInitialize => 'ここに v2 ライブラリを作成';
+
+  @override
+  String get replicaReview => '差分を確認';
+
+  @override
+  String get replicaReviewHint =>
+      '項目を開いて比較できます。参加またはインポート時はクラウド側が初期選択されます。残す端末側の変更を選んでください。元のファイルは残り、自動同期はオフになります。';
+
+  @override
+  String get replicaActivate => '確定して v2 に切り替え';
+
+  @override
+  String get replicaReady => 'この端末は v2 を使用中です。サーバー、アカウント、フォルダーは変更しないでください。';
+
+  @override
+  String get replicaPending => '未同期の変更';
+
+  @override
+  String get replicaRevision => 'クラウドの版';
+
+  @override
+  String get replicaConflicts => '未解決の競合';
+
+  @override
+  String get replicaLocal => 'この端末';
+
+  @override
+  String get replicaCloud => 'クラウド';
+
+  @override
+  String get replicaAbsent => '該当なし';
+
+  @override
+  String get replicaApply => '選択を適用';
+
+  @override
+  String get replicaPaused =>
+      '復元後の送信は一時停止中です。復元内容を確認してください。承認すると次回の同期で削除を含む変更が送信されます。自動同期はオフのままです。';
+
+  @override
+  String get replicaApprove => '復元後の同期を許可';
+
+  @override
+  String get replicaFailure => '完了できませんでした。接続と空き容量を確認して再試行してください。';
+
+  @override
+  String get replicaUnsupported =>
+      '同時書き込みテストに失敗しました。排他作成と強い ETag に対応した WebDAV サーバーをご利用ください。';
+
+  @override
+  String get replicaChanged =>
+      'データが変更されたか、処理中です。以前の同期や競合の確認を終えてから設定を開き直してください。';
+
+  @override
+  String get replicaDenied => 'アカウント、パスワード、フォルダー権限を確認してください。';
+
+  @override
+  String get replicaInvalid =>
+      'アプリのフォルダー、データ形式、参照画像を確認してください。検証に失敗したため有効にできません。';
+
+  @override
+  String get replicaReconnect =>
+      '元のサーバー、アカウント、フォルダーに再接続してください。端末の v2 データは保持されます。';
+
+  @override
+  String get replicaWorking => 'データを処理中…';
+
+  @override
+  String get replicaImages => '画像';
+
+  @override
   String get syncPending => 'この端末に未同期の変更があります';
 
   @override

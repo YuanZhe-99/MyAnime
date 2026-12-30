@@ -5,6 +5,7 @@ import 'package:myapps_data/myapps_data.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../../app/data_modules.dart';
 import '../../../shared/services/auto_sync_service.dart';
 import '../../../shared/services/home_widget_service.dart';
 import '../../../shared/services/reminder_service.dart';
@@ -148,6 +149,8 @@ class AnimeStorage {
   static Future<bool> setStoragePath(String? newPath) async {
     try {
       final oldDir = await getAppDir();
+      // An open WAL must never be moved by the legacy recursive file copier.
+      if (await animeWorkspace.enabled(oldDir)) return false;
 
       _customPath = newPath;
       await updateConfig((config) {
@@ -180,8 +183,8 @@ class AnimeStorage {
   /// Notes: None.
   static Future<AnimeData> load() async {
     final file = await _getFile(_dataFileName);
-    if (!await file.exists()) return const AnimeData();
-    final raw = await file.readAsString();
+    final raw = await animeWorkspace.read(file);
+    if (raw == null) return const AnimeData();
     if (raw.trim().isEmpty) return const AnimeData();
     final json = jsonDecode(raw) as Map<String, dynamic>;
     return AnimeData.fromJson(json);
@@ -198,7 +201,7 @@ class AnimeStorage {
   static Future<void> _writeData(AnimeData data) async {
     final file = await _getFile(_dataFileName);
     final jsonStr = const JsonEncoder.withIndent('  ').convert(data.toJson());
-    await atomicWriteString(file, jsonStr);
+    await animeWorkspace.write(file, jsonStr, atomicWriteString);
     AutoSyncService.instance.notifySaved();
     ReminderService.notifyDataChanged();
     HomeWidgetService.notifyDataChanged();
@@ -211,6 +214,9 @@ class AnimeStorage {
   /// Side effects: Whatever `operation` does; queued behind earlier writes.
   /// Notes: Internal helper used within this file only.
   static Future<T> _exclusiveData<T>(Future<T> Function() operation) async {
+    if (animeWorkspace.state.value != null) {
+      return animeWorkspace.transaction(operation);
+    }
     late T result;
     await _dataQueue.enqueue(() async {
       result = await operation();

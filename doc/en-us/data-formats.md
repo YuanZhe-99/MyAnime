@@ -1,5 +1,7 @@
 # Data Formats
 
+After [v2 activation](sync.md), `.replica-v2/active/` holds `replica.sqlite`, writer identity, sync configuration and verified media. `view/` is a rebuildable display cache. Original module files stop updating. Registry-based ZIP and backup exports exclude the database, identity, credentials and pending queue.
+
 `incrementalBackupEnabled` in `storage_config.json` defaults to false. It controls the format of future local backups. Independent `backups/timeline-v3/` manifests, segments and images stay on this device.
 
 This document specifies the `Anime` domain model (`lib/features/anime/models/anime.dart`), forward-compatible JSON serialization (`extraJson`), and the complete inventory of synced and device-local files persisted by **MyAnime!!!!!**. For per-record WebDAV merge rules see [`sync.md`](sync.md) and [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md); for cour placement see [`features/anime-tracking.md`](features/anime-tracking.md).

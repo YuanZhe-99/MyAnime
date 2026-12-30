@@ -28,6 +28,7 @@ class ImportExportService {
   /// Path traversal is the one thing that is not configurable: the engine
   /// always refuses such an archive outright.
   static final shared.ZipTransfer _zip = shared.ZipTransfer(
+    workspace: animeWorkspace,
     storage: const AnimeStorageAdapter(),
     modules: animeModuleRegistry,
     archiveNamePrefix: animeArchiveNamePrefix,
@@ -66,9 +67,8 @@ class ImportExportService {
     try {
       final appDir = await AnimeStorage.getAppDir();
       final dataFile = File(p.join(appDir.path, animeDataFileName));
-      if (!await dataFile.exists()) return null;
-
-      final jsonStr = await dataFile.readAsString();
+      final jsonStr = await animeWorkspace.read(dataFile);
+      if (jsonStr == null) return null;
       final jsonData = json.decode(jsonStr) as Map<String, dynamic>;
       final animeData = AnimeData.fromJson(jsonData);
 

@@ -206,7 +206,9 @@ class _BackupPageState extends State<BackupPage> {
     }
 
     if (!mounted) return;
-    await _handlePostRestoreSync(webDavConfigured ? config : null);
+    await _handlePostRestoreSync(
+      webDavConfigured && animeWorkspace.state.value == null ? config : null,
+    );
     if (mounted) await _load();
   }
 

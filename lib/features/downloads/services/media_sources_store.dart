@@ -23,10 +23,9 @@ class MediaSourcesStore {
     try {
       final dir = await AnimeStorage.getAppDir();
       final file = File(p.join(dir.path, mediaSourcesFileName));
-      if (!await file.exists()) return const SyncedMediaSourcesData();
-      return SyncedMediaSourcesData.fromJson(
-        jsonDecode(await file.readAsString()),
-      );
+      final raw = await animeWorkspace.read(file);
+      if (raw == null) return const SyncedMediaSourcesData();
+      return SyncedMediaSourcesData.fromJson(jsonDecode(raw));
     } catch (_) {
       return const SyncedMediaSourcesData();
     }
@@ -42,7 +41,11 @@ class MediaSourcesStore {
       final dir = await AnimeStorage.getAppDir();
       final target = File(p.join(dir.path, mediaSourcesFileName));
       await target.parent.create(recursive: true);
-      await atomicWriteString(target, encodeMediaSources(data));
+      await animeWorkspace.write(
+        target,
+        encodeMediaSources(data),
+        atomicWriteString,
+      );
       AutoSyncService.instance.notifySaved();
     });
     _tail = next.catchError((Object _) {});

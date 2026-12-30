@@ -63,6 +63,7 @@ class BackupService {
 
   /// Lazily-built engine backing every static entry point.
   static final shared.BackupEngine _engine = shared.BackupEngine(
+    workspace: animeWorkspace,
     storage: AnimeStorageAdapter(appDir: _getAppDir),
     modules: animeModuleRegistry,
     timeline: shared.ModuleTimeline('myanime', animeReplicaMigration),

@@ -8,7 +8,7 @@ MyAnime!!!!! contains no analytics, telemetry, or advertising trackers. User-con
 
 ## Data Storage
 
-All data you enter in the app — anime records, watch history, ratings, cover images, and preferences — is stored locally on your device. On desktop platforms, you may move the data directory to a custom folder at any time.
+All data you enter in the app — anime records, watch history, ratings, cover images, and preferences — is stored locally on your device. On desktop platforms, choose a custom local data folder before switching to WebDAV v2.
 
 ## Network Access
 
@@ -25,7 +25,7 @@ MyAnime!!!!! accesses the network only in the following situations:
   - Tapping one-tap app-private `aria2c` installation on Windows or macOS downloads a SHA-256-verified standalone binary from GitHub (`motrixapp/aria2`) into the app's private support directory without sending any app data.
   - Mounting an SMB/NAS media library or remote `aria2` RPC server connects directly to the server address you configure.
   - Download tasks, local folder paths, SMB passwords, remote `aria2` RPC secrets, staging files, and portable `.myanime_index.db` SQLite databases stay strictly device-local and are excluded from WebDAV sync, backups, and ZIP exports. Non-secret SMB share coordinates (`media_sources.json`) sync via your WebDAV server when configured, and synced playback progress uses path-free `local://` identifiers. **All download features and native `aria2c` binaries are excluded from `store` builds.**
-- **WebDAV sync**: When enabled and acknowledged on the device, the app synchronizes registered data modules and referenced images exclusively with the WebDAV server you configure. JSON files and images have no application-layer encryption; use HTTPS endpoints to protect data in transit.
+- **WebDAV sync**: When enabled and acknowledged on the device, the app synchronizes registered data modules and referenced images exclusively with the WebDAV server you configure. JSON files and images have no application-layer encryption; use HTTPS endpoints to protect data in transit. Optional WebDAV v2 checks the selected folder with temporary files. After confirmation, SQLite keeps the current records and history on this device. The server receives record changes and referenced images under v2/. These objects are readable by the server. Use HTTPS. Older local and remote data are retained.
 - **AI features** *(optional)*: Model downloads from Hugging Face or requests to an explicitly selected online AI provider, as detailed below.
 
 No other network communication takes place.

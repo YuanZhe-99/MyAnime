@@ -46,7 +46,7 @@
 | 组件 | 版本 | 权威来源 |
 |---|---|---|
 | Dart SDK / CI Flutter | `^3.11.3` / `3.50.4` | `pubspec.yaml` / `.github/workflows/build.yml` |
-| `myapps_data` | `v1.3.0` | `packages/myapps_data` 子模块 |
+| `myapps_data` | `v1.4.0` | `packages/myapps_data` 子模块 |
 | `myapps_ui`（`myapps_ui`、`myapps_adaptive`、`myapps_profile`） | `v0.1.9` | `packages/myapps_ui` 子模块 |
 | `myapps_ai`（系统 AI、`llama.cpp`、在线来源） | `v0.6.6` | `packages/myapps_ai` 子模块 |
 | `myapps_widget`（`myapps_widget`、`myapps_widget_ui`） | `v0.2.1` | `packages/myapps_widget` 子模块 |

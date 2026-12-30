@@ -1478,6 +1478,106 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupRestoreWarning => '恢复会暂停自动同步，请核对数据后再开启。';
 
   @override
+  String get replicaTitle => 'WebDAV v2 · 增量同步';
+
+  @override
+  String get replicaIntro => '仅同步变更的记录和图片。切换前先检查服务器。';
+
+  @override
+  String get replicaConfigure => '请先保存 WebDAV 连接，保留原来的目录路径。';
+
+  @override
+  String get replicaStart => '设置新版同步';
+
+  @override
+  String get replicaCheck => '检查服务器';
+
+  @override
+  String get replicaDisclosure =>
+      '将用临时测试文件检查下方目录。确认切换后，本机使用 SQLite，原文件保留。旧版应用看不到新版的修改。服务器能读取同步内容，请使用 HTTPS。';
+
+  @override
+  String get replicaLocalSource => '使用本机数据，跳过旧版云端';
+
+  @override
+  String get replicaLegacySource => '预览旧版云端数据';
+
+  @override
+  String get replicaChoose => '此目录还没有新版资料库。请选择初始数据。若导入旧版云端数据，请先暂停其他旧设备上的编辑。';
+
+  @override
+  String get replicaJoin => '加入已有的新版资料库';
+
+  @override
+  String get replicaInitialize => '在此创建新版资料库';
+
+  @override
+  String get replicaReview => '审阅差异';
+
+  @override
+  String get replicaReviewHint =>
+      '展开条目可比较内容。加入或导入时默认使用云端版本，请勾选要保留的本机修改。原始文件仍在本机。切换后自动同步默认关闭。';
+
+  @override
+  String get replicaActivate => '确认切换至新版同步';
+
+  @override
+  String get replicaReady => '本机已使用新版同步。请保持当前服务器、账号和目录。';
+
+  @override
+  String get replicaPending => '待同步变更';
+
+  @override
+  String get replicaRevision => '云端版本';
+
+  @override
+  String get replicaConflicts => '待处理冲突';
+
+  @override
+  String get replicaLocal => '本机';
+
+  @override
+  String get replicaCloud => '云端';
+
+  @override
+  String get replicaAbsent => '无此条目';
+
+  @override
+  String get replicaApply => '应用选择';
+
+  @override
+  String get replicaPaused =>
+      '恢复后已暂停发布。请检查恢复的数据。确认后，下次同步可将修改和删除上传至云端。自动同步将保持关闭。';
+
+  @override
+  String get replicaApprove => '允许恢复后同步';
+
+  @override
+  String get replicaFailure => '操作未完成。请检查网络和可用空间后重试。';
+
+  @override
+  String get replicaUnsupported =>
+      '服务器未通过并发写入测试。请使用支持排他创建和强 ETag 的 WebDAV 服务器。';
+
+  @override
+  String get replicaChanged => '数据已变化或有操作尚未完成。请先完成原有同步或处理冲突，再重新打开设置。';
+
+  @override
+  String get replicaDenied => '请检查账号、密码和目录权限。';
+
+  @override
+  String get replicaInvalid => '请核对应用目录、数据格式及引用图片。数据校验失败，无法启用。';
+
+  @override
+  String get replicaReconnect => '请重新连接原服务器、账号和目录。本机新版数据仍保留。';
+
+  @override
+  String get replicaWorking => '正在处理数据…';
+
+  @override
+  String get replicaImages => '图片';
+
+  @override
   String get syncPending => '本机修改待同步';
 
   @override
@@ -4049,6 +4149,106 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get backupRestoreWarning => '還原會暫停自動同步，請確認資料後再開啟。';
+
+  @override
+  String get replicaTitle => 'WebDAV v2 · 增量同步';
+
+  @override
+  String get replicaIntro => '僅同步變更的記錄和圖片。切換前先檢查伺服器。';
+
+  @override
+  String get replicaConfigure => '請先儲存 WebDAV 連線，保留原來的目錄路徑。';
+
+  @override
+  String get replicaStart => '設定新版同步';
+
+  @override
+  String get replicaCheck => '檢查伺服器';
+
+  @override
+  String get replicaDisclosure =>
+      '將以暫存測試檔案檢查下方目錄。確認切換後，本機使用 SQLite，保留原始檔案。舊版應用程式看不到新版的修改。伺服器能讀取同步內容，請使用 HTTPS。';
+
+  @override
+  String get replicaLocalSource => '使用本機資料，略過舊版雲端';
+
+  @override
+  String get replicaLegacySource => '預覽舊版雲端資料';
+
+  @override
+  String get replicaChoose => '此目錄還沒有新版資料庫。請選擇初始資料。若要匯入舊版雲端資料，請先暫停其他舊裝置上的編輯。';
+
+  @override
+  String get replicaJoin => '加入現有的新版資料庫';
+
+  @override
+  String get replicaInitialize => '在此建立新版資料庫';
+
+  @override
+  String get replicaReview => '檢視差異';
+
+  @override
+  String get replicaReviewHint =>
+      '展開項目可比較內容。加入或匯入時預設使用雲端版本，請選取要保留的本機修改。原始檔案仍在本機。切換後自動同步預設關閉。';
+
+  @override
+  String get replicaActivate => '確認切換至新版同步';
+
+  @override
+  String get replicaReady => '本機已使用新版同步。請保持目前的伺服器、帳號和目錄。';
+
+  @override
+  String get replicaPending => '待同步變更';
+
+  @override
+  String get replicaRevision => '雲端版本';
+
+  @override
+  String get replicaConflicts => '待處理衝突';
+
+  @override
+  String get replicaLocal => '本機';
+
+  @override
+  String get replicaCloud => '雲端';
+
+  @override
+  String get replicaAbsent => '無此項目';
+
+  @override
+  String get replicaApply => '套用選擇';
+
+  @override
+  String get replicaPaused =>
+      '還原後已暫停發佈。請檢查還原的資料。確認後，下次同步可將修改和刪除上傳至雲端。自動同步會保持關閉。';
+
+  @override
+  String get replicaApprove => '允許還原後同步';
+
+  @override
+  String get replicaFailure => '操作未完成。請檢查網路及可用空間後重試。';
+
+  @override
+  String get replicaUnsupported =>
+      '伺服器未通過並行寫入測試。請使用支援排他建立和強 ETag 的 WebDAV 伺服器。';
+
+  @override
+  String get replicaChanged => '資料已變更或有操作尚未完成。請先完成原有同步或處理衝突，再重新開啟設定。';
+
+  @override
+  String get replicaDenied => '請檢查帳號、密碼與目錄權限。';
+
+  @override
+  String get replicaInvalid => '請核對應用程式目錄、資料格式及引用圖片。資料驗證失敗，無法啟用。';
+
+  @override
+  String get replicaReconnect => '請重新連線至原伺服器、帳號和目錄。本機新版資料仍保留。';
+
+  @override
+  String get replicaWorking => '正在處理資料…';
+
+  @override
+  String get replicaImages => '圖片';
 
   @override
   String get syncPending => '本機變更待同步';

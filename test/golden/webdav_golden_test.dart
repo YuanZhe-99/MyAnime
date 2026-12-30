@@ -13,6 +13,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:my_anime/l10n/app_localizations.dart';
+import 'package:my_anime/features/anime/services/anime_storage.dart';
+import 'package:my_anime/features/profile/services/profile_store.dart';
+import 'package:my_anime/shared/views/webdav_config_page.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/src/client.dart' show runWithClient;
 import 'package:path/path.dart' as p;
@@ -20,7 +25,13 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 
 import 'package:my_anime/shared/services/backup_service.dart';
 import 'package:my_anime/app/data_modules.dart';
-import 'package:myapps_data/myapps_data.dart' show Replica, ReplicaTimeline;
+import 'package:myapps_data/myapps_data.dart'
+    show
+        Replica,
+        ReplicaTimeline,
+        ReplicaSource,
+        ReplicaActivation,
+        MyAppsWebDavSyncActions;
 import 'package:my_anime/shared/services/import_export_service.dart';
 import 'package:my_anime/shared/services/webdav_service.dart';
 import 'package:my_anime/shared/services/webdav_privacy.dart';
@@ -112,6 +123,187 @@ void main() {
   /// Run `body` against the fake server inside the recording zone.
   Future<T> zone<T>(_Sandbox sb, Future<T> Function() body) =>
       runWithClient(body, () => sb.recorder);
+
+  test(
+    'v2 activates the live stores, synchronizes a real edit and restarts offline',
+    () async {
+      final sb = await newSandbox();
+      addTearDown(() => sb.dir.delete(recursive: true));
+      final workspace = animeWorkspace;
+      addTearDown(workspace.close);
+      final config = _config();
+      final data = {
+        animeDataFileName: _animeData([
+          _anime('a1', 'Example', '2026-01-01T00:00:00Z'),
+        ]),
+        playbackProgressFileName: '{"entries":{},"version":1}',
+        recommendationsFileName: '{"hidden":[],"related":{}}',
+        profileFileName: '{"displayName":"Example"}',
+        mediaSourcesFileName: '{"sources":{}}',
+      };
+      await Directory(sb.appDir).create(recursive: true);
+      for (final entry in data.entries) {
+        await File(p.join(sb.appDir, entry.key)).writeAsString(entry.value);
+      }
+      await WebDAVService.saveConfig(config.copyWith(autoSync: true));
+      await zone(sb, () async {
+        expect(
+          await workspace.inspect(config, authorized: WebDavPrivacy.allowed),
+          isNull,
+        );
+        final preview = await workspace.prepare(
+          config,
+          ReplicaSource.local,
+          authorized: WebDavPrivacy.allowed,
+        );
+        try {
+          expect(
+            preview.counts.keys.toSet(),
+            animeModuleRegistry.byModuleId.keys.toSet(),
+          );
+          await preview.activate();
+        } finally {
+          await preview.dispose();
+        }
+        expect((await WebDAVService.loadConfig())!.autoSync, isFalse);
+        expect(sb.server.files.containsKey(sb.remote('v2/ROOT.json')), isTrue);
+        expect((await WebDAVService.forceUpload(config)).success, isFalse);
+        expect((await WebDAVService.forceDownload(config)).success, isFalse);
+        final before = workspace.state.value!.revision;
+        await AnimeStorage.updateRecord(
+          'a1',
+          (record) => record.copyWith(title: 'Edited'),
+        );
+        expect(workspace.state.value!.revision, before + 1);
+        await ProfileStore.setName('Offline name');
+        expect(workspace.state.value!.pending, greaterThan(0));
+        await workspace.close();
+        expect((await ProfileStore.load()).displayName, 'Offline name');
+        expect((await AnimeStorage.load()).animes.single.title, 'Edited');
+        final sync = await WebDAVService.sync(config);
+        expect(sync.success, isTrue, reason: sync.error);
+        expect(workspace.state.value!.pending, 0);
+        final previous = sb.recorder.exchanges.length;
+        expect((await WebDAVService.sync(config)).success, isTrue);
+        expect(sb.recorder.exchanges.length, previous + 1);
+        expect(sb.recorder.exchanges.last.path, endsWith('CURRENT.json'));
+        for (final entry in data.entries) {
+          expect(
+            await File(p.join(sb.appDir, entry.key)).readAsString(),
+            entry.value,
+          );
+        }
+        expect(
+          sb.server.files.keys.every(
+            (path) => path.startsWith(sb.remote('v2/')),
+          ),
+          isTrue,
+        );
+      });
+    },
+  );
+
+  // Keep the application's singleton write queue on one test clock across locales.
+  testWidgets(
+    'open v2 wizard and activate an isolated library for each locale',
+    (tester) async {
+      for (final locale in AppLocalizations.supportedLocales) {
+        final labels = await AppLocalizations.delegate.load(locale);
+        final sb = (await tester.runAsync(newSandbox))!;
+        addTearDown(() => sb.dir.delete(recursive: true));
+        try {
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(320, 780);
+          addTearDown(tester.view.reset);
+          await tester.runAsync(() => WebDAVService.saveConfig(_config()));
+          await zone(sb, () async {
+            await tester.pumpWidget(
+              MaterialApp(
+                locale: locale,
+                localizationsDelegates: AppLocalizations.localizationsDelegates,
+                supportedLocales: AppLocalizations.supportedLocales,
+                builder: (context, child) => MediaQuery(
+                  data: MediaQuery.of(
+                    context,
+                  ).copyWith(textScaler: const TextScaler.linear(1.6)),
+                  child: child!,
+                ),
+                home: const WebDAVConfigPage(),
+              ),
+            );
+            Future<void> waitFor(Finder finder) async {
+              for (var i = 0; i < 300 && finder.evaluate().isEmpty; i++) {
+                await tester.runAsync(
+                  () => Future<void>.delayed(const Duration(milliseconds: 10)),
+                );
+                await tester.pump(const Duration(milliseconds: 40));
+              }
+              expect(
+                finder,
+                findsWidgets,
+                reason: tester
+                    .widgetList<Text>(find.byType(Text))
+                    .map((t) => t.data)
+                    .join(' '),
+              );
+              await tester.pump(const Duration(milliseconds: 450));
+            }
+
+            Future<void> press(String key) async {
+              final button = find.byKey(ValueKey(key));
+              await waitFor(button);
+              await tester.ensureVisible(button);
+              await tester.pump();
+              await tester.tap(button);
+              await tester.pump();
+            }
+
+            await press('replica-open');
+            expect(sb.recorder.exchanges, isEmpty);
+            await press('replica-next');
+            await press('replica-local');
+            await waitFor(find.text(labels.replicaInitialize));
+            expect(
+              sb.server.files.containsKey(sb.remote('v2/ROOT.json')),
+              isFalse,
+            );
+            await press('replica-next');
+            await waitFor(find.text(labels.replicaReady));
+            expect(animeWorkspace.state.value?.dataset, isNotNull);
+            final actions = find.byType(MyAppsWebDavSyncActions);
+            await tester.scrollUntilVisible(
+              actions,
+              240,
+              scrollable: find.byType(Scrollable).first,
+            );
+            await tester.pump();
+            expect(
+              tester.widget<MyAppsWebDavSyncActions>(actions).allowForce,
+              isFalse,
+            );
+            expect(find.text(labels.settingsWebDAVForceUpload), findsNothing);
+            expect(find.text(labels.settingsWebDAVForceDownload), findsNothing);
+            await tester.pumpWidget(const SizedBox.shrink());
+            await tester.pump(const Duration(seconds: 1));
+            expect(tester.takeException(), isNull);
+          });
+        } finally {
+          var closed = false;
+          final closing = animeWorkspace.close().whenComplete(
+            () => closed = true,
+          );
+          for (var turn = 0; turn < 150 && !closed; turn++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+            await tester.pump(const Duration(milliseconds: 20));
+          }
+          expect(closed, isTrue);
+          await closing;
+        }
+      }
+    },
+  );
 
   test(
     'v2 candidate preserves all five modules and rejects SMB secrets',

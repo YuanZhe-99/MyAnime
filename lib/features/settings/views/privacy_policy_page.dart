@@ -64,7 +64,7 @@ MyAnime!!!!! contains no analytics or advertising trackers. User-configured WebD
 
 Data Storage
 
-All data you enter in the app — anime information, watch history, cover images, and settings — is stored locally on your device. You may change this to a custom path at any time (Desktop Version Only).
+All data you enter in the app — anime information, watch history, cover images, and settings — is stored locally on your device. Choose a custom local folder before switching to WebDAV v2 (Desktop Version Only).
 
 Network Access
 
@@ -80,7 +80,7 @@ MyAnime!!!!! accesses the internet only in the following situations:
 
 On desktop this is on by default. On Android and iOS it defaults to "don't use cellular data", so a phone only does this work on Wi-Fi or a wired connection. Note that the app can only detect the type of connection, not whether it is billed — a phone hotspot, for example, still appears as Wi-Fi. You can change this at any time, including turning it off entirely, in Settings → Data → Background database updates. A separate switch controls whether cover images are downloaded ahead of time; it is off by default.
 
-• WebDAV sync: If you enable WebDAV cloud sync, the app sends your data to a WebDAV server that you configure yourself. The app does not send data to any other server.
+• WebDAV sync: If you enable WebDAV cloud sync, the app sends your data to a WebDAV server that you configure yourself. The app does not send data to any other server. Optional WebDAV v2 checks the selected folder with temporary files. After confirmation, SQLite keeps the current records and history on this device. The server receives record changes and referenced images under v2/. These objects are readable by the server. Use HTTPS. Older local and remote data are retained.
 
 The optional local-model downloads and online AI requests described below also use the network.
 
@@ -129,7 +129,7 @@ MyAnime!!!!! 不包含分析工具或广告追踪器。用户配置的 WebDAV �
 
 数据存储
 
-您在应用中输入的所有数据——番剧信息、观看记录、封面图片和设置——均存储在您的设备本地。您可以随时更改存储路径（仅桌面版）。
+您在应用中输入的所有数据——番剧信息、观看记录、封面图片和设置——均存储在您的设备本地。请在启用 WebDAV v2 前选择自定义本机存储路径（仅桌面版）。
 
 网络访问
 
@@ -145,7 +145,7 @@ MyAnime!!!!! 仅在以下情况下访问互联网：
 
 桌面端默认开启。Android 与 iOS 默认为"不使用蜂窝数据"，因此手机只会在 Wi-Fi 或有线连接下进行这项工作。请注意，应用只能识别连接的类型，无法判断它是否计费——例如手机热点同样会被识别为 Wi-Fi。您可以随时在"设置 → 数据 → 后台更新资料库信息"中更改此项，包括完全关闭。另有一个独立开关控制是否提前下载封面图，该开关默认关闭。
 
-• WebDAV 同步：如果您启用了 WebDAV 云同步，应用会将您的数据发送到您自行配置的 WebDAV 服务器。应用不会向其他任何服务器发送数据。
+• WebDAV 同步：如果您启用了 WebDAV 云同步，应用会将您的数据发送到您自行配置的 WebDAV 服务器。应用不会向其他任何服务器发送数据。 可选的 WebDAV v2 使用临时文件检查指定目录。确认后，SQLite 在本机保存当前记录和历史。变更记录和引用的图片会同步至服务器的 v2/ 子目录。服务器可以读取这些内容，建议使用 HTTPS。旧版本机和云端数据会保留。
 
 除此之外不进行任何网络通信。
 
@@ -194,7 +194,7 @@ MyAnime!!!!! 不包含分析工具或廣告追蹤器。使用者設定的 WebDAV
 
 資料儲存
 
-您在應用程式中輸入的所有資料——番劇資訊、觀看紀錄、封面圖片和設定——均儲存在您的裝置本機。您可以隨時更改儲存路徑（僅桌面版）。
+您在應用程式中輸入的所有資料——番劇資訊、觀看紀錄、封面圖片和設定——均儲存在您的裝置本機。請在啟用 WebDAV v2 前選擇自訂本機儲存路徑（僅桌面版）。
 
 網路存取
 
@@ -204,7 +204,7 @@ MyAnime!!!!! 僅在以下情況下存取網際網路：
 
 • 缺失續作的封面與簡介（完整版專有，1.6.3 起）：當資料庫列出一部您還沒有新增的續作時，應用程式會從同一資料庫（AniList、MyAnimeList 或 bangumi.tv）取得該續作的公開頁面並下載其封面，以便在「番劇庫裡還沒有」卡片上顯示小封面與簡短簡介。傳送的只有該續作的公開頁面位址。小封面與簡介儲存在您的推薦檔案中；如果您設定了 WebDAV，該檔案會同步到您自己的伺服器。將卡片標記為「不感興趣」時，它們會被刪除。
 
-• WebDAV 同步：如果您啟用了 WebDAV 雲端同步，應用程式會將您的資料傳送到您自行設定的 WebDAV 伺服器。應用程式不會向其他任何伺服器傳送資料。
+• WebDAV 同步：如果您啟用了 WebDAV 雲端同步，應用程式會將您的資料傳送到您自行設定的 WebDAV 伺服器。應用程式不會向其他任何伺服器傳送資料。 選用的 WebDAV v2 使用暫存檔案檢查指定目錄。確認後，SQLite 在本機儲存目前記錄和歷史。變更記錄與引用圖片會同步至伺服器的 v2/ 子目錄。伺服器可以讀取這些內容，建議使用 HTTPS。舊版本機與雲端資料會保留。
 
 除此之外不進行任何網路通訊。
 
@@ -253,7 +253,7 @@ MyAnime!!!!! にアナリティクスや広告トラッカーはありません�
 
 データ保存
 
-アプリに入力されたすべてのデータ（アニメ情報、視聴履歴、カバー画像、設定）は、お客様のデバイスにローカルで保存されます。保存先はいつでも変更できます（デスクトップ版のみ）。
+アプリに入力されたすべてのデータ（アニメ情報、視聴履歴、カバー画像、設定）は、お客様のデバイスにローカルで保存されます。WebDAV v2 を有効にする前にローカル保存先を選択してください（デスクトップ版のみ）。
 
 ネットワークアクセス
 
@@ -269,7 +269,7 @@ MyAnime!!!!! は以下の場合にのみインターネットにアクセスし�
 
 デスクトップでは既定でオンです。Android と iOS では既定で「モバイルデータを使わない」に設定されており、スマートフォンは Wi-Fi または有線接続の場合にのみこの処理を行います。なお、アプリが判別できるのは接続の種類のみで、従量制かどうかは分かりません。たとえばスマートフォンのテザリングも Wi-Fi として認識されます。この設定は「設定 → データ → バックグラウンドでデータベース情報を更新」からいつでも変更でき、完全にオフにすることもできます。カバー画像を事前にダウンロードするかどうかは別のスイッチで制御され、既定ではオフです。
 
-• WebDAV同期：WebDAVクラウド同期を有効にした場合、アプリはお客様が設定したWebDAVサーバーにデータを送信します。それ以外のサーバーにデータを送信することはありません。
+• WebDAV同期：WebDAVクラウド同期を有効にした場合、アプリはお客様が設定したWebDAVサーバーにデータを送信します。それ以外のサーバーにデータを送信することはありません。 任意の WebDAV v2 は一時ファイルで指定先を確認します。確定後、SQLite が現在の記録と履歴を端末に保存します。変更した記録と参照画像をサーバーの v2/ に同期します。サーバー側で内容を読み取れるため、HTTPS を推奨します。端末とサーバーの旧データは残ります。
 
 上記以外のネットワーク通信は行われません。
 

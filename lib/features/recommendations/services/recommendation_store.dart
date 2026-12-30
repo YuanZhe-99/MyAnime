@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'package:myapps_data/myapps_data.dart';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
 
+import '../../../app/data_modules.dart';
 import '../../../shared/services/auto_sync_service.dart';
 import '../../ai/services/ai_insights_cache.dart';
 import '../../anime/services/anime_storage.dart';
@@ -55,8 +57,9 @@ class RecommendationStore {
   static Future<RecommendationData> load() async {
     try {
       final file = await _file();
-      if (!await file.exists()) return RecommendationData();
-      return RecommendationData.fromJson(jsonDecode(await file.readAsString()));
+      final raw = await animeWorkspace.read(file);
+      if (raw == null) return RecommendationData();
+      return RecommendationData.fromJson(jsonDecode(raw));
     } catch (_) {
       return RecommendationData();
     }
@@ -92,8 +95,7 @@ class RecommendationStore {
     void Function(RecommendationData data) mutate,
   ) async {
     final file = await _file();
-    final exists = await file.exists();
-    final before = exists ? await file.readAsString() : null;
+    final before = await animeWorkspace.read(file);
     RecommendationData data;
     try {
       data = before == null
@@ -109,9 +111,7 @@ class RecommendationStore {
         after == encodeRecommendationData(RecommendationData())) {
       return data;
     }
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(after, flush: true);
-    await tmp.rename(file.path);
+    await animeWorkspace.write(file, after, atomicWriteString);
     AutoSyncService.instance.notifySaved();
     return data;
   }

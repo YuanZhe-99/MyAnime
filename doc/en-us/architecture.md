@@ -1,5 +1,7 @@
 # Architecture
 
+After the user enables [WebDAV v2](sync.md), `animeWorkspace` owns registered reads and writes, images, backups and transfers. Existing model codecs validate data and the worker persists record changes and pending state together. The original file storage rules below apply to installations that have not switched.
+
 This document specifies the application shell, build flavors, state management, localization, repository layout, shared submodules, and cross-cutting invariants of **MyAnime!!!!!**. For the persisted data schemas see [`data-formats.md`](data-formats.md), and for the WebDAV synchronization pipeline see [`sync.md`](sync.md).
 
 ## App shell

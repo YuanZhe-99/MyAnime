@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../app/data_modules.dart';
 import '../../app/router.dart';
 import '../../features/anime/models/anime.dart';
 import '../../features/anime/services/anime_storage.dart';
@@ -116,7 +117,7 @@ class FileOpenService {
     if (itemJson['coverImage'] != null) {
       final ext = safeCoverExt(itemJson['coverImageExt']);
       final bytes = base64Decode(itemJson['coverImage'] as String);
-      final appDir = await AnimeStorage.getAppDir();
+      final appDir = await animeWorkspace.assets();
       final imgDir = Directory(p.join(appDir.path, 'images'));
       if (!await imgDir.exists()) await imgDir.create(recursive: true);
       final newName = '${const Uuid().v4()}$ext';
@@ -334,7 +335,7 @@ class FileOpenService {
         if (a.coverImage != null) a.coverImage!,
     };
     var deleted = 0;
-    final appDir = await AnimeStorage.getAppDir();
+    final appDir = await animeWorkspace.assets();
     for (final entry in bundle.writtenCovers.entries) {
       final path = entry.value;
       if (keptIndices.contains(entry.key) || inUse.contains(path)) continue;
@@ -469,7 +470,7 @@ class FileOpenService {
   static Future<String?> _readCoverBase64(Anime anime) async {
     if (anime.coverImage == null) return null;
     try {
-      final appDir = await AnimeStorage.getAppDir();
+      final appDir = await animeWorkspace.assets();
       final coverFile = File(p.join(appDir.path, anime.coverImage!));
       if (await coverFile.exists()) {
         final bytes = await coverFile.readAsBytes();

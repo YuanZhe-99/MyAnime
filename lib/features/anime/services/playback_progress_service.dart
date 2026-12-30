@@ -1,4 +1,5 @@
 import '../models/anime.dart';
+import '../../../app/data_modules.dart';
 import '../models/playback_progress.dart';
 import 'anime_storage.dart';
 import 'playback_progress_store.dart';
@@ -63,8 +64,14 @@ class PlaybackProgressService {
           ),
         );
       case PlaybackProgressRule.complete:
-        await _tryStore(() => PlaybackProgressStore.remove(key));
-        if (episode != null) await markWatched(animeId, episode);
+        await animeWorkspace.transaction(() async {
+          if (animeWorkspace.state.value == null) {
+            await _tryStore(() => PlaybackProgressStore.remove(key));
+          } else {
+            await PlaybackProgressStore.remove(key);
+          }
+          if (episode != null) await markWatched(animeId, episode);
+        });
     }
     return rule;
   }

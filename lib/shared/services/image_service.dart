@@ -5,7 +5,7 @@ import 'package:http/http.dart' as http;
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
-import '../../features/anime/services/anime_storage.dart';
+import '../../app/data_modules.dart';
 
 class ImageService {
   /// Purpose: Provide the internal get image dir helper for this file.
@@ -14,7 +14,7 @@ class ImageService {
   /// Side effects: None.
   /// Notes: Internal helper used within this file only.
   static Future<Directory> _getImageDir() async {
-    final appDir = await AnimeStorage.getAppDir();
+    final appDir = await animeWorkspace.assets();
     final imgDir = Directory(p.join(appDir.path, 'images'));
     if (!await imgDir.exists()) {
       await imgDir.create(recursive: true);
@@ -50,7 +50,7 @@ class ImageService {
   /// Side effects: None.
   /// Notes: Resolve a relative imagePath to an absolute File.
   static Future<File> resolve(String relativePath) async {
-    final appDir = await AnimeStorage.getAppDir();
+    final appDir = await animeWorkspace.assets();
     return File(p.join(appDir.path, relativePath));
   }
 

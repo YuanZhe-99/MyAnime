@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:myapps_data/myapps_data.dart' show atomicWriteString;
 import 'package:myapps_profile/myapps_profile.dart';
 import '../../../shared/services/auto_sync_service.dart';
-import '../../anime/services/anime_storage.dart';
+import '../../../app/data_modules.dart';
 import '../../../shared/services/image_service.dart';
 
 /// App storage and synchronization facade over the shared repository.
@@ -18,8 +18,9 @@ class ProfileStore {
   static const fileName = ProfileRepository.fileName;
   static const avatarSize = ProfileRepository.avatarSize;
   static final _repository = ProfileRepository(
-    getAppDir: AnimeStorage.getAppDir,
-    writeJson: atomicWriteString,
+    getAppDir: () => animeWorkspace.profileDirectory(fileName),
+    writeJson: (file, text) =>
+        animeWorkspace.write(file, text, atomicWriteString),
     onSaved: AutoSyncService.instance.notifySaved,
     imageResolver: ImageService.resolve,
     imageDeleter: ImageService.delete,

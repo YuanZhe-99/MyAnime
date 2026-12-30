@@ -1567,6 +1567,116 @@ class AppLocalizationsEn extends AppLocalizations {
       'Restoring pauses automatic sync. Check the result before turning it back on.';
 
   @override
+  String get replicaTitle => 'WebDAV v2 · Incremental sync';
+
+  @override
+  String get replicaIntro =>
+      'Sync only changed records and images. Check the server before switching this device.';
+
+  @override
+  String get replicaConfigure =>
+      'Save your WebDAV connection first. Keep the original folder path.';
+
+  @override
+  String get replicaStart => 'Set up v2';
+
+  @override
+  String get replicaCheck => 'Check server';
+
+  @override
+  String get replicaDisclosure =>
+      'Check this location with temporary test files. After you confirm, this device will use SQLite. Its old local files stay in place. Older apps cannot see new edits. The server can read synced data. Use HTTPS.';
+
+  @override
+  String get replicaLocalSource =>
+      'Use this device and skip the old cloud data';
+
+  @override
+  String get replicaLegacySource => 'Preview data from the old cloud folder';
+
+  @override
+  String get replicaChoose =>
+      'This folder has no v2 library. Choose the initial data once. Pause editing on older devices before importing old cloud data.';
+
+  @override
+  String get replicaJoin => 'Join the existing v2 library';
+
+  @override
+  String get replicaInitialize => 'Create the first v2 library here';
+
+  @override
+  String get replicaReview => 'Review differences';
+
+  @override
+  String get replicaReviewHint =>
+      'Expand a row to compare. When joining or importing, cloud values are selected by default. Choose any local changes to keep. Original files stay on this device. Automatic sync starts off.';
+
+  @override
+  String get replicaActivate => 'Confirm and switch to v2';
+
+  @override
+  String get replicaReady =>
+      'This device uses v2. Keep the current server, account and folder.';
+
+  @override
+  String get replicaPending => 'Pending changes';
+
+  @override
+  String get replicaRevision => 'Cloud revision';
+
+  @override
+  String get replicaConflicts => 'Conflicts to review';
+
+  @override
+  String get replicaLocal => 'This device';
+
+  @override
+  String get replicaCloud => 'Cloud';
+
+  @override
+  String get replicaAbsent => 'Absent';
+
+  @override
+  String get replicaApply => 'Apply choices';
+
+  @override
+  String get replicaPaused =>
+      'Publishing is paused after a restore. Check the restored data first. Approving allows the next sync to publish changes, including deletions. Automatic sync stays off.';
+
+  @override
+  String get replicaApprove => 'Allow sync after restore';
+
+  @override
+  String get replicaFailure =>
+      'Could not finish. Check connectivity and available storage, then try again.';
+
+  @override
+  String get replicaUnsupported =>
+      'The server failed the concurrent write test. Use a WebDAV server that supports exclusive creation and strong ETags.';
+
+  @override
+  String get replicaChanged =>
+      'Data changed or another operation is running. Finish any earlier sync or conflict review, then reopen setup.';
+
+  @override
+  String get replicaDenied =>
+      'Check account credentials and folder permissions.';
+
+  @override
+  String get replicaInvalid =>
+      'Check the app folder, data format and referenced images. Invalid data cannot be activated.';
+
+  @override
+  String get replicaReconnect =>
+      'Reconnect to the original server, account and folder. Local v2 data stays on this device.';
+
+  @override
+  String get replicaWorking => 'Processing data…';
+
+  @override
+  String get replicaImages => 'Images';
+
+  @override
   String get syncPending => 'Local changes waiting to sync';
 
   @override

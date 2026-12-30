@@ -32,12 +32,15 @@ class AutoSyncService {
 
   /// Shared scheduler wired to MyAnime's trigger topology.
   late final shared.AutoSyncScheduler _scheduler = shared.AutoSyncScheduler(
-    storage: const AnimeStorageAdapter(),
+    storage: animeWorkspace,
+    localChanges: animeWorkspace.localChanges,
+    onCancelSync: animeWorkspace.cancel,
     isAutoSyncActive: () async {
       final config = await WebDAVService.loadConfig();
       return config != null &&
           config.isConfigured &&
           config.autoSync &&
+          !(animeWorkspace.state.value?.paused ?? false) &&
           await WebDavPrivacy.allowed();
     },
     runSync: () async {
@@ -68,7 +71,8 @@ class AutoSyncService {
   /// Returns: A detached summary of the latest scheduler state.
   /// Side effects: None.
   /// Notes: Excludes raw transport and diagnostic text.
-  shared.WebDavStatusSnapshot get status => shared.webDavStatusOf(_scheduler);
+  shared.WebDavStatusSnapshot get status =>
+      shared.webDavStatusOf(_scheduler, replica: animeWorkspace.state.value);
 
   /// Purpose: Return the last successful sync time recorded by this service.
   /// Inputs: None.
@@ -185,7 +189,10 @@ class AutoSyncService {
   /// Side effects: Restarts the 30-second debounce timer.
   /// Notes: Ignored before `start()` so early storage writes cannot schedule
   /// a sync while the service is not yet observing the app lifecycle.
-  void notifySaved() => _scheduler.notifySaved();
+  void notifySaved() {
+    // The replica emits one event after the whole transaction commits.
+    if (animeWorkspace.state.value == null) _scheduler.notifySaved();
+  }
 
   /// Purpose: Trigger a sync as soon as possible without waiting for the debounce timer.
   /// Inputs: None.

@@ -773,7 +773,7 @@ packages:
       path: "packages/myapps_data"
       relative: true
     source: path
-    version: "1.3.0"
+    version: "1.4.0"
   myapps_downloads:
     dependency: "direct main"
     description:

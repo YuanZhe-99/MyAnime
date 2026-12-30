@@ -457,4 +457,17 @@ final animeReplicaMigration = ReplicaMigration(
   animeModuleRegistry,
   animeReplicaLayout,
   validateImport: {mediaSourcesModuleId: _checkImportedSources},
+  concurrentMerges: const {
+    recommendationsModuleId,
+    playbackModuleId,
+    profileModuleId,
+    mediaSourcesModuleId,
+  },
+);
+
+/// The app's single local authority for v2 activation, module writes and sync.
+final animeWorkspace = ReplicaWorkspace(
+  'myanime',
+  animeReplicaMigration,
+  const AnimeStorageAdapter(),
 );

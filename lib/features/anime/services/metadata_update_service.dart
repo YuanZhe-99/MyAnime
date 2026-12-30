@@ -30,6 +30,7 @@ import '../models/anime.dart';
 import '../models/metadata_update.dart';
 import 'anime_search_service.dart';
 import 'anime_storage.dart';
+import '../../../app/data_modules.dart' show animeWorkspace;
 import 'resource_refresh.dart';
 import '../../../app/flavor.dart';
 import 'package:myapps_resources/myapps_resources.dart'
@@ -985,7 +986,7 @@ class MetadataUpdateService {
   /// the user's other devices. Copy failures return null through the catch below.
   Future<String?> _promotePrefetchedCover(String relativePath) async {
     try {
-      final appDir = await AnimeStorage.getAppDir();
+      final appDir = await animeWorkspace.assets();
       final source = File(p.join(appDir.path, relativePath));
       if (!await source.exists()) return null;
       return await ImageService.saveImageFromFile(source);

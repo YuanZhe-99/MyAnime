@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:myapps_data/myapps_data.dart' show atomicWriteString;
 import 'package:path/path.dart' as p;
 
+import '../../../app/data_modules.dart';
 import '../../../shared/services/auto_sync_service.dart';
 import '../models/playback_progress.dart';
 import 'anime_storage.dart';
@@ -62,10 +63,9 @@ class PlaybackProgressStore {
   static Future<PlaybackProgressData> load() async {
     try {
       final file = await _file();
-      if (!await file.exists()) return PlaybackProgressData();
-      return PlaybackProgressData.fromJson(
-        jsonDecode(await file.readAsString()),
-      );
+      final raw = await animeWorkspace.read(file);
+      if (raw == null) return PlaybackProgressData();
+      return PlaybackProgressData.fromJson(jsonDecode(raw));
     } catch (_) {
       return PlaybackProgressData();
     }
@@ -103,8 +103,7 @@ class PlaybackProgressStore {
     void Function(PlaybackProgressData data) mutate,
   ) async {
     final file = await _file();
-    final exists = await file.exists();
-    final before = exists ? await file.readAsString() : null;
+    final before = await animeWorkspace.read(file);
     PlaybackProgressData data;
     if (before == null || before.trim().isEmpty) {
       data = PlaybackProgressData();
@@ -125,7 +124,7 @@ class PlaybackProgressStore {
         after == encodePlaybackProgress(PlaybackProgressData())) {
       return data;
     }
-    await atomicWriteString(file, after);
+    await animeWorkspace.write(file, after, atomicWriteString);
     if (!_changes.isClosed) _changes.add(null);
     AutoSyncService.instance.notifySaved();
     return data;
