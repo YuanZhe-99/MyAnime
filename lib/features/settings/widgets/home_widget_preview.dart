@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_widget/myapps_widget.dart' show PlacedWidgetSize;
 import 'package:myapps_widget_ui/myapps_widget_ui.dart';
 

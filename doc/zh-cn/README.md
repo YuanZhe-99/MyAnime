@@ -45,11 +45,11 @@
 
 | 组件 | 版本 | 权威来源 |
 |---|---|---|
-| Dart SDK / CI Flutter | `^3.11.3` / `3.44.2` | `pubspec.yaml` / `.github/workflows/build.yml` |
-| `myapps_data` | `v1.2.0` | `packages/myapps_data` 子模块 |
-| `myapps_ui`（`myapps_ui`、`myapps_adaptive`、`myapps_profile`） | `v0.1.8` | `packages/myapps_ui` 子模块 |
-| `myapps_ai`（系统 AI、`llama.cpp`、在线来源） | `v0.6.5` | `packages/myapps_ai` 子模块 |
-| `myapps_widget`（`myapps_widget`、`myapps_widget_ui`） | `v0.2.0` | `packages/myapps_widget` 子模块 |
+| Dart SDK / CI Flutter | `^3.11.3` / `3.50.4` | `pubspec.yaml` / `.github/workflows/build.yml` |
+| `myapps_data` | `v1.3.0` | `packages/myapps_data` 子模块 |
+| `myapps_ui`（`myapps_ui`、`myapps_adaptive`、`myapps_profile`） | `v0.1.9` | `packages/myapps_ui` 子模块 |
+| `myapps_ai`（系统 AI、`llama.cpp`、在线来源） | `v0.6.6` | `packages/myapps_ai` 子模块 |
+| `myapps_widget`（`myapps_widget`、`myapps_widget_ui`） | `v0.2.1` | `packages/myapps_widget` 子模块 |
 | `myapps_resources`（元数据与剧集资源适配器） | `v1.1.1` | `packages/myapps_resources` 子模块 |
 | `myapps_downloads`（`aria2` RPC、HTTP 续传、`.myanime_index.db` 中枢） | `v1.2.3` | `packages/myapps_downloads` 子模块 |
 | Android 内嵌 `aria2` / OpenSSL / zlib（`full` 构建风味） | `1.37.0` / `3.5.10` / `1.3.1` | `tool/build_android_aria2.sh` |

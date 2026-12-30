@@ -1,6 +1,6 @@
 # Shared Home-Screen Widget Foundations (`MyApps-Widget`)
 
-Android and iOS home-screen widget envelope serialization, native storage transport, placed-size queries, pending-action queues, and preview UI controls live in the `MyApps-Widget` Git submodule (`packages/myapps_widget`, relative URL `../MyApps-Widget.git`, pinned at `v0.2.0`). For user-facing widget behavior and MyAnime!!!!!'s payload schema, see [`features/home-screen-widgets.md`](features/home-screen-widgets.md).
+Android and iOS home-screen widget envelope serialization, native storage transport, placed-size queries, pending-action queues, and preview UI controls live in the `MyApps-Widget` Git submodule (`packages/myapps_widget`, relative URL `../MyApps-Widget.git`, pinned at `v0.2.1`). For user-facing widget behavior and MyAnime!!!!!'s payload schema, see [`features/home-screen-widgets.md`](features/home-screen-widgets.md).
 
 ## Ownership
 

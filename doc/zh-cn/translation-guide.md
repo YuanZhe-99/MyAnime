@@ -53,6 +53,10 @@
 | conflict / conflict resolution | 冲突 / 冲突解决 | |
 | auto-resolve | 自动解决 | |
 | backup / restore | 备份 / 恢复 | |
+| replica | 副本 | |
+| incremental backup | 增量备份 | |
+| recovery point | 恢复点 | |
+| checkpoint | 检查点 | |
 | snapshot | 快照 | |
 | blob | blob | 不译；指内容寻址的二进制附件对象 |
 | retention (policy) | 保留策略 | |

@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Visual dual-row (`Get` / `Real`) episode alignment ruler with slider,
 /// fine-tune steppers, direct horizontal drag and previous-season suggestions.

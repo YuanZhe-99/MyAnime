@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_downloads/myapps_downloads.dart';
 
 import '../../anime/models/anime.dart';

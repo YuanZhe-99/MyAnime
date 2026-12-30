@@ -1385,7 +1385,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupTitle => '备份';
 
   @override
-  String get backupSubtitle => '完整本机备份（数据 + 图片）';
+  String get backupSubtitle => '本机备份与恢复点';
+
+  @override
+  String get backupIncremental => '增量备份';
+
+  @override
+  String get backupIncrementalHelp =>
+      '保存变更和引用的图片。请完整保留 timeline-v3 文件夹，旧版应用无法读取这些恢复点。';
 
   @override
   String get backupCreate => '创建备份';
@@ -1448,7 +1455,39 @@ class AppLocalizationsZh extends AppLocalizations {
   String get backupAutoBackupDesc => '每天自动创建一次备份';
 
   @override
-  String get backupLocalOnlyNote => '备份仅存储在本设备上。云端备份请使用 WebDAV 同步。';
+  String get backupLocalOnlyNote => '恢复点仅保存在本机。WebDAV 只同步当前数据。';
+
+  @override
+  String get backupLatest => '最近备份';
+
+  @override
+  String get backupFull => '全量备份';
+
+  @override
+  String get backupProtection => '恢复前保护点';
+
+  @override
+  String backupChangeCount(int count) {
+    return '$count 项变更';
+  }
+
+  @override
+  String get backupUnchanged => '与上次备份相比没有变化';
+
+  @override
+  String get backupRestoreWarning => '恢复会暂停自动同步，请核对数据后再开启。';
+
+  @override
+  String get syncPending => '本机修改待同步';
+
+  @override
+  String get syncUncertain => '上传结果尚未确认，下次同步会先核对云端。';
+
+  @override
+  String get syncRetry => '下次重试';
+
+  @override
+  String get backupActionFailed => '操作未完成，请检查存储空间后重试。';
 
   @override
   String get backupModuleAnime => '动画数据';
@@ -2254,6 +2293,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get backupModuleProfile => '个人资料';
+
+  @override
+  String get backupModuleMediaSources => '媒体来源';
 
   @override
   String get profileTitle => '个人资料';
@@ -3916,7 +3958,14 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get backupTitle => '備份';
 
   @override
-  String get backupSubtitle => '完整本機備份（資料 + 圖片）';
+  String get backupSubtitle => '本機備份與還原點';
+
+  @override
+  String get backupIncremental => '增量備份';
+
+  @override
+  String get backupIncrementalHelp =>
+      '儲存變更與引用的圖片。請完整保留 timeline-v3 資料夾，舊版應用程式無法讀取這些還原點。';
 
   @override
   String get backupCreate => '建立備份';
@@ -3979,7 +4028,39 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
   String get backupAutoBackupDesc => '每天自動建立一次備份';
 
   @override
-  String get backupLocalOnlyNote => '備份僅儲存在本裝置上。雲端備份請使用 WebDAV 同步。';
+  String get backupLocalOnlyNote => '還原點只保存在本機。WebDAV 只同步目前的資料。';
+
+  @override
+  String get backupLatest => '最近備份';
+
+  @override
+  String get backupFull => '完整備份';
+
+  @override
+  String get backupProtection => '還原前保護點';
+
+  @override
+  String backupChangeCount(int count) {
+    return '$count 項變更';
+  }
+
+  @override
+  String get backupUnchanged => '與上次備份相比沒有變更';
+
+  @override
+  String get backupRestoreWarning => '還原會暫停自動同步，請確認資料後再開啟。';
+
+  @override
+  String get syncPending => '本機變更待同步';
+
+  @override
+  String get syncUncertain => '上傳結果尚未確認，下次同步會先核對雲端。';
+
+  @override
+  String get syncRetry => '下次重試';
+
+  @override
+  String get backupActionFailed => '操作未完成，請檢查儲存空間後重試。';
 
   @override
   String get backupModuleAnime => '動畫資料';
@@ -4785,6 +4866,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get backupModuleProfile => '個人資料';
+
+  @override
+  String get backupModuleMediaSources => '媒體來源';
 
   @override
   String get profileTitle => '個人資料';

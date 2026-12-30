@@ -5,6 +5,7 @@
 ## 首页（`home_page.dart`）
 
 - **感知 JST 的放送日历**：支持整月、两周与单周三种视图（按设备保存在 `storage_config.json` 的 `homeCalendarFormat` 中），网格最大宽度限制为 `560 dp` 并居中，表头高度随系统字体缩放自适应，矮视口下自动收缩行高。
+- `homeCalendarHeader` 使用 `material_ui` 主题，通过网格的分页控制器前后翻页，并按与滑动手势一致的顺序切换日历视图。
 - **时间基准与表头样式**：剧集播出时刻一律按日本标准时间（JST）计算（未填 `airTime` 按 `23:59` JST 计），日历网格可在**日本时间（JST）**与**本地时间**间切换，表头可在应用语言星期名与日式 `日月火水木金土` 间切换（启用日式表头时每周起始日固定为周日）。
 - **待看队列与快捷入口**：日历下方直接列出已播出未看剧集，支持一键切换观看状态与打开观看页（`openAnimeWatch`）；顶栏标题左侧展示同步的个人资料圆形头像（点击打开设置；见 [`profile.md`](profile.md)），开启推荐功能后顶栏还会展示**接下来看什么**入口（`/recommendations`；见 [`categories-and-recommendations.md`](categories-and-recommendations.md)）。
 

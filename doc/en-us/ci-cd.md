@@ -15,7 +15,7 @@ flutter pub get
 
 ## GitHub Actions workflow (`.github/workflows/build.yml`)
 
-Triggered on `v*` tag pushes to `github` and manual `workflow_dispatch` runs (`FLUTTER_VERSION: '3.44.2'`). Every checkout step passes `submodules: recursive`, resolving relative submodule URLs against the public `YuanZhe-99` GitHub repositories using the default `GITHUB_TOKEN`.
+Triggered on `v*` tag pushes to `github` and manual `workflow_dispatch` runs (`FLUTTER_VERSION: '3.50.4'`). This toolchain generates the localization delegates for `material_ui`. Every checkout step passes `submodules: recursive`, resolving relative submodule URLs against the public `YuanZhe-99` GitHub repositories using the default `GITHUB_TOKEN`.
 
 ### Pipeline jobs
 

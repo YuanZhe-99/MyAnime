@@ -114,6 +114,25 @@ const mediaSourcesModuleId = 'mediaSources';
 /// Default remote WebDAV directory for MyAnime.
 const animeDefaultRemotePath = '/MyAnime';
 
+/// Stable list keys and keyed maps for converting the registered documents.
+/// The media source adapter must keep credentials out of the input document.
+const animeReplicaLayout = <String, Map<String, List<String>>>{
+  animeModuleId: {
+    'animes': ['id'],
+  },
+  recommendationsModuleId: {
+    'hidden': ['id'],
+    'hiddenSequels': ['key'],
+    'pinned': ['id'],
+    'pinnedSequels': ['key'],
+    'related': [],
+    'sequelInfo': [],
+  },
+  playbackModuleId: {'entries': []},
+  profileModuleId: {},
+  mediaSourcesModuleId: {'sources': []},
+};
+
 /// Archive name prefix for ZIP exports.
 const animeArchiveNamePrefix = 'myanime_export_';
 
@@ -415,3 +434,27 @@ final ModuleRegistry animeModuleRegistry = ModuleRegistry([
   buildProfileModule(),
   buildMediaSourcesModule(),
 ]);
+
+/// Purpose: Reject any password field in a candidate media-source document.
+/// Inputs: Complete legacy JSON before splitting or after reconstruction.
+/// Returns: None.
+/// Side effects: Throws on embedded credentials without exposing their value.
+/// Notes: The normal model parser silently strips these fields on re-encoding.
+void _checkImportedSources(String source) {
+  jsonDecode(
+    source,
+    reviver: (key, value) {
+      if (key is String && key.toLowerCase() == 'password') {
+        throw const FormatException('Media source contains a password field');
+      }
+      return value;
+    },
+  );
+}
+
+/// Explicit converter for an isolated, user-reviewed migration candidate.
+final animeReplicaMigration = ReplicaMigration(
+  animeModuleRegistry,
+  animeReplicaLayout,
+  validateImport: {mediaSourcesModuleId: _checkImportedSources},
+);

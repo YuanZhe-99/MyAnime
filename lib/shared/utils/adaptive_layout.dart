@@ -10,6 +10,9 @@ const listTileMinWidth = 320.0;
 /// Minimum usable settings detail pane width.
 const settingsRightPaneMinWidth = 280.0;
 
+/// Maximum reading width for the WebDAV form and local recovery timeline.
+const dataSettingsMaxWidth = 720.0;
+
 /// Minimum width for the statistics summary's two-column card grid.
 const statsSummaryPaneMinWidth = 260.0;
 

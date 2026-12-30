@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_anime/features/anime/models/anime_episode.dart';
 import 'package:my_anime/features/anime/services/anime_media_service.dart';

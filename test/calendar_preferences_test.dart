@@ -1,5 +1,6 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:my_anime/features/anime/views/home_calendar_header.dart';
 import 'package:my_anime/shared/utils/calendar_preferences.dart';
 import 'package:my_anime/shared/utils/jst_time.dart';
 import 'package:table_calendar/table_calendar.dart';
@@ -25,17 +26,20 @@ void main() {
     expect(homeCalendarDaysOfWeekHeight(1000), 64);
   });
 
-  test('row height keeps full rows on tall viewports and compacts on short', () {
-    expect(homeCalendarRowHeight(900, 24), 52);
-    expect(homeCalendarRowHeight(640, 24), 52);
-    expect(homeCalendarRowHeight(400, 24), 34);
-    expect(homeCalendarRowHeight(0, 24), 34);
+  test(
+    'row height keeps full rows on tall viewports and compacts on short',
+    () {
+      expect(homeCalendarRowHeight(900, 24), 52);
+      expect(homeCalendarRowHeight(640, 24), 52);
+      expect(homeCalendarRowHeight(400, 24), 34);
+      expect(homeCalendarRowHeight(0, 24), 34);
 
-    final medium = homeCalendarRowHeight(500, 24);
-    expect(medium, greaterThan(34));
-    expect(medium, lessThan(52));
-    expect(homeCalendarRowHeight(520, 24), greaterThan(medium));
-  });
+      final medium = homeCalendarRowHeight(500, 24);
+      expect(medium, greaterThan(34));
+      expect(medium, lessThan(52));
+      expect(homeCalendarRowHeight(520, 24), greaterThan(medium));
+    },
+  );
 
   testWidgets('calendar weekday labels are never vertically clipped', (
     tester,
@@ -52,6 +56,8 @@ void main() {
       scaler.scale(dowStyle.fontSize!) * dowStyle.height!,
     );
 
+    PageController? pages;
+    CalendarFormat? changed;
     await tester.pumpWidget(
       MaterialApp(
         home: MediaQuery(
@@ -63,6 +69,8 @@ void main() {
                   firstDay: DateTime.utc(2020),
                   lastDay: DateTime.utc(2030),
                   focusedDay: DateTime.utc(2026, 8, 14),
+                  headerStyle: homeCalendarHeaderStyle,
+                  onCalendarCreated: (controller) => pages = controller,
                   daysOfWeekHeight: daysOfWeekHeight,
                   rowHeight: homeCalendarRowHeight(1200, daysOfWeekHeight),
                   daysOfWeekStyle: const DaysOfWeekStyle(
@@ -70,6 +78,18 @@ void main() {
                     weekendStyle: dowStyle,
                   ),
                   calendarBuilders: CalendarBuilders(
+                    headerTitleBuilder: (context, date) => homeCalendarHeader(
+                      context,
+                      title: '${date.year}-${date.month}',
+                      controller: () => pages,
+                      formats: const {
+                        CalendarFormat.month: 'Month',
+                        CalendarFormat.twoWeeks: 'Two weeks',
+                        CalendarFormat.week: 'Week',
+                      },
+                      selected: CalendarFormat.month,
+                      onChanged: (format) => changed = format,
+                    ),
                     dowBuilder: (context, day) =>
                         const Center(child: Text('日', style: dowStyle)),
                   ),
@@ -80,6 +100,15 @@ void main() {
         ),
       ),
     );
+
+    await tester.tap(find.text('Month'));
+    expect(changed, CalendarFormat.twoWeeks);
+    await tester.tap(find.byIcon(Icons.chevron_right));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-9'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.chevron_left));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-8'), findsOneWidget);
 
     final painter = TextPainter(
       text: const TextSpan(text: '日', style: dowStyle),

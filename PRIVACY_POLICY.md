@@ -63,7 +63,7 @@ Automatic categories, short recommendation reasons, and Statistics page insight 
 
 ## Data Backup
 
-Local backups are stored in your app data directory and remain completely under your control.
+Local backups are stored in your app data directory and remain under your control. Optional incremental backups keep earlier versions of changed records and referenced images in `backups/timeline-v3/`. They remain on the device and are excluded from WebDAV sync. Keep this folder together when moving recovery points.
 
 ## Changes to This Policy
 

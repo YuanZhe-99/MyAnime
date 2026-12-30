@@ -119,6 +119,7 @@ bool useNavigationRail(double screenWidth) => screenWidth >= navRailMinWidth; //
 
 - Shell pages subtract the navigation rail via measured shell constraints or `shellContentWidth`.
 - Full-window routes pushed outside `ShellRoute` (`/metadata-updates`, `/recommendations`, `/anime/edit`, Watch) measure the raw window without subtracting a non-existent rail.
+- **Data settings** center the WebDAV form and backup history within the available pane, capped at `dataSettingsMaxWidth` (720 dp). The restore list scrolls independently of its confirmation and cancel buttons at larger text sizes.
 - **Pages hosted inside the Settings detail pane** must measure their own constraints with `LayoutBuilder` rather than `MediaQuery.sizeOf(context)`. For example, `MyAppsOnlineSourcesPage` splits its list and editor only when its own box reaches 840 dp, staying single-column when hosted inside the right-hand Settings pane.
 
 ## Folding and unfolding

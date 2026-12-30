@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart' hide LicensePage;
+import 'package:material_ui/material_ui.dart' hide LicensePage;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_anime/features/settings/views/license_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';

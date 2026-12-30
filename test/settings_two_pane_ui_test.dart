@@ -1,12 +1,18 @@
+import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_anime/app/flavor.dart';
 import 'package:my_anime/features/anime/models/metadata_update.dart';
+import 'package:my_anime/features/settings/views/backup_page.dart';
 import 'package:my_anime/features/settings/views/settings_page.dart';
 import 'package:my_anime/l10n/app_localizations.dart';
+import 'package:my_anime/shared/services/backup_service.dart';
+import 'package:my_anime/shared/views/webdav_config_page.dart';
+import 'package:myapps_data/myapps_data.dart'
+    show MyAppsBackupTimeline, MyAppsWebDavSettings;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -62,6 +68,119 @@ void main() {
   tearDownAll(() {
     if (tempDir.existsSync()) tempDir.deleteSync(recursive: true);
   });
+
+  for (final locale in AppLocalizations.supportedLocales) {
+    testWidgets(
+      'backup and WebDAV controls fit a narrow pane with large text ($locale)',
+      (tester) async {
+        BackupService.appDirProvider = () async => tempDir;
+        addTearDown(() => BackupService.appDirProvider = null);
+        final folder = Directory('${tempDir.path}/backups')
+          ..createSync(recursive: true);
+        final bundle = File('${folder.path}/backup_20261228_131500.json');
+        bundle.writeAsStringSync(
+          jsonEncode({
+            '_backupFormat': 2,
+            for (final file in BackupService.modules.keys) file: '{}',
+          }),
+        );
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(320, 780);
+        addTearDown(tester.view.reset);
+        addTearDown(() => tester.pumpWidget(const SizedBox.shrink()));
+
+        // Wait for real file I/O without waiting for an indeterminate spinner.
+        Future<void> waitFor(Finder target) async {
+          for (var i = 0; i < 150 && target.evaluate().isEmpty; i++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 10)),
+            );
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          expect(target, findsWidgets);
+        }
+
+        Widget localized(Widget page) => MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          locale: locale,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.6)),
+            child: child!,
+          ),
+          home: page,
+        );
+
+        await tester.pumpWidget(localized(const BackupPage()));
+        await waitFor(find.byType(MyAppsBackupTimeline));
+        final context = tester.element(find.byType(BackupPage));
+        final labels = AppLocalizations.of(context)!;
+        expect(Localizations.localeOf(context), locale);
+        expect(find.text(labels.backupCreate), findsOneWidget);
+        await tester.ensureVisible(find.text(labels.backupIncremental));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(labels.backupIncremental).hitTestable(),
+          findsOneWidget,
+        );
+
+        final menu = find.byType(PopupMenuButton<bool>);
+        await tester.scrollUntilVisible(
+          menu.hitTestable(),
+          260,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(menu.hitTestable());
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(labels.backupRestore));
+        await waitFor(find.byType(CheckboxListTile));
+        // The timeline keeps its busy indicator running under both dialogs.
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.byType(CheckboxListTile),
+          findsNWidgets(BackupService.modules.length + 1),
+        );
+        expect(find.text(labels.backupModuleMediaSources), findsOneWidget);
+        await tester.ensureVisible(find.byType(CheckboxListTile).last);
+        await tester.pump();
+        expect(
+          find.byType(CheckboxListTile).last.hitTestable(),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(labels.backupRestore));
+        await waitFor(find.text(labels.backupRestoreWarning));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.text(const TimeOfDay(hour: 13, minute: 15).format(context)),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(find.text(labels.backupRestoreWarning));
+        await tester.pump();
+        expect(
+          find.text(labels.backupRestoreWarning).hitTestable(),
+          findsOneWidget,
+        );
+        await tester.tap(find.text(labels.cancel));
+        await tester.pumpAndSettle();
+        expect(find.byType(AlertDialog), findsNothing);
+
+        await tester.pumpWidget(localized(const WebDAVConfigPage()));
+        await waitFor(find.byType(MyAppsWebDavSettings));
+        final testConnection = find.text(labels.settingsWebDAVTestConnection);
+        await tester.scrollUntilVisible(
+          testConnection.hitTestable(),
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        expect(testConnection.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   Future<void> pumpAt(WidgetTester tester, double width, double height) async {
     tester.view.devicePixelRatio = 1.0;

@@ -1,5 +1,5 @@
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_profile/myapps_profile.dart';
 import '../../../l10n/app_localizations.dart';
 

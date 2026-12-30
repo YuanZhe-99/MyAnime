@@ -1,6 +1,6 @@
 # 共享界面基础（`MyApps-UI`）
 
-共享的主题构建、自适应布局原语、导航外壳、设置页通用控件以及个人资料组件统一维护在 `MyApps-UI` Git 子模块中（`packages/myapps_ui`，相对路径 `../MyApps-UI.git`，当前固定于 `v0.1.8`）。该库自身的完整文档位于 `packages/myapps_ui/doc/en-us/`。
+共享的主题构建、自适应布局原语、导航外壳、设置页通用控件以及个人资料组件统一维护在 `MyApps-UI` Git 子模块中（`packages/myapps_ui`，相对路径 `../MyApps-UI.git`，当前固定于 `v0.1.9`）。该库自身的完整文档位于 `packages/myapps_ui/doc/en-us/`。
 
 ## 职责边界与子包划分
 

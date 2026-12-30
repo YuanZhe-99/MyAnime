@@ -15,7 +15,7 @@ flutter pub get
 
 ## GitHub Actions 流水线（`.github/workflows/build.yml`）
 
-在向 `github` 远端推送 `v*` 标签或手动触发 `workflow_dispatch` 时运行（`FLUTTER_VERSION: '3.44.2'`）。每个检出步骤均传入 `submodules: recursive`，相对子模块地址自动使用默认 `GITHUB_TOKEN` 解析到 `YuanZhe-99` 公开 GitHub 仓库。
+在向 `github` 远端推送 `v*` 标签或手动触发 `workflow_dispatch` 时运行（`FLUTTER_VERSION: '3.50.4'`）。此工具链为 `material_ui` 生成本地化委托。每个检出步骤均传入 `submodules: recursive`，相对子模块地址自动使用默认 `GITHUB_TOKEN` 解析到 `YuanZhe-99` 公开 GitHub 仓库。
 
 ### 构建任务说明
 

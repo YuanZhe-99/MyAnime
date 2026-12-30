@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../l10n/app_localizations.dart';
 import '../../../shared/utils/adaptive_layout.dart';
@@ -113,7 +113,7 @@ Where results are kept: AI categories are cached on this device only; they are n
 
 Data Backup
 
-The app provides a local backup feature. Backup files are stored on your device and include all your anime data and cover images. The storage and management of backup files is entirely under your control.
+Backups are stored on this device under your control. Optional incremental backups retain earlier versions of changed records and referenced images in backups/timeline-v3/. This folder is excluded from WebDAV sync. Keep it together when moving recovery points.
 
 Changes to This Policy
 
@@ -178,7 +178,7 @@ AI 功能（可选，1.6.0 起）
 
 数据备份
 
-应用提供本地备份功能。备份文件存储在您的设备上，包含您的所有番剧数据和封面图片。备份文件的存储和管理完全由您掌控。
+备份由您在本机管理。可选的增量备份会将已修改记录及引用图片的历史版本保存在 backups/timeline-v3/ 中。此目录不参与 WebDAV 同步。移动恢复点时请完整保留此目录。
 
 政策变更
 
@@ -237,7 +237,7 @@ AI 功能（可選，1.6.0 起）
 
 資料備份
 
-應用程式提供本機備份功能。備份檔案儲存在您的裝置上，包含您的所有番劇資料和封面圖片。備份檔案的儲存和管理完全由您掌控。
+備份由您在本機管理。選用增量備份時，已修改記錄及引用圖片的歷史版本會保存在 backups/timeline-v3/。此資料夾不參與 WebDAV 同步。移動還原點時請完整保留此資料夾。
 
 政策變更
 
@@ -302,7 +302,7 @@ AI機能（任意、1.6.0 以降）
 
 データバックアップ
 
-アプリはローカルバックアップ機能を提供しています。バックアップファイルはお客様のデバイスに保存され、すべてのアニメデータとカバー画像が含まれます。バックアップファイルの保存と管理は完全にお客様の管理下にあります。
+バックアップはこの端末で管理できます。増分バックアップを有効にすると、変更した記録と使用中の画像の履歴が backups/timeline-v3/ に保存されます。このフォルダーは WebDAV 同期の対象外です。復元ポイントを移動するときはフォルダーごと移動してください。
 
 ポリシーの変更
 

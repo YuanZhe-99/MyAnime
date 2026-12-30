@@ -1399,7 +1399,14 @@ class AppLocalizationsJa extends AppLocalizations {
   String get backupTitle => 'バックアップ';
 
   @override
-  String get backupSubtitle => '完全ローカルバックアップ（データ＋画像）';
+  String get backupSubtitle => 'ローカルバックアップと復元ポイント';
+
+  @override
+  String get backupIncremental => '増分バックアップ';
+
+  @override
+  String get backupIncrementalHelp =>
+      '変更内容と使用中の画像を保存します。timeline-v3 フォルダーは丸ごと保管してください。旧バージョンではこれらの復元ポイントを開けません。';
 
   @override
   String get backupCreate => 'バックアップを作成';
@@ -1463,7 +1470,39 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupLocalOnlyNote =>
-      'バックアップはこのデバイスにのみ保存されます。クラウドバックアップにはWebDAV同期を使用してください。';
+      '復元ポイントはこの端末のみに保存されます。WebDAV は現在のデータだけを同期します。';
+
+  @override
+  String get backupLatest => '最新のバックアップ';
+
+  @override
+  String get backupFull => 'フルバックアップ';
+
+  @override
+  String get backupProtection => '復元前の保護用バックアップ';
+
+  @override
+  String backupChangeCount(int count) {
+    return '変更 $count 件';
+  }
+
+  @override
+  String get backupUnchanged => '前回のバックアップから変更はありません';
+
+  @override
+  String get backupRestoreWarning => '復元すると自動同期が一時停止します。内容を確認してから再開してください。';
+
+  @override
+  String get syncPending => 'この端末に未同期の変更があります';
+
+  @override
+  String get syncUncertain => 'アップロード結果を次回の同期時にサーバーと照合します。';
+
+  @override
+  String get syncRetry => '次の再試行';
+
+  @override
+  String get backupActionFailed => '操作を完了できませんでした。空き容量を確認して再試行してください。';
 
   @override
   String get backupModuleAnime => 'アニメデータ';
@@ -2276,6 +2315,9 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get backupModuleProfile => 'プロフィール';
+
+  @override
+  String get backupModuleMediaSources => 'メディアソース';
 
   @override
   String get profileTitle => 'プロフィール';

@@ -2,6 +2,10 @@
 
 MyAnime!!!!! 的逐版本摘要。在改动一个行为之前理解它*为什么*存在很有用——多条记录记录的是刻意的安全修复，否则看起来像怪癖。
 
+## 2.1.9 · 本机恢复点与同步状态（2026-12-29）
+
+开启**增量备份**后，变更和引用的图片保存在本机时间线中。备份按日期分组，可按格式筛选并识别恢复前保护点。迁移时请完整保留 `backups/timeline-v3/` 文件夹。旧备份仍可恢复。WebDAV 页面会显示待同步修改、尚未确认的上传和重试时间，沿用原有目录和文件同步协议。首页日历的翻页与视图切换使用新的 Material 控件。
+
 ## 2.1.8 · 媒体库过期索引锁自动回收与安全删除落盘（2026-12-22）
 
 升级 `MyApps-Downloads`（`packages/myapps_downloads`）至 `v1.2.3`，修复因异常中断或瞬断残留 `.myanime_index.lock` 导致 SMB 与本地媒体库索引永久无法更新并触发 `Bad state: Library index was not saved. Check access and retry.` 的问题。`IndexLockFilesystem.tryLockIndex` 现于独占建锁时写入 JSON 租约元数据（`token` + UTC `createdAt`，60 秒 TTL），并新增 `indexLockModifiedAt()`（桌面端基于 `File.stat()`，Android SMB 经由 `smbSidecarModifiedAt` / `SmbManager.sidecarModifiedAt`），可自动识别并回收超时残留锁（完整兼容 2.1.8 之前旧版留下的 0 字节空锁，且存在 JSON `createdAt` 时规避偏快过多的 NAS 时钟偏差）。`_locked()` 在短暂抖动复核确认无变化后安全清除过期锁，`save()` 在发布 `.myanime_index.db` 前再次校对锁归属，`_releaseLock()` 仅释放归属自身的锁并对瞬断删除失败最多重试 3 次。新增 `LibraryIndexDb.lastSaveError` 记录具体失败原因并透出至 `MediaLibraryHub.recordEntry` 与 `MediaLibraryPage`。`MediaLibraryHub.deleteEntry()` 在可写在线库上改为先持久化 `.myanime_index.db` 成功后再删除实体视频与字幕文件，若写入失败则回滚内存删除并提示具体原因，避免“视频已删但数据库未更新”。同时补齐了 `LocalDirectoryFilesystem.writeSidecarBytes` 与 Android `SmbManager.writeSidecarBytes` 异常时的 `.tmp` 临时文件清理。

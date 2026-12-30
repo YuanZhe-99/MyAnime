@@ -71,7 +71,7 @@ curl -X POST http://127.0.0.1:7788/anime/search \
 
 ### Prerequisites
 
-- **Flutter 3.44.2+** (Dart SDK `^3.11.3`)
+- **Flutter 3.50.4** with the bundled Dart SDK, including the `material_ui` localization generator
 - Initialized Git submodules (`packages/myapps_*` are shared sibling submodules consumed as path dependencies):
 
 ```bash

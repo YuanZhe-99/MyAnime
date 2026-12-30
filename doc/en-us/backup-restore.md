@@ -2,6 +2,14 @@
 
 Local backups, ZIP archives, and Markdown exports are exposed through `lib/shared/services/backup_service.dart` and `import_export_service.dart` (facades over `myapps_data`), while the safety-critical restore and WebDAV auto-sync workflow is coordinated by `lib/features/settings/views/backup_page.dart`. See [`data-formats.md`](data-formats.md) for the persisted-data inventory and [`examples/backup-restore-walkthrough.md`](examples/backup-restore-walkthrough.md) for a step-by-step scenario.
 
+## Incremental recovery points
+
+The page shows the most recent available backup above a timeline grouped by local date. When both formats exist, filter by full or incremental backups. Use the menu beside an entry to restore or delete it. The confirmation displays the selected time and explains that automatic sync pauses. A shield identifies a new point saved before restoration.
+
+Enable **Incremental backup** on the backup page to use format 3 for new manual and daily backups. The first point captures the registered modules and referenced images. Subsequent points reuse existing images and store changed records. Unchanged data reuses the latest point. The history size counts the new segment and manifest. Keep the entire `backups/timeline-v3/` folder together. Points are local and stay out of WebDAV and ZIP transfers.
+
+Both formats remain selectable after changing the switch. Opening a point validates its dependencies. Restoring over existing modules first saves their current state and keeps automatic sync off after replacement. The existing file store still reads each module at capture time. An older installation can only restore legacy bundles.
+
 ## Backup format v2
 
 Each `backups/backup_*.json` bundle stores serialized JSON payloads for every existing registered data module plus an `_imageRefs` map pointing to content-addressed blobs under `backups/blobs/<sha256><ext>`:

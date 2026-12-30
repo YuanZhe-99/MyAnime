@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../anime/models/anime.dart';
 import 'download_tasks_page.dart';

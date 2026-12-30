@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:ffi' show Abi;
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'anime_native_player.dart';
 import 'anime_player_controls.dart';

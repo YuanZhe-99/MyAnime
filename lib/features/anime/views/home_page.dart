@@ -1,7 +1,7 @@
 import '../../../app/flavor.dart';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -23,6 +23,7 @@ import '../services/anime_storage.dart';
 import '../services/series_service.dart';
 import '../services/anime_episode_service.dart';
 import 'anime_episode_page.dart';
+import 'home_calendar_header.dart';
 
 class HomePage extends ConsumerStatefulWidget {
   /// Purpose: Create a home page instance.
@@ -43,6 +44,7 @@ class HomePage extends ConsumerStatefulWidget {
 
 class _HomePageState extends ConsumerState<HomePage> {
   DateTime? _focusedDay;
+  PageController? _calendarController;
   DateTime? _selectedDay;
   List<Anime> _allAnime = [];
 
@@ -456,6 +458,14 @@ class _HomePageState extends ConsumerState<HomePage> {
     );
     final isCompact = rowHeight < 48;
     final markerSize = isCompact ? 5.0 : 7.0;
+    final formats = {
+      CalendarFormat.month: l10n.calendarFormatMonth,
+      CalendarFormat.twoWeeks: l10n.calendarFormatTwoWeeks,
+      CalendarFormat.week: l10n.calendarFormatWeek,
+    };
+    final setFormat = ref
+        .read(appSettingsProvider.notifier)
+        .setHomeCalendarFormat;
 
     return Center(
       child: ConstrainedBox(
@@ -472,11 +482,9 @@ class _HomePageState extends ConsumerState<HomePage> {
               startingDayOfWeek: _startingDayOfWeek(
                 settings.effectiveWeekStartDay,
               ),
-              availableCalendarFormats: {
-                CalendarFormat.month: l10n.calendarFormatMonth,
-                CalendarFormat.twoWeeks: l10n.calendarFormatTwoWeeks,
-                CalendarFormat.week: l10n.calendarFormatWeek,
-              },
+              availableCalendarFormats: formats,
+              onCalendarCreated: (controller) =>
+                  _calendarController = controller,
               calendarFormat: settings.homeCalendarFormat,
               daysOfWeekHeight: daysOfWeekHeight,
               rowHeight: rowHeight,
@@ -487,24 +495,13 @@ class _HomePageState extends ConsumerState<HomePage> {
                   _focusedDay = focusedDay;
                 });
               },
-              onFormatChanged: (format) {
-                ref
-                    .read(appSettingsProvider.notifier)
-                    .setHomeCalendarFormat(format);
-              },
+              onFormatChanged: setFormat,
               onPageChanged: (focusedDay) {
                 _focusedDay = focusedDay;
               },
               eventLoader: (day) =>
                   _getEventsForDay(day, settings.homeCalendarTimeBasis),
-              headerStyle: HeaderStyle(
-                formatButtonShowsNext: false,
-                titleTextFormatter: (date, _) => _formatCalendarMonth(
-                  date,
-                  settings.homeCalendarLayout,
-                  l10n,
-                ),
-              ),
+              headerStyle: homeCalendarHeaderStyle,
               daysOfWeekStyle: DaysOfWeekStyle(
                 weekdayStyle: dowTextStyle,
                 weekendStyle: dowTextStyle,
@@ -515,6 +512,18 @@ class _HomePageState extends ConsumerState<HomePage> {
                 ),
               ),
               calendarBuilders: CalendarBuilders(
+                headerTitleBuilder: (context, date) => homeCalendarHeader(
+                  context,
+                  title: _formatCalendarMonth(
+                    date,
+                    settings.homeCalendarLayout,
+                    l10n,
+                  ),
+                  controller: () => _calendarController,
+                  formats: formats,
+                  selected: settings.homeCalendarFormat,
+                  onChanged: setFormat,
+                ),
                 markerBuilder: (context, day, events) {
                   if (events.isEmpty) return null;
                   final hasUnwatched = events.any((ep) {

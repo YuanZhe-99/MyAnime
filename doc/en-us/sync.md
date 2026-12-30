@@ -1,5 +1,12 @@
 # WebDAV Sync
 
+`AnimeStorageAdapter` persists pending generations across restarts. Manual and automatic
+results retain warnings, failure category, uncertain writes and `Retry-After`. The active
+file-based pipeline uses the configured application root. `animeReplicaMigration` converts
+all five registered modules into an isolated candidate and rejects media-source passwords.
+Opening the app does not create or publish a candidate. The separate record protocol reserves
+`v2/` under the selected root, defaulting to `/MyAnime/v2/`.
+
 WebDAV synchronization is implemented by the shared `myapps_data` engine (`packages/myapps_data`) and exposed through the application facades `lib/shared/services/webdav_service.dart`, `auto_sync_service.dart`, `sync_merge.dart`, `sync_progress.dart`, and `sync_wake_lock.dart`. For on-disk schemas see [`data-formats.md`](data-formats.md), for the generic merge algorithm see [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md), and for a concrete two-device trace see [`examples/sync-walkthrough.md`](examples/sync-walkthrough.md).
 
 WebDAV sync performs **per-record three-way merge** across registered modules — never blind whole-file replacement.

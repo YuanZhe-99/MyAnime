@@ -1,5 +1,5 @@
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// Colors for the viewing statuses that carry a meaning of their own
 /// (completed = success, dropped = failure) in charts, legends and share

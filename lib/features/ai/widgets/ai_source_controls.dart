@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_ai_local_ui/myapps_ai_local_ui.dart';
 import 'package:myapps_ai_models/myapps_ai_models.dart';
 import 'package:myapps_ai_online_ui/myapps_ai_online_ui.dart';

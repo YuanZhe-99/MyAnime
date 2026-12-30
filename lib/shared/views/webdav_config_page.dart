@@ -1,9 +1,10 @@
 import 'dart:convert';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_data/myapps_data.dart'
     show
         MyAppsWebDavSettings,
+        MyAppsWebDavStatus,
         MyAppsWebDavAutoSync,
         MyAppsWebDavConnectionActions,
         MyAppsWebDavSyncActions,
@@ -501,24 +502,6 @@ class _WebDAVConfigPageState extends State<WebDAVConfigPage> {
     setState(() {});
   }
 
-  /// Purpose: Build a short sync health summary for display.
-  /// Inputs: None.
-  /// Returns: `String?`.
-  /// Side effects: None.
-  /// Notes: Internal helper used within this file only.
-  String? _syncStatusText(AppLocalizations l10n) {
-    final service = AutoSyncService.instance;
-    if (service.lastError != null) {
-      return service.hasPendingConflicts
-          ? '${l10n.settingsWebDAVAutoSyncConflict}: ${service.lastError}'
-          : '${l10n.settingsWebDAVAutoSyncFailed}: ${service.lastError}';
-    }
-    if (service.lastSuccessAt != null) {
-      return '${l10n.settingsWebDAVLastSuccess}: ${service.lastSuccessAt!.toLocal()}';
-    }
-    return null;
-  }
-
   /// Purpose: Build the current widget subtree for the active UI state.
   /// Inputs: `context`.
   /// Returns: The widget tree for the current state.
@@ -528,118 +511,121 @@ class _WebDAVConfigPageState extends State<WebDAVConfigPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final syncStatus = _syncStatusText(l10n);
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.settingsWebDAVSync), centerTitle: true),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: navBarAwarePadding(context, const EdgeInsets.all(16)),
-              children: [
-                Row(
-                  children: [
-                    OutlinedButton.icon(
-                      onPressed: _fillNextcloud,
-                      icon: const Icon(Icons.cloud, size: 18),
-                      label: Text(l10n.settingsWebDAVNextcloud),
-                    ),
-                  ],
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: dataSettingsMaxWidth,
                 ),
-                const SizedBox(height: 16),
-                if (_privacyStatus == WebDavPrivacyStatus.syncPaused)
-                  MyAppsWebDavSyncPausedBanner(
-                    message: l10n.webdavPrivacyPaused,
-                    reviewLabel: l10n.webdavPrivacyReview,
-                    onReview: _saveConfig,
+                child: ListView(
+                  padding: navBarAwarePadding(
+                    context,
+                    const EdgeInsets.all(16),
                   ),
-                MyAppsWebDavSettings(
-                  urlController: _urlController,
-                  usernameController: _userController,
-                  passwordController: _passController,
-                  pathController: _pathController,
-                  urlLabel: l10n.settingsWebDAVServerURL,
-                  usernameLabel: l10n.settingsWebDAVUsername,
-                  passwordLabel: l10n.settingsWebDAVPassword,
-                  pathLabel: l10n.settingsWebDAVRemotePath,
-                  pathHint: '/MyAnime',
-                ),
-                const SizedBox(height: 24),
-                MyAppsWebDavConnectionActions(
-                  saveLabel: l10n.save,
-                  testLabel: l10n.settingsWebDAVTestConnection,
-                  onSave: _saveConfig,
-                  onTest: _testConnection,
-                  testing: _testing,
-                ),
-                const SizedBox(height: 12),
-                if (_isConfigured) ...[
-                  if (syncStatus != null) ...[
-                    Card(
-                      color: AutoSyncService.instance.lastError == null
-                          ? theme.colorScheme.surfaceContainerHighest
-                          : theme.colorScheme.errorContainer,
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(
-                          syncStatus,
-                          style: TextStyle(
-                            color: AutoSyncService.instance.lastError == null
-                                ? theme.colorScheme.onSurfaceVariant
-                                : theme.colorScheme.onErrorContainer,
-                          ),
+                  children: [
+                    Wrap(
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _fillNextcloud,
+                          icon: const Icon(Icons.cloud, size: 18),
+                          label: Text(l10n.settingsWebDAVNextcloud),
                         ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    if (_privacyStatus == WebDavPrivacyStatus.syncPaused)
+                      MyAppsWebDavSyncPausedBanner(
+                        message: l10n.webdavPrivacyPaused,
+                        reviewLabel: l10n.webdavPrivacyReview,
+                        onReview: _saveConfig,
                       ),
+                    MyAppsWebDavSettings(
+                      urlController: _urlController,
+                      usernameController: _userController,
+                      passwordController: _passController,
+                      pathController: _pathController,
+                      urlLabel: l10n.settingsWebDAVServerURL,
+                      usernameLabel: l10n.settingsWebDAVUsername,
+                      passwordLabel: l10n.settingsWebDAVPassword,
+                      pathLabel: l10n.settingsWebDAVRemotePath,
+                      pathHint: '/MyAnime',
+                    ),
+                    const SizedBox(height: 24),
+                    MyAppsWebDavConnectionActions(
+                      saveLabel: l10n.save,
+                      testLabel: l10n.settingsWebDAVTestConnection,
+                      onSave: _saveConfig,
+                      onTest: _testConnection,
+                      testing: _testing,
                     ),
                     const SizedBox(height: 12),
+                    if (_isConfigured) ...[
+                      MyAppsWebDavStatus(
+                        status: AutoSyncService.instance.status,
+                        automatic:
+                            _autoSync &&
+                            _privacyStatus != WebDavPrivacyStatus.syncPaused,
+                        pending: l10n.syncPending,
+                        uncertain: l10n.syncUncertain,
+                        retry: l10n.syncRetry,
+                        conflict: l10n.settingsWebDAVAutoSyncConflict,
+                        failed: l10n.settingsWebDAVSyncFailed,
+                        lastSuccess: l10n.settingsWebDAVLastSuccess,
+                        warnings: l10n.settingsWebDAVSyncImageWarnings,
+                      ),
+                      ValueListenableBuilder<SyncProgress>(
+                        valueListenable: WebDAVService.progress,
+                        builder: (context, progress, _) {
+                          if (!progress.isRunning) {
+                            return const SizedBox.shrink();
+                          }
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              LinearProgressIndicator(value: progress.fraction),
+                              const SizedBox(height: 8),
+                              Text(
+                                _progressText(l10n, progress),
+                                style: theme.textTheme.bodySmall,
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+                          );
+                        },
+                      ),
+                      MyAppsWebDavSyncActions(
+                        syncing: _syncing,
+                        syncLabel: l10n.settingsWebDAVSyncNow,
+                        syncingLabel: l10n.settingsWebDAVSyncing,
+                        uploadLabel: l10n.settingsWebDAVForceUpload,
+                        downloadLabel: l10n.settingsWebDAVForceDownload,
+                        onSync: _syncNow,
+                        onUpload: _forceUpload,
+                        onDownload: _forceDownload,
+                      ),
+                      const SizedBox(height: 12),
+                      MyAppsWebDavAutoSync(
+                        title: l10n.settingsWebDAVAutoSync,
+                        description: l10n.settingsWebDAVAutoSyncDesc,
+                        value: _autoSync,
+                        onChanged: (v) {
+                          setState(() => _autoSync = v);
+                          _saveConfig();
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      MyAppsWebDavDisconnect(
+                        onPressed: _disconnect,
+                        label: l10n.settingsWebDAVDisconnect,
+                      ),
+                    ],
                   ],
-                  ValueListenableBuilder<SyncProgress>(
-                    valueListenable: WebDAVService.progress,
-                    builder: (context, progress, _) {
-                      if (!progress.isRunning) {
-                        return const SizedBox.shrink();
-                      }
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LinearProgressIndicator(value: progress.fraction),
-                          const SizedBox(height: 8),
-                          Text(
-                            _progressText(l10n, progress),
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          const SizedBox(height: 12),
-                        ],
-                      );
-                    },
-                  ),
-                  MyAppsWebDavSyncActions(
-                    syncing: _syncing,
-                    syncLabel: l10n.settingsWebDAVSyncNow,
-                    syncingLabel: l10n.settingsWebDAVSyncing,
-                    uploadLabel: l10n.settingsWebDAVForceUpload,
-                    downloadLabel: l10n.settingsWebDAVForceDownload,
-                    onSync: _syncNow,
-                    onUpload: _forceUpload,
-                    onDownload: _forceDownload,
-                  ),
-                  const SizedBox(height: 12),
-                  MyAppsWebDavAutoSync(
-                    title: l10n.settingsWebDAVAutoSync,
-                    description: l10n.settingsWebDAVAutoSyncDesc,
-                    value: _autoSync,
-                    onChanged: (v) {
-                      setState(() => _autoSync = v);
-                      _saveConfig();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  MyAppsWebDavDisconnect(
-                    onPressed: _disconnect,
-                    label: l10n.settingsWebDAVDisconnect,
-                  ),
-                ],
-              ],
+                ),
+              ),
             ),
     );
   }

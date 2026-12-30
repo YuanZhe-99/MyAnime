@@ -1,6 +1,6 @@
 # Shared AI Foundations (`MyApps-AI`)
 
-Multi-source AI execution, native OS generative AI channels, local `llama.cpp` GGUF model management, online provider templates, and unified AI settings views live in the `MyApps-AI` Git submodule (`packages/myapps_ai`, relative URL `../MyApps-AI.git`, pinned at `v0.6.5`). For platform-specific Android AICore and Apple Foundation Models rules, see [`on-device-ai.md`](on-device-ai.md).
+Multi-source AI execution, native OS generative AI channels, local `llama.cpp` GGUF model management, online provider templates, and unified AI settings views live in the `MyApps-AI` Git submodule (`packages/myapps_ai`, relative URL `../MyApps-AI.git`, pinned at `v0.6.6`). For platform-specific Android AICore and Apple Foundation Models rules, see [`on-device-ai.md`](on-device-ai.md).
 
 ## Ownership and package split
 

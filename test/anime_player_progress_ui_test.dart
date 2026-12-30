@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:my_anime/features/anime/models/anime.dart';
 import 'package:my_anime/features/anime/models/anime_episode.dart';
@@ -67,7 +67,15 @@ void main() {
     );
   });
 
+  Future<void> drainWrites() async {
+    await PlaybackProgressStore.flushPendingWrites();
+    // Completion may queue the watched flag after removing its resume point.
+    await Future<void>.delayed(Duration.zero);
+    await AnimeStorage.flushPendingWrites();
+  }
+
   tearDown(() async {
+    await drainWrites();
     if (tempDir.existsSync()) await tempDir.delete(recursive: true);
   });
 
@@ -77,6 +85,7 @@ void main() {
       for (var i = 0; i < 4; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
+      await drainWrites();
     });
     await tester.pump();
   }
@@ -120,7 +129,7 @@ void main() {
   Future<void> leave(WidgetTester tester) async {
     await tester.runAsync(() async {
       await tester.pumpWidget(const SizedBox());
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      await drainWrites();
     });
     await tester.pump(const Duration(seconds: 5));
   }

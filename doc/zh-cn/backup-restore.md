@@ -2,6 +2,14 @@
 
 本地备份、ZIP 归档与 Markdown 导出由 `lib/shared/services/backup_service.dart` 与 `import_export_service.dart`（`myapps_data` 之上的门面）提供，恢复流程与 WebDAV 自动同步的安全联动由 `lib/features/settings/views/backup_page.dart` 编排。持久化文件范围见 [`data-formats.md`](data-formats.md)，完整场景推演见 [`examples/backup-restore-walkthrough.md`](examples/backup-restore-walkthrough.md)。
 
+## 增量恢复点
+
+页面顶部显示最近一次可用备份。时间线按本机日期分组。两种格式共存时可按全量或增量筛选。使用条目右侧的菜单恢复或删除备份。恢复确认显示所选时间并提醒自动同步会暂停。新建的恢复前保护点带有盾牌标记。
+
+在备份页面开启**增量备份**后，新的手动和每日备份使用格式 3。首次保存注册模块和引用的图片，之后复用已有图片并记录变化。数据未变时复用最新恢复点。历史列表显示本次数据段与清单的大小。请完整保留 `backups/timeline-v3/` 文件夹。恢复点仅保存在本机，不进入 WebDAV 或 ZIP。
+
+切换开关后仍可选择两种格式。打开恢复点时校验依赖，覆盖现有模块前先保护当前状态，替换后保持自动同步关闭。目前使用文件存储，创建恢复点时仍需读取每个模块。旧版应用只能恢复旧备份包。
+
 ## 备份格式 v2
 
 每个 `backups/backup_*.json` 备份包保存当前存在的各注册数据模块 JSON 字符串，以及指向 `backups/blobs/<sha256><ext>` 内容寻址存储的 `_imageRefs` 映射表：

@@ -45,11 +45,11 @@
 
 | Component | Version | Source of Truth |
 |---|---|---|
-| Dart SDK / CI Flutter | `^3.11.3` / `3.44.2` | `pubspec.yaml` / `.github/workflows/build.yml` |
-| `myapps_data` | `v1.2.0` | `packages/myapps_data` submodule |
-| `myapps_ui` (`myapps_ui`, `myapps_adaptive`, `myapps_profile`) | `v0.1.8` | `packages/myapps_ui` submodule |
-| `myapps_ai` (system AI, `llama.cpp`, online sources) | `v0.6.5` | `packages/myapps_ai` submodule |
-| `myapps_widget` (`myapps_widget`, `myapps_widget_ui`) | `v0.2.0` | `packages/myapps_widget` submodule |
+| Dart SDK / CI Flutter | `^3.11.3` / `3.50.4` | `pubspec.yaml` / `.github/workflows/build.yml` |
+| `myapps_data` | `v1.3.0` | `packages/myapps_data` submodule |
+| `myapps_ui` (`myapps_ui`, `myapps_adaptive`, `myapps_profile`) | `v0.1.9` | `packages/myapps_ui` submodule |
+| `myapps_ai` (system AI, `llama.cpp`, online sources) | `v0.6.6` | `packages/myapps_ai` submodule |
+| `myapps_widget` (`myapps_widget`, `myapps_widget_ui`) | `v0.2.1` | `packages/myapps_widget` submodule |
 | `myapps_resources` (metadata & episode resource adapters) | `v1.1.1` | `packages/myapps_resources` submodule |
 | `myapps_downloads` (`aria2` RPC, HTTP resume, `.myanime_index.db` hub) | `v1.2.3` | `packages/myapps_downloads` submodule |
 | Bundled Android `aria2` / OpenSSL / zlib (`full` flavor) | `1.37.0` / `3.5.10` / `1.3.1` | `tool/build_android_aria2.sh` |

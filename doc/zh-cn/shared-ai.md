@@ -1,6 +1,6 @@
 # 共享 AI 基础（`MyApps-AI`）
 
-多来源 AI 推理调度、原生系统生成式 AI 通道、本地 `llama.cpp` GGUF 模型管理、在线服务商模板库以及统一 AI 设置页面均维护在 `MyApps-AI` Git 子模块中（`packages/myapps_ai`，相对路径 `../MyApps-AI.git`，当前固定于 `v0.6.5`）。Android AICore 与 Apple Foundation Models 的平台细则见 [`on-device-ai.md`](on-device-ai.md)。
+多来源 AI 推理调度、原生系统生成式 AI 通道、本地 `llama.cpp` GGUF 模型管理、在线服务商模板库以及统一 AI 设置页面均维护在 `MyApps-AI` Git 子模块中（`packages/myapps_ai`，相对路径 `../MyApps-AI.git`，当前固定于 `v0.6.6`）。Android AICore 与 Apple Foundation Models 的平台细则见 [`on-device-ai.md`](on-device-ai.md)。
 
 ## 职责边界与子包划分
 

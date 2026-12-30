@@ -1,6 +1,6 @@
 # Shared UI Foundations (`MyApps-UI`)
 
-Shared theme construction, adaptive layout primitives, navigation chrome, settings controls, and user-profile components live in the `MyApps-UI` Git submodule (`packages/myapps_ui`, relative URL `../MyApps-UI.git`, pinned at `v0.1.8`). Full package documentation lives under `packages/myapps_ui/doc/en-us/`.
+Shared theme construction, adaptive layout primitives, navigation chrome, settings controls, and user-profile components live in the `MyApps-UI` Git submodule (`packages/myapps_ui`, relative URL `../MyApps-UI.git`, pinned at `v0.1.9`). Full package documentation lives under `packages/myapps_ui/doc/en-us/`.
 
 ## Ownership and package split
 

@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:myapps_ui/myapps_ui.dart';
 
 export 'package:myapps_ui/myapps_ui.dart' show AppUiStyle, NavPlacement;

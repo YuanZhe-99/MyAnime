@@ -29,6 +29,13 @@ class PlaybackProgressStore {
   static const fileName = 'playback_progress.json';
 
   static Future<void> _tail = Future.value();
+
+  /// Purpose: Wait for already queued resume-point changes before reading or moving storage.
+  /// Inputs: None.
+  /// Returns: Completion of the current queue tail.
+  /// Side effects: None.
+  /// Notes: Does not enqueue another write or wait for future position events.
+  static Future<void> flushPendingWrites() => _tail;
   static final StreamController<void> _changes =
       StreamController<void>.broadcast();
 

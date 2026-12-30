@@ -5,6 +5,7 @@ This document covers the three primary browsing tabs inside `ShellScaffold`: **H
 ## Home (`home_page.dart`)
 
 - **JST-aware broadcast calendar**: Displays airing episodes on a month, two-week, or single-week grid (persisted device-locally as `homeCalendarFormat` in `storage_config.json`), capped at `560 dp` wide with text-scaler-aware weekday headers and compact row heights on short viewports.
+- `homeCalendarHeader` uses the `material_ui` theme, forwards previous and next to the grid's page controller and cycles the selected format in the same order as swipe gestures.
 - **Time basis & header style**: Airing instants are always computed in Japan Standard Time (blank `airTime` = `23:59` JST), while the calendar grid can display in **Japan Time (JST)** or **Local Time**, with either localized weekday names or Japanese `日月火水木金土` headers (locking week start to Sunday when active).
 - **Watch queue & shortcuts**: Surfaces aired unwatched episodes directly beneath the calendar with one-tap status toggles and Watch shortcuts (`openAnimeWatch`), displays the synced circular profile avatar at the leading edge of the app bar (opening Settings on tap; see [`profile.md`](profile.md)), and shows the **What to watch next** button (`/recommendations`) whenever recommendations are enabled ([`categories-and-recommendations.md`](categories-and-recommendations.md)).
 

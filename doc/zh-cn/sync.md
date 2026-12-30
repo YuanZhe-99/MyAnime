@@ -1,5 +1,10 @@
 # WebDAV 同步
 
+`AnimeStorageAdapter` 跨重启保存待同步代次。手动和自动结果均保留警告、失败类别、结果不明的写入
+和 `Retry-After`。当前文件同步仍使用配置的应用根目录。`animeReplicaMigration` 把五个注册模块转换到
+独立候选库，拒绝含有密码的媒体源。启动应用不会创建或发布候选库。独立的记录协议在所选根目录下
+预留 `v2/`，默认路径为 `/MyAnime/v2/`。
+
 WebDAV 同步底层由共享引擎 `myapps_data`（`packages/myapps_data`）实现，应用层通过 `lib/shared/services/webdav_service.dart`、`auto_sync_service.dart`、`sync_merge.dart`、`sync_progress.dart` 与 `sync_wake_lock.dart` 薄门面（facade）对外提供服务。磁盘文件结构见 [`data-formats.md`](data-formats.md)，通用合并算法见 [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md)，双设备端到端推演见 [`examples/sync-walkthrough.md`](examples/sync-walkthrough.md)。
 
 WebDAV 同步对已注册的数据模块执行**逐记录三方合并**，绝不做整文件盲覆盖。

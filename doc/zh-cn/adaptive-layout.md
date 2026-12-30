@@ -119,6 +119,7 @@ bool useNavigationRail(double screenWidth) => screenWidth >= navRailMinWidth; //
 
 - 外壳内的标签页通过实测外壳约束或 `shellContentWidth` 扣除侧边导航栏宽度。
 - 推入 `ShellRoute` 之外的全窗口路由（`/metadata-updates`、`/recommendations`、`/anime/edit`、观看页）直接使用窗口宽度，不扣除并不存在的侧边导航栏。
+- **数据设置**中的 WebDAV 表单与备份时间线在可用区域内居中，最大宽度为 `dataSettingsMaxWidth`（720 dp）。放大文字后恢复模块列表可滚动，确认与取消按钮保持可用。
 - **可嵌入设置详情栏的子页面**必须用 `LayoutBuilder` 测量自身容器宽度，绝不能读取 `MediaQuery.sizeOf(context)` 判断自身是否再次分栏。例如 `MyAppsOnlineSourcesPage` 仅在自身容器达到 840 dp 时才并排显示来源列表与编辑器，因此在设置右栏内会自动保持清爽的单列导航。
 
 ## 折叠与展开

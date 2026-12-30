@@ -1,5 +1,7 @@
 # 数据格式
 
+`storage_config.json` 的 `incrementalBackupEnabled` 默认为 false，决定新本机备份的格式。`backups/timeline-v3/` 下的清单、数据段和图片仅保存在本机。
+
 本文档定义 `Anime` 领域模型（`lib/features/anime/models/anime.dart`）、向前兼容的未知 JSON 字段保留机制（`extraJson`），以及 **MyAnime!!!!!** 落盘的全部同步与设备本地文件清单。逐记录 WebDAV 合并规则见 [`sync.md`](sync.md) 与 [`algorithms/three-way-merge.md`](algorithms/three-way-merge.md)；季度定位计算见 [`features/anime-tracking.md`](features/anime-tracking.md)。
 
 ## `Anime` 模型

@@ -28,37 +28,24 @@ export 'package:myapps_data/myapps_data.dart'
     show WebDAVConfig, WebDAVUploadLock, RemoteFile, RemoteFileStatus;
 
 /// Result of a sync operation.
-class SyncResult {
-  /// Whether the operation completed without a fatal or per-file error.
-  final bool success;
-
-  /// Error text shown to the user when [success] is false.
-  final String? error;
-
+class SyncResult extends shared.AutoSyncResult {
   /// Unresolved conflicts awaiting the conflict dialog.
   final PendingSync? pending;
 
-  /// Non-fatal warnings collected during sync (e.g. individual image failures).
-  final List<String> warnings;
-
-  /// Purpose: Create a sync result instance.
-  /// Inputs: `success`, `error`, `pending`, `warnings`.
+  /// Purpose: Preserve the complete scheduler outcome and typed conflicts.
+  /// Inputs: Engine success, error details, retry hint, warnings and pending state.
   /// Returns: A new `SyncResult` instance.
   /// Side effects: None.
   /// Notes: None.
   const SyncResult({
-    required this.success,
-    this.error,
+    required super.success,
+    super.error,
     this.pending,
-    this.warnings = const [],
-  });
-
-  /// Purpose: Return the current conflicts value.
-  /// Inputs: None.
-  /// Returns: `bool`.
-  /// Side effects: None.
-  /// Notes: None.
-  bool get hasConflicts => pending != null;
+    super.warnings,
+    super.errorCategory,
+    super.retryAfter,
+    super.hasUncertainWrites,
+  }) : super(hasConflicts: pending != null);
 }
 
 /// Holds pending merge results that contain per-record conflicts.
@@ -222,6 +209,9 @@ class WebDAVService {
       success: result.success,
       error: result.error,
       warnings: result.warnings,
+      errorCategory: result.errorCategory,
+      retryAfter: result.retryAfter,
+      hasUncertainWrites: result.hasUncertainWrites,
       pending: pending == null
           ? null
           : PendingSync(

@@ -35,5 +35,6 @@ In-app playback records resume points in `playback_progress.json` (the third syn
 
 - **Below 5%**: Ignored so brief peeks never overwrite an existing resume point (and early `0:00`–`0:05` frames are suppressed while an initial resume seek is pending).
 - **Between 5% and 95%**: Saved roughly every 5 seconds of media playback, on pause, and on exit (using path-free `local://` keys for local/SMB files so local paths, SAF URIs, and session tokens never enter synced JSON).
+- `PlaybackProgressStore.flushPendingWrites()` waits for already queued resume-point writes before reading files or switching directories.
 - **Past 95%**: Deletes the resume entry and marks numbered episodes **Watched** in `anime_data.json` with a fresh UTC `modifiedAt` once per session.
 - **Reliable resume seeking**: Passes the start offset via `Media.start`, waits for `open()` and known duration, runs bounded cooldown-gated seek verification retries (up to 5 attempts / 12 s, canceled immediately on manual seek or **Start over**), and merges synced `playback_progress.json` with portable `.myanime_index.db` resume points by newest `updatedAt`.

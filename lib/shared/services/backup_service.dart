@@ -65,11 +65,26 @@ class BackupService {
   static final shared.BackupEngine _engine = shared.BackupEngine(
     storage: AnimeStorageAdapter(appDir: _getAppDir),
     modules: animeModuleRegistry,
+    timeline: shared.ModuleTimeline('myanime', animeReplicaMigration),
     defaultRemotePath: animeDefaultRemotePath,
   );
 
   /// Whether a backup is taken automatically once per day.
   static bool get autoBackupEnabled => _engine.autoBackupEnabled;
+
+  /// Purpose: Expose the optional timeline format preference.
+  /// Inputs: None.
+  /// Returns: Whether new backups use the timeline.
+  /// Side effects: None.
+  /// Notes: Storage remains bound to the current application directory.
+  static bool get incremental => _engine.incremental;
+
+  /// Purpose: Select the format for future manual and daily backups.
+  /// Inputs: User preference.
+  /// Returns: None.
+  /// Side effects: Changes the in-memory preference until saveSettings runs.
+  /// Notes: Existing points remain readable in both modes.
+  static set incremental(bool value) => _engine.incremental = value;
 
   static set autoBackupEnabled(bool value) => _engine.autoBackupEnabled = value;
 
@@ -82,7 +97,7 @@ class BackupService {
   /// Inputs: None.
   /// Returns: `Future<void>`.
   /// Side effects: Populates [autoBackupEnabled] and [retentionDays].
-  /// Notes: Keys are unchanged (`autoBackupEnabled`, `backupRetentionDays`).
+  /// Notes: The additional `incrementalBackupEnabled` preference defaults to false.
   static Future<void> loadSettings() => _engine.loadSettings();
 
   /// Purpose: Persist backup settings to `storage_config.json`.
@@ -92,7 +107,7 @@ class BackupService {
   /// Notes: None.
   static Future<void> saveSettings() => _engine.saveSettings();
 
-  /// Purpose: Create a v2 backup bundle plus any new image blobs.
+  /// Purpose: Capture a v2 bundle or an incremental v3 recovery point.
   /// Inputs: None.
   /// Returns: `Future<File?>` — the bundle, or null on failure.
   /// Side effects: Writes the bundle, dedupes blobs, then runs retention
@@ -106,7 +121,8 @@ class BackupService {
   /// Side effects: May create a backup.
   /// Notes: No-op when [autoBackupEnabled] is false; re-entrancy guarded, and
   /// "already backed up today" is decided by scanning bundle file names.
-  static Future<void> runAutoBackupIfNeeded() => _engine.runAutoBackupIfNeeded();
+  static Future<void> runAutoBackupIfNeeded() =>
+      _engine.runAutoBackupIfNeeded();
 
   /// Purpose: List backups, newest first.
   /// Inputs: None.

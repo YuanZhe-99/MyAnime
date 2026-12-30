@@ -1,6 +1,6 @@
 # 共享桌面小组件基础（`MyApps-Widget`）
 
-Android 与 iOS 桌面小组件的外层封装序列化、原生存储桥接、已放置尺寸查询、待处理交互队列以及设置预览控件统一维护在 `MyApps-Widget` Git 子模块中（`packages/myapps_widget`，相对路径 `../MyApps-Widget.git`，当前固定于 `v0.2.0`）。面向用户的桌面小组件展示逻辑与 MyAnime!!!!! 专属 `payload` 格式见 [`features/home-screen-widgets.md`](features/home-screen-widgets.md)。
+Android 与 iOS 桌面小组件的外层封装序列化、原生存储桥接、已放置尺寸查询、待处理交互队列以及设置预览控件统一维护在 `MyApps-Widget` Git 子模块中（`packages/myapps_widget`，相对路径 `../MyApps-Widget.git`，当前固定于 `v0.2.1`）。面向用户的桌面小组件展示逻辑与 MyAnime!!!!! 专属 `payload` 格式见 [`features/home-screen-widgets.md`](features/home-screen-widgets.md)。
 
 ## 职责边界
 
